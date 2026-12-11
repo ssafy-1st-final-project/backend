@@ -1,0 +1,43 @@
+package com.travelcanvas.backend.config;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles({"local", "test-db", "swagger"})
+class SwaggerIntegrationTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Test
+    void describesMvcAndSecurityEndpointsAndKeepsCsrfEnabled() throws Exception {
+        mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.csrfToken.name").value("X-CSRF-TOKEN"))
+                .andExpect(jsonPath("$.components.schemas.ApiError.properties.code").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/csrf'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/csrf'].get.parameters").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.security[0].csrfToken").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.requestBody.content"
+                        + "['application/x-www-form-urlencoded'].schema.properties.loginId").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/logout'].post.responses['204']").exists());
+        mvc.perform(post("/api/v1/auth/login"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+    }
+}
