@@ -1,13 +1,14 @@
 package com.travelcanvas.backend.exception;
 
 import com.travelcanvas.backend.controller.AuthController;
+import com.travelcanvas.backend.controller.MeController;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = AuthController.class)
+@RestControllerAdvice(assignableTypes = {AuthController.class, MeController.class})
 class AuthExceptionHandler {
 
     @ExceptionHandler(AuthException.class)
@@ -16,13 +17,18 @@ class AuthExceptionHandler {
         var status = switch (reason) {
             case INVALID_LOGIN_ID, INVALID_PASSWORD, INVALID_NICKNAME -> HttpStatus.BAD_REQUEST;
             case LOGIN_ID_TAKEN -> HttpStatus.CONFLICT;
+            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+            case ONBOARDING_FORBIDDEN -> HttpStatus.FORBIDDEN;
         };
         return ResponseEntity.status(status).body(reason.error());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ApiError> handleInvalidRequestBody() {
-        return ResponseEntity.badRequest()
-                .body(new ApiError("ERR_INVALID_ACCOUNT_INPUT", "가입 정보를 JSON으로 입력해 주세요."));
+        var error = ApiError.builder()
+                .code("ERR_INVALID_ACCOUNT_INPUT")
+                .message("요청 정보를 JSON으로 입력해 주세요.")
+                .build();
+        return ResponseEntity.badRequest().body(error);
     }
 }

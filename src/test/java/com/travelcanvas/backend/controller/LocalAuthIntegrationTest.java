@@ -57,6 +57,10 @@ class LocalAuthIntegrationTest {
         assertThat(jdbc.queryForMap("SELECT last_login_at FROM user_account WHERE login_id = ?", "jeju_crew"))
                 .hasEntrySatisfying("last_login_at", value -> assertThat(value).isNotNull());
         mvc.perform(get("/actuator/info").session(beforeLogin.session())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/me").session(beforeLogin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider").value("LOCAL"))
+                .andExpect(jsonPath("$.loginId").value("jeju_crew"))
+                .andExpect(jsonPath("$.onboarded").value(true));
         mvc.perform(get("/v3/api-docs").session(beforeLogin.session())).andExpect(status().isNotFound());
 
         submit(beforeLogin, post("/api/v1/logout"))
@@ -132,8 +136,13 @@ class LocalAuthIntegrationTest {
     }
 
     private MockHttpServletRequestBuilder register(String loginId, String password, String nickname) {
+        var request = RegisterRequest.builder()
+                .loginId(loginId)
+                .password(password)
+                .nickname(nickname)
+                .build();
         return post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsBytes(new RegisterRequest(loginId, password, nickname)));
+                .content(jsonMapper.writeValueAsBytes(request));
     }
 
     private MockHttpServletRequestBuilder login(String loginId, String password) {
@@ -150,11 +159,13 @@ class LocalAuthIntegrationTest {
     }
 
     private ResultActions submit(CsrfRequest csrf, MockHttpServletRequestBuilder request) throws Exception {
-        return mvc.perform(request.session(csrf.session()).header(csrf.headerName(), csrf.token()).with(servletRequest -> {
-            servletRequest.setRequestedSessionId(csrf.session().getId());
-            servletRequest.setRequestedSessionIdValid(true);
-            return servletRequest;
-        }));
+        return mvc.perform(request.session(csrf.session())
+                .header(csrf.headerName(), csrf.token())
+                .with(servletRequest -> {
+                    servletRequest.setRequestedSessionId(csrf.session().getId());
+                    servletRequest.setRequestedSessionIdValid(true);
+                    return servletRequest;
+                }));
     }
 
     private record CsrfRequest(MockHttpSession session, String headerName, String token) {

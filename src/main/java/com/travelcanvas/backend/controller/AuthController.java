@@ -6,6 +6,8 @@ import com.travelcanvas.backend.model.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -19,18 +21,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 @Tag(name = "인증")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuthController {
 
     private final AuthService authService;
 
-    AuthController(AuthService authService) {
-        this.authService = authService;
-    }
-
     @GetMapping("/csrf")
     @Operation(summary = "CSRF 토큰 발급")
     CsrfResponse csrf(@Parameter(hidden = true) CsrfToken csrfToken) {
-        return new CsrfResponse(csrfToken.getHeaderName(), csrfToken.getToken());
+        return CsrfResponse.builder()
+                .headerName(csrfToken.getHeaderName())
+                .token(csrfToken.getToken())
+                .build();
     }
 
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)

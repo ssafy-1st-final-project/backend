@@ -66,6 +66,11 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 ## 카카오 설정
 
-`local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. 카카오 앱에서 카카오 로그인을 켜고 `profile_nickname` 동의 항목과 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 등록합니다. 백엔드에 직접 접속하는 로컬 주소는 `http://127.0.0.1:8080/login/oauth2/code/kakao`입니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
+`local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
 
-현재 단계에서는 제공자·콜백 URI 설정을 모의 키로 검증합니다. 로그인 시작과 콜백 처리, 카카오 식별자의 계정 연결은 다음 작업에서 이어집니다.
+1. 프런트는 브라우저를 `GET /oauth2/authorization/kakao`로 이동시킵니다. 같은 출처에서 개발할 때는 `/api`, `/oauth2`, `/login/oauth2`를 백엔드로 프록시합니다.
+2. `GET /login/oauth2/code/kakao`가 성공하면 앱의 `/login`으로 돌아옵니다. 카카오가 거절했거나 콜백에 실패하면 `/login?error=oauth`로 이동합니다.
+3. 프런트는 `GET /api/v1/me`에서 로그인 방식, 닉네임, `onboarded`를 확인합니다. 첫 카카오 로그인에서 받은 닉네임은 기본값으로 표시할 수 있습니다. 닉네임이 없는 경우 빈 문자열을 반환합니다.
+4. `onboarded`가 `false`이면 CSRF 토큰을 새로 받고 `POST /api/v1/me/onboarding`에 `{ "nickname": "제주친구" }`를 보냅니다. 가입 완료 응답을 받은 뒤 보드 화면 또는 같은 탭에 보관한 내부 초대 경로로 이동합니다.
+
+닉네임 확인 전에는 보호 API가 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 카카오 토큰은 콜백에서 사용자 정보를 가져올 때 사용하고, 앱 세션에는 내부 사용자 식별자를 사용합니다.

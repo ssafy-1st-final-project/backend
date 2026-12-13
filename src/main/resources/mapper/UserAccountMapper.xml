@@ -14,9 +14,40 @@
         WHERE provider = 'LOCAL' AND login_id = #{loginId} AND deleted_at IS NULL
     </select>
 
+    <!-- 탈퇴한 카카오 식별자도 조회해 같은 식별자로 새 계정이 만들어지지 않게 한다. -->
+    <select id="findKakaoUserId" resultType="java.lang.Long">
+        SELECT user_id
+        FROM user_account
+        WHERE provider = 'KAKAO' AND provider_user_id = #{providerUserId}
+    </select>
+
+    <insert id="insertKakaoAccount">
+        INSERT INTO user_account (provider, provider_user_id, nickname, onboarded)
+        VALUES ('KAKAO', #{providerUserId}, #{nickname}, FALSE)
+    </insert>
+
     <update id="recordLogin">
         UPDATE user_account
         SET last_login_at = CURRENT_TIMESTAMP
         WHERE user_id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <select id="findActiveAccount" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$Account">
+        SELECT user_id, provider, login_id, nickname, created_at, onboarded
+        FROM user_account
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+    </select>
+
+    <select id="findActiveOnboardingStatus" resultType="java.lang.Boolean">
+        SELECT onboarded
+        FROM user_account
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+    </select>
+
+    <!-- 요청이 반복돼도 이미 확인한 닉네임을 덮어쓰지 않는다. -->
+    <update id="finishKakaoOnboarding">
+        UPDATE user_account
+        SET nickname = #{nickname}, onboarded = TRUE
+        WHERE user_id = #{userId} AND provider = 'KAKAO' AND onboarded = FALSE AND deleted_at IS NULL
     </update>
 </mapper>

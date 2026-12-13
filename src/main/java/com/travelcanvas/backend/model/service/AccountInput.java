@@ -19,9 +19,18 @@ final class AccountInput {
         return loginId.toLowerCase(Locale.ROOT);
     }
 
+    /** BCrypt 비교 전에 UTF-8로 인코딩할 수 있는지와 72바이트 상한을 확인한다. */
     static boolean canComparePassword(String password) {
         return password != null && password.length() <= BCRYPT_MAX_BYTES
                 && StandardCharsets.UTF_8.newEncoder().canEncode(password)
                 && password.getBytes(StandardCharsets.UTF_8).length <= BCRYPT_MAX_BYTES;
+    }
+
+    static String validNickname(String nickname) {
+        if (nickname == null) {
+            return null;
+        }
+        String stripped = nickname.strip();
+        return stripped.isEmpty() || stripped.codePointCount(0, stripped.length()) > 20 ? null : stripped;
     }
 }

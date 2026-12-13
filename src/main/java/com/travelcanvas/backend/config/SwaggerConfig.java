@@ -6,11 +6,13 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
@@ -20,6 +22,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 
 @Configuration(proxyBeanMethods = false)
@@ -46,18 +49,37 @@ class SwaggerConfig {
     }
 
     @Bean
-    OpenApiCustomizer authFilterEndpoints() {
+    OpenApiCustomizer authFilterEndpoints(Environment environment) {
         return api -> {
             ModelConverters.getInstance(true).readAll(ApiError.class).forEach(api.getComponents()::addSchemas);
-            // Spring Security handles these routes before Spring MVC.
+            // MVC 컨트롤러에 없는 로그인·로그아웃 필터 경로를 OpenAPI에 등록한다.
             api.path("/api/v1/auth/login", new PathItem().post(localLogin()));
             api.path("/api/v1/logout", new PathItem().post(csrfProtectedPost("로그아웃", "현재 세션을 종료했습니다.")));
+            if (environment.matchesProfiles(KakaoLoginConfig.PROFILE)) {
+                api.path("/oauth2/authorization/kakao", new PathItem().get(
+                        kakaoRedirect("카카오 로그인 시작", "카카오 인증 화면으로 이동합니다.")));
+                api.path("/login/oauth2/code/kakao", new PathItem().get(
+                        kakaoRedirect("카카오 로그인 콜백", "성공 시 /login, 실패 시 /login?error=oauth로 이동합니다.")
+                                .description("카카오 인증 서버가 브라우저를 이 경로로 돌려보냅니다.")
+                                .addParametersItem(kakaoCallbackParameter("state", "인증 요청을 확인하는 값").required(true))
+                                .addParametersItem(kakaoCallbackParameter("code", "인증 성공 시 전달하는 인증 코드"))
+                                .addParametersItem(kakaoCallbackParameter("error", "인증 실패 시 전달하는 오류 코드"))));
+            }
 
             var registration = api.getPaths().get("/api/v1/auth/register").getPost();
             registration.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
             registration.getResponses().addApiResponse("400", apiError("가입 입력을 확인해 주세요."))
                     .addApiResponse("403", apiError("CSRF 토큰이 없거나 유효하지 않습니다."))
                     .addApiResponse("409", apiError("이미 사용 중인 아이디입니다."));
+
+            var profile = api.getPaths().get("/api/v1/me").getGet();
+            profile.getResponses().addApiResponse("401", apiError("로그인이 필요합니다."));
+
+            var onboarding = api.getPaths().get("/api/v1/me/onboarding").getPost();
+            onboarding.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            onboarding.getResponses().addApiResponse("400", apiError("닉네임을 확인해 주세요."))
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("카카오 계정과 CSRF 토큰을 확인해 주세요."));
         };
     }
 
@@ -80,6 +102,16 @@ class SwaggerConfig {
                 .addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME))
                 .responses(new ApiResponses().addApiResponse("204", new ApiResponse().description(success))
                         .addApiResponse("403", apiError("CSRF 토큰이 없거나 유효하지 않습니다.")));
+    }
+
+    private Operation kakaoRedirect(String summary, String destination) {
+        return new Operation().summary(summary).addTagsItem("인증")
+                .responses(new ApiResponses().addApiResponse("302", new ApiResponse().description(destination)
+                        .addHeaderObject("Location", new Header().schema(new StringSchema()))));
+    }
+
+    private Parameter kakaoCallbackParameter(String name, String description) {
+        return new Parameter().in("query").name(name).description(description).schema(new StringSchema());
     }
 
     private ApiResponse apiError(String description) {
