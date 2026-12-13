@@ -1,0 +1,42 @@
+name: Sync master to SSAFY GitLab
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ssafy-gitlab-master
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the latest master
+        uses: actions/checkout@v7
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push master to SSAFY GitLab
+        env:
+          GITLAB_URL: ${{ vars.GITLAB_URL }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          : "${GITLAB_URL:?Set the GITLAB_URL repository variable}"
+          : "${GITLAB_TOKEN:?Set the GITLAB_TOKEN repository secret}"
+          askpass="$RUNNER_TEMP/gitlab-askpass"
+          cat > "$askpass" <<'EOF'
+          #!/bin/sh
+          printf '%s\n' "$GITLAB_TOKEN"
+          EOF
+          chmod 700 "$askpass"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
+            git -c credential.helper= -c credential.username=gitlab-sync \
+              push "$GITLAB_URL" HEAD:refs/heads/master
