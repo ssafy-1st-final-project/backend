@@ -1,11 +1,11 @@
 package com.travelcanvas.backend;
 
-import org.apache.ibatis.annotations.Select;
-import org.mybatis.spring.SqlSessionTemplate;
+import com.travelcanvas.backend.model.dao.UserAccountMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,18 +14,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MyBatisIntegrationTest {
 
     @Autowired
-    private SqlSessionTemplate sqlSession;
+    private UserAccountMapper accounts;
 
     @Test
-    void executesQueryThroughMyBatis() {
-        sqlSession.getConfiguration().addMapper(DatabaseProbe.class);
-
-        assertThat(sqlSession.getMapper(DatabaseProbe.class).ping()).isEqualTo(1);
-    }
-
-    interface DatabaseProbe {
-
-        @Select("SELECT 1")
-        int ping();
+    @Transactional
+    void insertsAndReadsThroughXmlMapper() {
+        accounts.insertLocalAccount("mapper_probe", "synthetic-hash", "매퍼 확인");
+        assertThat(accounts.findActiveLocalCredentials("mapper_probe")).isNotNull();
     }
 }

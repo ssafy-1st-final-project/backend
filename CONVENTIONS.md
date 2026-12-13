@@ -9,7 +9,7 @@
 | `config` | Spring Security, MVC, OpenAPI 등 프레임워크 설정과 빈 등록 |
 | `controller` | REST 경로, 요청 역직렬화, 성공 상태와 응답 반환 |
 | `exception` | 도메인 예외, 오류 응답 타입, HTTP 상태로 변환하는 `@RestControllerAdvice` |
-| `model.dao` | MyBatis 매퍼, SQL, 매퍼에만 쓰이는 조회 결과 타입 |
+| `model.dao` | MyBatis 매퍼 인터페이스와 매퍼에만 쓰이는 조회 결과 타입 |
 | `model.dto` | HTTP 요청·응답 타입. 기능 단위로 `auth`, `board` 같은 하위 패키지 사용 |
 | `model.service` | 유스케이스, 도메인 검증, 상태 전이, 트랜잭션 |
 
@@ -29,6 +29,8 @@
 
 - REST 경로는 `/api/v1` 아래에서 기존 명세의 경로를 따릅니다. JSON 필드는 `lowerCamelCase`로 작성합니다. 필드 오류는 `code`, `message`, 필요한 경우 `field`를 반환하고, 조건에 맞는 HTTP 상태를 보냅니다.
 - 세션·CSRF·인가 처리는 Spring Security를 사용합니다. 예제에는 합성 데이터를 사용합니다. 로그에 비밀번호, 해시, 세션 식별자, CSRF 토큰과 외부 키를 남기지 않습니다.
+- MyBatis 매퍼 인터페이스는 `model.dao`에 두고, SQL과 결과 매핑은 `src/main/resources/mapper/` 아래의 같은 이름을 가진 XML에 둡니다. Java 매퍼에는 `@Mapper`, 메서드 선언, 필요한 `@Param`, 조회 결과 타입을 둡니다.
+- XML의 `namespace`는 인터페이스의 전체 이름, 각 쿼리의 `id`는 인터페이스 메서드 이름과 맞춥니다. 예를 들어 `UserAccountMapper.java`와 `mapper/UserAccountMapper.xml`을 한 쌍으로 관리합니다.
 - 테이블과 컬럼은 `snake_case`로 작성합니다. SQL에는 필요한 컬럼을 명시하고 입력값은 MyBatis `#{...}`로 바인딩합니다.
 - 스키마 변경은 `src/main/resources/db/migration/`에 다음 버전의 `V<n>__<설명>.sql`을 추가합니다. 팀에서 적용한 마이그레이션은 새 버전으로 수정합니다.
 

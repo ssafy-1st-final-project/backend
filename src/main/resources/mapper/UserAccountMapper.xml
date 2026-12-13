@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.UserAccountMapper">
+    <insert id="insertLocalAccount">
+        INSERT INTO user_account (provider, login_id, password_hash, nickname, onboarded)
+        VALUES ('LOCAL', #{loginId}, #{passwordHash}, #{nickname}, TRUE)
+    </insert>
+
+    <select id="findActiveLocalCredentials" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$LocalCredentials">
+        SELECT user_id, password_hash
+        FROM user_account
+        WHERE provider = 'LOCAL' AND login_id = #{loginId} AND deleted_at IS NULL
+    </select>
+
+    <update id="recordLogin">
+        UPDATE user_account
+        SET last_login_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+    </update>
+</mapper>
