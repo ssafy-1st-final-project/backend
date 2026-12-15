@@ -86,7 +86,7 @@ Flyway V2가 `board`와 `member`를 만듭니다. 두 API 모두 온보딩을 �
 
 | 요청 | 입력과 결과 |
 | --- | --- |
-| `POST /api/v1/boards/{boardId}/images` | 로그인 후 발급받은 CSRF 헤더와 `multipart/form-data`의 `file` 한 장을 보냅니다. 성공하면 `201`과 `imageId`, `imageUrl`을 반환합니다. |
+| `POST /api/v1/boards/{boardId}/images` | 로그인 후 발급받은 CSRF 헤더와 함께 `multipart/form-data`의 필수 필드 `file`에 한 장만 보냅니다. 누락·빈 파일·여러 파일은 저장 없이 `400 ERR_IMAGE_INVALID`로 거부합니다. 성공하면 `201`과 `imageId`, `imageUrl`을 반환합니다. |
 | `GET /api/v1/images/{imageId}` | 응답의 `imageUrl`을 그대로 사용합니다. 매번 보드 참여 여부를 확인하고 원본을 `200`과 `Cache-Control: no-store`로 반환합니다. |
 
 PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일명과 전송 헤더에 관계없이 실제 내용을 확인합니다. 압축 해제 시 메모리 사용량을 제한하기 위해 첫 프레임이 3,200만 픽셀을 넘으면 디코딩 전에 거부합니다. 잘못된 파일은 `400 ERR_IMAGE_INVALID`, 비회원 접근은 `403 ERR_BOARD_FORBIDDEN`, 없는 보드·이미지는 `404 ERR_NOT_FOUND`, 저장소 오류는 `500 ERR_IMAGE_STORAGE`를 반환합니다.

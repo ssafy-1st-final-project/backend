@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -119,19 +120,32 @@ class ImageIntegrationTest {
             byte[] png = image("png");
             var exact = upload(member, UPLOAD, Arrays.copyOf(png, LIMIT), true);
             assertThat(exact.statusCode()).isEqualTo(201);
-            var root = directory.resolve("images");
-            List<Path> before;
-            try (var paths = Files.list(root)) {
-                before = paths.toList();
-            }
+            var before = storedFiles();
             for (byte[] invalid : List.of(new byte[0], "not a png".getBytes(StandardCharsets.UTF_8),
                     Arrays.copyOf(png, 16), image("gif"), Arrays.copyOf(png, LIMIT + 1))) {
                 assertError(upload(member, UPLOAD, invalid, true), 400, "ERR_IMAGE_INVALID");
             }
-            assertError(upload(member, UPLOAD, null, true), 400, "ERR_IMAGE_INVALID");
-            try (var paths = Files.list(root)) {
-                assertThat(paths.toList()).containsExactlyInAnyOrderElementsOf(before);
+            assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(before);
+        }
+    }
+
+    @Test
+    void requiresExactlyOneFileAndDoesNotSavePartOfAMultipleUpload() throws Exception {
+        try (var member = login("img_member")) {
+            var before = storedFiles();
+            byte[] png = image("png");
+            for (var names : List.of(List.of("other"), List.of("file", "file"), List.of("file", "other"))) {
+                var response = uploadParts(member, UPLOAD, png, true, names);
+                assertError(response, 400, "ERR_IMAGE_INVALID");
+                assertThat(json.readTree(response.body()).path("field").asString()).isEqualTo("file");
             }
+            assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(before);
+        }
+    }
+
+    private List<Path> storedFiles() throws Exception {
+        try (var paths = Files.list(Files.createDirectories(directory.resolve("images")))) {
+            return paths.toList();
         }
     }
 
@@ -173,18 +187,26 @@ class ImageIntegrationTest {
 
     private HttpResponse<byte[]> upload(HttpClient client, String path, byte[] bytes, boolean withCsrf)
             throws Exception {
+        return uploadParts(client, path, bytes, withCsrf, List.of("file"));
+    }
+
+    private HttpResponse<byte[]> uploadParts(HttpClient client, String path, byte[] bytes, boolean withCsrf,
+                                             List<String> names) throws Exception {
         var builder = request(path).header("Content-Type", "multipart/form-data; boundary=test-boundary");
         if (withCsrf) {
             var token = csrf(client);
             builder.header(token.headerName(), token.token());
         }
-        String name = bytes == null ? "other" : "file";
         // 모든 요청에 같은 파일명과 형식을 붙여 서버가 실제 바이트로 판단하는지 확인한다.
-        var body = HttpRequest.BodyPublishers.concat(
-                HttpRequest.BodyPublishers.ofString("--test-boundary\r\nContent-Disposition: form-data; name=\""
-                        + name + "\"; filename=\"../client.png\"\r\nContent-Type: image/png\r\n\r\n"),
-                HttpRequest.BodyPublishers.ofByteArray(bytes == null ? new byte[0] : bytes),
-                HttpRequest.BodyPublishers.ofString("\r\n--test-boundary--\r\n"));
+        var parts = new ArrayList<HttpRequest.BodyPublisher>();
+        for (String name : names) {
+            parts.add(HttpRequest.BodyPublishers.ofString("--test-boundary\r\nContent-Disposition: form-data; name=\""
+                    + name + "\"; filename=\"../client.png\"\r\nContent-Type: image/png\r\n\r\n"));
+            parts.add(HttpRequest.BodyPublishers.ofByteArray(bytes));
+            parts.add(HttpRequest.BodyPublishers.ofString("\r\n"));
+        }
+        parts.add(HttpRequest.BodyPublishers.ofString("--test-boundary--\r\n"));
+        var body = HttpRequest.BodyPublishers.concat(parts.toArray(HttpRequest.BodyPublisher[]::new));
         return client.send(builder.POST(body).build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 

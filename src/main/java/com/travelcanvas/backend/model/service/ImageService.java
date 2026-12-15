@@ -52,7 +52,7 @@ public class ImageService {
             }
             return imageId;
         } catch (IOException ex) {
-            throw new ImageException(Reason.STORAGE);
+            throw new ImageException(Reason.STORAGE, ex);
         }
     }
 
@@ -73,7 +73,7 @@ public class ImageService {
         } catch (NumberFormatException ex) {
             throw new ImageException(Reason.NOT_FOUND);
         } catch (IOException ex) {
-            throw new ImageException(Reason.STORAGE);
+            throw new ImageException(Reason.STORAGE, ex);
         }
     }
 

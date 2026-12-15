@@ -2,6 +2,7 @@ package com.travelcanvas.backend.model.service;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,7 @@ class ImageServiceTest {
 
         assertThatThrownBy(() -> images.upload(1, 2, upload))
                 .isInstanceOf(ImageException.class)
+                .hasCauseInstanceOf(IOException.class)
                 .hasMessageNotContaining(blocked.toString())
                 .extracting("reason").isEqualTo(Reason.STORAGE);
         assertThat(Files.readString(blocked)).isEqualTo("existing");

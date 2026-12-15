@@ -3,6 +3,8 @@ package com.travelcanvas.backend.controller;
 import java.net.URI;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.exception.ImageException;
+import com.travelcanvas.backend.exception.ImageException.Reason;
 import com.travelcanvas.backend.model.dto.image.ImageResponse;
 import com.travelcanvas.backend.model.service.ImageService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -32,11 +35,16 @@ public class ImageController {
 
     @PostMapping(path = "/boards/{boardId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "스크린샷 업로드", description = "보드 참여자가 PNG·JPEG·WebP 한 장을 5MB까지 올립니다.")
+    @Operation(summary = "스크린샷 업로드", description = "file 필드에 5MB 이하 PNG·JPEG·WebP 한 장만 보내세요.")
     @ApiResponse(responseCode = "201", description = "조회할 이미지 ID와 URL", useReturnTypeSchema = true)
     ResponseEntity<ImageResponse> upload(@PathVariable long boardId,
                                          @AuthenticationPrincipal AccountPrincipal account,
-                                         @RequestPart(value = "file", required = false) MultipartFile file) {
+                                         @RequestPart("file") MultipartFile file,
+                                         MultipartHttpServletRequest request) {
+        // 단일 MultipartFile 바인딩은 같은 이름으로 보낸 두 번째 파일을 무시한다.
+        if (request.getMultiFileMap().size() != 1 || request.getFiles("file").size() != 1) {
+            throw new ImageException(Reason.INVALID_FILE_COUNT);
+        }
         String id = images.upload(boardId, account.userId(), file);
         String url = "/api/v1/images/" + id;
         return ResponseEntity.created(URI.create(url))

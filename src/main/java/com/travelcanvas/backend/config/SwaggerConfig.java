@@ -78,8 +78,10 @@ class SwaggerConfig {
             profileChange(profile.getDelete(), "현재 비밀번호를 확인해 주세요. (ERR_INVALID_CURRENT_PASSWORD)");
 
             var upload = api.getPaths().get("/api/v1/boards/{boardId}/images").getPost();
+            upload.getRequestBody().setRequired(true);
             upload.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
-            upload.getResponses().addApiResponse("400", apiError("파일 형식과 크기를 확인해 주세요. (ERR_IMAGE_INVALID)"));
+            upload.getResponses().addApiResponse("400",
+                    apiError("파일 누락, 빈 파일, 여러 파일 또는 형식·크기 오류 (ERR_IMAGE_INVALID)"));
             imageErrors(upload);
             imageErrors(api.getPaths().get("/api/v1/images/{imageId}").getGet());
 
