@@ -40,6 +40,7 @@ class BoardIntegrationTest {
     private static final String BOARDS = "/api/v1/boards";
     private static final String DETAIL = "/api/v1/boards/{boardId}";
     private static final String MY_BOARDS = "/api/v1/me/boards";
+    private static final String PLACES = "/api/v1/places";
     private static final String TRIP = """
             {
               "title": "  우리 셋 제주  ",
@@ -65,10 +66,48 @@ class BoardIntegrationTest {
                        (605, 'KAKAO', 'board-605', '다른 사람', TRUE, NULL)
                 """);
         jdbc.update("""
-                INSERT INTO place (place_id, external_id, name, lat, lng, deactivated_at)
-                VALUES (611, 'board-place-611', '제주 숙소', 33.5, 126.5, NULL),
-                       (612, 'board-place-612', '이전 숙소', 33.5, 126.5, CURRENT_TIMESTAMP)
+                INSERT INTO place (place_id, external_id, name, address, content_type_id, lat, lng, deactivated_at)
+                VALUES (611, 'board-place-611', '제주 숙소', '제주시 애월읍', '32', 33.5, 126.5, NULL),
+                       (612, 'board-place-612', '이전 숙소', '제주시 애월읍', '32', 33.5, 126.5, CURRENT_TIMESTAMP),
+                       (613, 'board-place-613', '제주 식당', '제주시 애월읍', '39', 33.5, 126.5, NULL)
                 """);
+    }
+
+    @Test
+    void createsBoardWithLodgingFoundByNameOrAddressAndKeepsItsNameAfterDeactivation() throws Exception {
+        var creator = session(601);
+        mvc.perform(get(PLACES)).andExpect(status().isUnauthorized());
+        mvc.perform(get(PLACES).session(session(603))).andExpect(status().isForbidden());
+        mvc.perform(get(PLACES).param("keyword", "제주시 애월").session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2));
+        mvc.perform(get(PLACES).param("keyword", "제주숙소").param("contentTypeId", "32").session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("제주 숙소"));
+        mvc.perform(get(PLACES).param("keyword", "%").session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+
+        var results = mvc.perform(get(PLACES).param("keyword", "제주시 애월").param("contentTypeId", "32").session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].address").value("제주시 애월읍"))
+                .andReturn().getResponse();
+        long placeId = json.readTree(results.getContentAsByteArray()).path("items").path(0).path("placeId").asLong();
+        var response = create(creator, withLodging(placeId)).andExpect(status().isCreated()).andReturn().getResponse();
+        long boardId = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class).boardId();
+        assertThat(jdbc.queryForObject("SELECT lodging_place_id FROM board WHERE board_id = ?", Long.class, boardId))
+                .isEqualTo(placeId);
+
+        jdbc.update("UPDATE place SET deactivated_at = CURRENT_TIMESTAMP WHERE place_id = ?", placeId);
+        mvc.perform(get(PLACES).param("contentTypeId", "32").session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(DETAIL, boardId).session(creator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lodgingPlaceId").value(placeId))
+                .andExpect(jsonPath("$.lodgingName").value("제주 숙소"));
     }
 
     @Test

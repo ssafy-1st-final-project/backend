@@ -73,6 +73,7 @@ public class BoardService {
                 .dayStart(board.dayStart())
                 .dayEnd(board.dayEnd())
                 .lodgingPlaceId(board.lodgingPlaceId())
+                .lodgingName(board.lodgingName())
                 .createdAt(board.createdAt())
                 .updatedAt(board.updatedAt())
                 .members(boardMembers)
