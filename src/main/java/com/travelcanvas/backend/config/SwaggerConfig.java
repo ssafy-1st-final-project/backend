@@ -77,6 +77,21 @@ class SwaggerConfig {
             profileChange(profile.getPatch(), "닉네임을 확인해 주세요. (ERR_INVALID_NICKNAME)");
             profileChange(profile.getDelete(), "현재 비밀번호를 확인해 주세요. (ERR_INVALID_CURRENT_PASSWORD)");
 
+            var createBoard = api.getPaths().get("/api/v1/boards").getPost();
+            createBoard.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            createBoard.getResponses()
+                    .addApiResponse("400", apiError("보드 이름, 날짜, 활동 시간 또는 숙소를 확인해 주세요. (ERR_INVALID_TRIP)"))
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩과 CSRF 토큰을 확인해 주세요."));
+
+            api.getPaths().get("/api/v1/me/boards").getGet().getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩을 완료해 주세요."));
+            api.getPaths().get("/api/v1/boards/{boardId}").getGet().getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩과 보드 참여 여부를 확인해 주세요."))
+                    .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
+
             var upload = api.getPaths().get("/api/v1/boards/{boardId}/images").getPost();
             upload.getRequestBody().setRequired(true);
             upload.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));

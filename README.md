@@ -80,6 +80,31 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 단일 서버에서 로그아웃은 현재 세션만, 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 연결된 WebSocket을 종료합니다. 보드 STOMP 엔드포인트를 만들 때 `AccountSocketConfig` 빈을 `registry.addEndpoint("/ws").addInterceptors(accountSockets)`로 연결합니다. 현재 테스트 전용 엔드포인트에서 연결 종료를 검증합니다. 실제 보드 구독에는 CONNECT의 CSRF 검증과 보드별 권한 확인도 필요합니다.
 
+## 여행 보드 API
+
+온보딩을 마친 계정이 서버 세션으로 요청합니다. 생성 요청에는 로그인 후 발급받은 CSRF 토큰을 사용합니다.
+
+| 요청 | 입력과 결과 |
+| --- | --- |
+| `POST /api/v1/boards` | `title`, `startDate`, `endDate`, `dayStart`, `dayEnd`를 보내면 `201`로 `boardId`, `inviteToken`을 반환합니다. 생성자를 첫 멤버로 함께 등록하고 상세 조회 주소를 `Location`에 넣습니다. |
+| `GET /api/v1/me/boards` | 참여한 보드를 최근 수정순으로 반환합니다. 응답의 `items`에는 `boardId`, `title`, `startDate`, `endDate`, `role`(`CREATOR` 또는 `MEMBER`), `memberCount`, `confirmed`, `updatedAt`이 들어갑니다. 참여한 보드가 없으면 빈 배열을 반환합니다. |
+| `GET /api/v1/boards/{boardId}` | 보드 정보, 멤버의 표시 이름과 역할, 활성 카드의 내용·위치·버전을 반환합니다. 이미지가 있는 카드에는 조회용 `imageUrl`이 포함됩니다. |
+
+```json
+{
+  "title": "우리 셋 제주 여행",
+  "startDate": "2027-01-15",
+  "endDate": "2027-01-17",
+  "dayStart": "09:00",
+  "dayEnd": "18:00",
+  "lodgingPlaceId": null
+}
+```
+
+보드 이름은 앞뒤 공백을 뺀 뒤 1~40자입니다. 당일 여행은 허용하며, 하루 활동 종료 시간은 시작 시간보다 뒤여야 합니다. 선택 사항인 `lodgingPlaceId`에는 활성 장소 ID를 지정할 수 있습니다. 입력 오류는 `400 ERR_INVALID_TRIP`, 비회원의 상세 조회는 `403 ERR_BOARD_FORBIDDEN`, 없는 보드의 상세 조회는 `404 ERR_NOT_FOUND`를 반환합니다.
+
+Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다. 목록의 멤버 수에는 활성 계정만 셉니다. 상세 조회는 기존 카드의 작성자를 표시할 수 있도록 탈퇴 회원을 `탈퇴한 사용자`로 반환합니다. 초대 입장과 일정 확정이 연결되기 전에는 생성 응답에서 초대 토큰을 확인할 수 있고, 목록의 `confirmed`는 `false`입니다.
+
 ## 보드 스크린샷 API
 
 Flyway V2가 `board`와 `member`를 만듭니다. 두 API 모두 온보딩을 마친 로그인 계정이 해당 보드의 `member`에 등록돼 있어야 합니다. 보드 생성·초대 기능에서는 생성자와 참여자 모두 이 테이블에 추가합니다.

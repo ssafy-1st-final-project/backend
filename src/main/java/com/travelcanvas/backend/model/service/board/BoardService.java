@@ -1,0 +1,149 @@
+package com.travelcanvas.backend.model.service.board;
+
+import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.HexFormat;
+
+import com.travelcanvas.backend.exception.BoardException;
+import com.travelcanvas.backend.exception.BoardException.Reason;
+import com.travelcanvas.backend.model.dao.BoardMapper;
+import com.travelcanvas.backend.model.dao.BoardMapper.NewBoard;
+import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardListResponse;
+import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
+import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class BoardService {
+    private static final int MAX_TITLE_LENGTH = 40;
+    private static final int INVITE_TOKEN_BYTES = 16;
+    private static final int MIN_MYSQL_YEAR = 1000;
+    private static final int MAX_MYSQL_YEAR = 9999;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final BoardMapper boards;
+    private final BoardMemberMapper members;
+
+    /** 보드와 생성자 멤버를 함께 저장하고 초대 토큰을 반환한다. */
+    @Transactional
+    public CreateBoardResponse create(long userId, CreateBoardRequest request) {
+        String title = validate(request);
+        byte[] token = new byte[INVITE_TOKEN_BYTES];
+        RANDOM.nextBytes(token);
+        var board = new NewBoard(title, request.startDate(), request.endDate(), request.dayStart(), request.dayEnd(),
+                request.lodgingPlaceId(), userId, HexFormat.of().formatHex(token));
+        boards.insertBoard(board);
+        boards.insertCreator(board.getId(), userId);
+        return CreateBoardResponse.builder().boardId(board.getId()).inviteToken(board.getInviteToken()).build();
+    }
+
+    /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
+    @Transactional(readOnly = true)
+    public BoardListResponse findMyBoards(long userId) {
+        var items = boards.findMyBoards(userId).stream().map(BoardService::toListItem).toList();
+        return BoardListResponse.builder().items(items).build();
+    }
+
+    /** 요청자가 보드 멤버일 때만 캔버스를 여는 데 필요한 정보를 반환한다. */
+    @Transactional(readOnly = true)
+    public BoardDetailResponse getDetail(long boardId, long userId) {
+        Boolean member = members.isMember(boardId, userId);
+        if (member == null) {
+            throw new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+        }
+        if (!member) {
+            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
+        }
+
+        var board = boards.findBoard(boardId);
+        var boardMembers = boards.findMembers(boardId).stream().map(BoardService::toMemberResponse).toList();
+        var cards = boards.findActiveCards(boardId).stream().map(BoardService::toCardResponse).toList();
+        return BoardDetailResponse.builder()
+                .boardId(board.boardId())
+                .title(board.title())
+                .region(board.region())
+                .startDate(board.startDate())
+                .endDate(board.endDate())
+                .dayStart(board.dayStart())
+                .dayEnd(board.dayEnd())
+                .lodgingPlaceId(board.lodgingPlaceId())
+                .createdAt(board.createdAt())
+                .updatedAt(board.updatedAt())
+                .members(boardMembers)
+                .cards(cards)
+                .build();
+    }
+
+    private String validate(CreateBoardRequest request) {
+        String title = request.title() == null ? "" : request.title().strip();
+        if (title.isEmpty() || title.codePointCount(0, title.length()) > MAX_TITLE_LENGTH) {
+            throw new BoardException(Reason.INVALID_TRIP, "보드 이름은 1~40자로 입력해 주세요.", "title");
+        }
+        if (!isStorableDate(request.startDate())) {
+            throw new BoardException(Reason.INVALID_TRIP, "시작일을 확인해 주세요.", "startDate");
+        }
+        if (!isStorableDate(request.endDate()) || request.endDate().isBefore(request.startDate())) {
+            throw new BoardException(Reason.INVALID_TRIP, "종료일은 시작일과 같거나 이후여야 합니다.", "endDate");
+        }
+        if (!isStorableTime(request.dayStart())) {
+            throw new BoardException(Reason.INVALID_TRIP, "시작 시간을 확인해 주세요.", "dayStart");
+        }
+        if (!isStorableTime(request.dayEnd()) || !request.dayEnd().isAfter(request.dayStart())) {
+            throw new BoardException(Reason.INVALID_TRIP, "종료 시간은 시작 시간보다 늦어야 합니다.", "dayEnd");
+        }
+        if (request.lodgingPlaceId() != null && !boards.isActivePlace(request.lodgingPlaceId())) {
+            throw new BoardException(Reason.INVALID_TRIP, "선택한 숙소를 찾을 수 없습니다.", "lodgingPlaceId");
+        }
+        return title;
+    }
+
+    private static boolean isStorableDate(LocalDate date) {
+        return date != null && date.getYear() >= MIN_MYSQL_YEAR && date.getYear() <= MAX_MYSQL_YEAR;
+    }
+
+    private static boolean isStorableTime(LocalTime time) {
+        return time != null && time.getNano() == 0;
+    }
+
+    private static BoardListResponse.Item toListItem(BoardMapper.BoardSummary board) {
+        return BoardListResponse.Item.builder()
+                .boardId(board.boardId())
+                .title(board.title())
+                .startDate(board.startDate())
+                .endDate(board.endDate())
+                .role(board.role())
+                .memberCount(board.memberCount())
+                // 일정 확정 데이터를 조회할 수 있게 될 때까지 목록에서 미확정으로 표시한다.
+                .confirmed(false)
+                .updatedAt(board.updatedAt())
+                .build();
+    }
+
+    private static BoardDetailResponse.Member toMemberResponse(BoardMapper.Member member) {
+        return BoardDetailResponse.Member.builder()
+                .memberId(member.memberId())
+                .nickname(member.nickname())
+                .role(member.role())
+                .build();
+    }
+
+    private static BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
+        return BoardDetailResponse.Card.builder()
+                .cardId(card.cardId())
+                .authorMemberId(card.authorMemberId())
+                .category(card.category())
+                .nameDesc(card.nameDesc())
+                .imageUrl(card.imageId() == null ? null : "/api/v1/images/" + card.imageId())
+                .placeId(card.placeId())
+                .posX(card.posX())
+                .posY(card.posY())
+                .version(card.version())
+                .build();
+    }
+}

@@ -43,6 +43,12 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/me'].delete.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/me/onboarding'].post.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/logout'].post.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards'].post.security[0].csrfToken").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/boards'].post.responses['400']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me/boards'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.requestBody.required").value(true))
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.requestBody.content"
                         + "['multipart/form-data'].schema.required[0]").value("file"))

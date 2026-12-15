@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.BoardMapper">
+    <insert id="insertBoard" useGeneratedKeys="true" keyProperty="id" keyColumn="board_id">
+        INSERT INTO board (title, start_date, end_date, day_start, day_end,
+                           lodging_place_id, invite_token, created_by_user_id)
+        VALUES (#{title}, #{startDate}, #{endDate}, #{dayStart}, #{dayEnd},
+                #{lodgingPlaceId}, #{inviteToken}, #{creatorId})
+    </insert>
+
+    <insert id="insertCreator">
+        INSERT INTO member (board_id, user_id, alias, is_creator)
+        VALUES (#{boardId}, #{userId}, 'M1', TRUE)
+    </insert>
+
+    <select id="isActivePlace" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM place
+            WHERE place_id = #{placeId} AND deactivated_at IS NULL
+        )
+    </select>
+
+    <select id="findMembers" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Member">
+        SELECT m.member_id,
+               CASE WHEN u.deleted_at IS NOT NULL THEN '탈퇴한 사용자' ELSE COALESCE(u.nickname, m.alias) END AS nickname,
+               CASE WHEN m.is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`
+        FROM member m
+        LEFT JOIN user_account u ON u.user_id = m.user_id
+        WHERE m.board_id = #{boardId}
+        ORDER BY m.member_id
+    </select>
+
+    <select id="findMyBoards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$BoardSummary">
+        SELECT b.board_id, b.title, b.start_date, b.end_date,
+               CASE WHEN mine.is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`,
+               (SELECT COUNT(*)
+                FROM member m
+                JOIN user_account u ON u.user_id = m.user_id AND u.deleted_at IS NULL
+                WHERE m.board_id = b.board_id) AS member_count,
+               b.updated_at
+        FROM member mine
+        JOIN board b ON b.board_id = mine.board_id
+        WHERE mine.user_id = #{userId}
+        ORDER BY b.updated_at DESC, b.board_id DESC
+    </select>
+
+    <select id="findBoard" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Board">
+        SELECT board_id, title, region, start_date, end_date, day_start, day_end,
+               lodging_place_id, created_at, updated_at
+        FROM board
+        WHERE board_id = #{boardId}
+    </select>
+
+    <select id="findActiveCards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">
+        SELECT card_id, author_member_id, category, name_desc, image_path AS image_id, place_id, pos_x, pos_y, version
+        FROM card
+        WHERE board_id = #{boardId} AND deactivated_at IS NULL
+        ORDER BY card_id
+    </select>
+</mapper>
