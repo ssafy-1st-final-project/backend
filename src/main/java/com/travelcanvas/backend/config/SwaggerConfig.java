@@ -92,6 +92,10 @@ class SwaggerConfig {
                     .addApiResponse("403", apiError("온보딩과 보드 참여 여부를 확인해 주세요."))
                     .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
 
+            api.getPaths().get("/api/v1/places").getGet().getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩을 완료해 주세요."));
+
             var upload = api.getPaths().get("/api/v1/boards/{boardId}/images").getPost();
             upload.getRequestBody().setRequired(true);
             upload.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));

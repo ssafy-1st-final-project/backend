@@ -9,7 +9,7 @@ import lombok.Builder;
 
 @Builder
 public record BoardDetailResponse(long boardId, String title, String region, LocalDate startDate, LocalDate endDate,
-                                  LocalTime dayStart, LocalTime dayEnd, Long lodgingPlaceId,
+                                  LocalTime dayStart, LocalTime dayEnd, Long lodgingPlaceId, String lodgingName,
                                   LocalDateTime createdAt, LocalDateTime updatedAt, List<Member> members,
                                   List<Card> cards) {
 

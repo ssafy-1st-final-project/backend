@@ -33,7 +33,7 @@ public interface BoardMapper {
     }
 
     record Board(long boardId, String title, String region, LocalDate startDate, LocalDate endDate,
-                 LocalTime dayStart, LocalTime dayEnd, Long lodgingPlaceId, LocalDateTime createdAt,
+                 LocalTime dayStart, LocalTime dayEnd, Long lodgingPlaceId, String lodgingName, LocalDateTime createdAt,
                  LocalDateTime updatedAt) {
     }
 

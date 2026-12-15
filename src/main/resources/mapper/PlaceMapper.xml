@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.PlaceMapper">
+    <select id="searchActive" resultType="com.travelcanvas.backend.model.dao.PlaceMapper$Place">
+        SELECT place_id, name, address
+        FROM place
+        WHERE deactivated_at IS NULL
+        <if test="contentTypeId != ''">
+            AND content_type_id = #{contentTypeId}
+        </if>
+        <if test="keyword != ''">
+            AND (LOCATE(LOWER(#{keyword}), LOWER(REPLACE(name, ' ', ''))) > 0
+                 OR LOCATE(LOWER(#{keyword}), LOWER(REPLACE(address, ' ', ''))) > 0)
+        </if>
+        ORDER BY name, place_id
+        LIMIT #{limit}
+    </select>
+</mapper>
