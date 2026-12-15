@@ -77,12 +77,27 @@ class SwaggerConfig {
             profileChange(profile.getPatch(), "닉네임을 확인해 주세요. (ERR_INVALID_NICKNAME)");
             profileChange(profile.getDelete(), "현재 비밀번호를 확인해 주세요. (ERR_INVALID_CURRENT_PASSWORD)");
 
+            var upload = api.getPaths().get("/api/v1/boards/{boardId}/images").getPost();
+            upload.getRequestBody().setRequired(true);
+            upload.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            upload.getResponses().addApiResponse("400",
+                    apiError("파일 누락, 빈 파일, 여러 파일 또는 형식·크기 오류 (ERR_IMAGE_INVALID)"));
+            imageErrors(upload);
+            imageErrors(api.getPaths().get("/api/v1/images/{imageId}").getGet());
+
             var onboarding = api.getPaths().get("/api/v1/me/onboarding").getPost();
             onboarding.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
             onboarding.getResponses().addApiResponse("400", apiError("닉네임을 확인해 주세요."))
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("카카오 계정과 CSRF 토큰을 확인해 주세요."));
         };
+    }
+
+    private void imageErrors(Operation operation) {
+        operation.getResponses().addApiResponse("401", apiError("로그인이 필요합니다."))
+                .addApiResponse("403", apiError("온보딩, 보드 참여 여부와 업로드 시 CSRF 토큰을 확인해 주세요."))
+                .addApiResponse("404", apiError("보드 또는 이미지를 찾을 수 없습니다."))
+                .addApiResponse("500", apiError("서버가 이미지를 저장하거나 읽지 못했습니다."));
     }
 
     private void profileChange(Operation operation, String invalidInput) {

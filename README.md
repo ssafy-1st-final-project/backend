@@ -80,6 +80,19 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 단일 서버에서 로그아웃은 현재 세션만, 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 연결된 WebSocket을 종료합니다. 보드 STOMP 엔드포인트를 만들 때 `AccountSocketConfig` 빈을 `registry.addEndpoint("/ws").addInterceptors(accountSockets)`로 연결합니다. 현재 테스트 전용 엔드포인트에서 연결 종료를 검증합니다. 실제 보드 구독에는 CONNECT의 CSRF 검증과 보드별 권한 확인도 필요합니다.
 
+## 보드 스크린샷 API
+
+Flyway V2가 `board`와 `member`를 만듭니다. 두 API 모두 온보딩을 마친 로그인 계정이 해당 보드의 `member`에 등록돼 있어야 합니다. 보드 생성·초대 기능에서는 생성자와 참여자 모두 이 테이블에 추가합니다.
+
+| 요청 | 입력과 결과 |
+| --- | --- |
+| `POST /api/v1/boards/{boardId}/images` | 로그인 후 발급받은 CSRF 헤더와 함께 `multipart/form-data`의 필수 필드 `file`에 한 장만 보냅니다. 누락·빈 파일·여러 파일은 저장 없이 `400 ERR_IMAGE_INVALID`로 거부합니다. 성공하면 `201`과 `imageId`, `imageUrl`을 반환합니다. |
+| `GET /api/v1/images/{imageId}` | 응답의 `imageUrl`을 그대로 사용합니다. 매번 보드 참여 여부를 확인하고 원본을 `200`과 `Cache-Control: no-store`로 반환합니다. |
+
+PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일명과 전송 헤더에 관계없이 실제 내용을 확인합니다. 압축 해제 시 메모리 사용량을 제한하기 위해 첫 프레임이 3,200만 픽셀을 넘으면 디코딩 전에 거부합니다. 잘못된 파일은 `400 ERR_IMAGE_INVALID`, 비회원 접근은 `403 ERR_BOARD_FORBIDDEN`, 없는 보드·이미지는 `404 ERR_NOT_FOUND`, 저장소 오류는 `500 ERR_IMAGE_STORAGE`를 반환합니다.
+
+기본 저장 위치는 사용자 홈의 `.travel-canvas/images`입니다. 변경할 때는 `IMAGE_STORAGE_DIR`에 앱만 읽고 쓸 수 있는 디렉터리 경로를 지정합니다. 정적 파일 공개 경로나 Git 저장소 밖에 두고, 서버를 재시작할 때도 같은 경로를 사용합니다. 카드 저장 시 보드와 이미지의 소속을 확인한 뒤 `card.image_path`에는 `imageId`만 기록합니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
