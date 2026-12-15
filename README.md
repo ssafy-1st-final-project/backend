@@ -2,6 +2,10 @@
 
 Java 21, Spring Boot 4.2, MyBatis 4.1을 사용합니다.
 
+## 기여 방법
+
+브랜치, 커밋, 이슈 및 PR 작성 방법은 [기여 가이드](CONTRIBUTING.md)를 따릅니다.
+
 ## 패키지 구조
 
 ```text
