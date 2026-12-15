@@ -43,6 +43,14 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/me'].delete.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/me/onboarding'].post.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/logout'].post.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.requestBody.content"
+                        + "['multipart/form-data'].schema.properties.file").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.responses['201'].content"
+                        + "['application/json'].schema").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.security[0].csrfToken").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/images/{imageId}'].get.responses['200'].content"
+                        + "['image/webp']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/images/{imageId}'].get.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/oauth2/authorization/kakao']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/login/oauth2/code/kakao']").doesNotExist());
         mvc.perform(post("/api/v1/auth/login"))

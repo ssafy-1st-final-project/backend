@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,6 +106,11 @@ class KakaoLoginIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
 
         var token = csrf(session);
+        mvc.perform(get("/api/v1/images/invalid.png").session(session))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        mvc.perform(multipart("/api/v1/boards/201/images").file("file", new byte[1])
+                        .session(session).header(token.headerName(), token.token()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
         onboard(session, token, "   ").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ERR_INVALID_NICKNAME"));
         onboard(session, token, "  탐라  ").andExpect(status().isOk())
