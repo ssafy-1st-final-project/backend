@@ -3,10 +3,11 @@ package com.travelcanvas.backend.config;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.travelcanvas.backend.model.dto.auth.OnboardingRequest;
+import com.travelcanvas.backend.model.dto.auth.NicknameRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -41,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class KakaoLoginIntegrationTest {
 
     private static final HttpServer KAKAO = startMockKakao();
+    private static final AtomicInteger UNLINK_CALLS = new AtomicInteger();
 
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper jsonMapper;
@@ -52,6 +56,8 @@ class KakaoLoginIntegrationTest {
         String base = "http://127.0.0.1:" + KAKAO.getAddress().getPort();
         properties.add("spring.security.oauth2.client.provider.kakao.token-uri", () -> base + "/token");
         properties.add("spring.security.oauth2.client.provider.kakao.user-info-uri", () -> base + "/user");
+        properties.add("kakao.unlink-url", () -> base + "/unlink");
+        properties.add("KAKAO_ADMIN_KEY", () -> "mock-admin");
     }
 
     @AfterAll
@@ -155,6 +161,32 @@ class KakaoLoginIntegrationTest {
                 .isEqualTo(1L);
     }
 
+    @Test
+    void withdrawsAfterOnboardingEvenWhenKakaoUnlinkFails() throws Exception {
+        var first = new MockHttpSession();
+        var second = new MockHttpSession();
+        callback(first, beginLogin(first), "withdraw").andExpect(redirectedUrl("/login"));
+        callback(second, beginLogin(second), "withdraw").andExpect(redirectedUrl("/login"));
+        var token = csrf(first);
+        mvc.perform(delete("/api/v1/me").session(first).header(token.headerName(), token.token()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        var nickname = NicknameRequest.builder().nickname("탐라").build();
+        mvc.perform(patch("/api/v1/me").session(first).header(token.headerName(), token.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsBytes(nickname)))
+                .andExpect(status().isForbidden());
+        onboard(first, token, "바다").andExpect(status().isOk());
+        mvc.perform(patch("/api/v1/me").session(first).header(token.headerName(), token.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsBytes(nickname)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("탐라"));
+        mvc.perform(delete("/api/v1/me").session(first).header(token.headerName(), token.token()))
+                .andExpect(status().isNoContent());
+        assertThat(first.isInvalid()).isTrue();
+        assertThat(second.isInvalid()).isTrue();
+        assertThat(UNLINK_CALLS.get()).isEqualTo(1);
+        var retry = new MockHttpSession();
+        callback(retry, beginLogin(retry), "withdraw").andExpect(redirectedUrl("/login?error=oauth"));
+    }
+
     private String beginLogin(MockHttpSession session) throws Exception {
         String location = mvc.perform(get("/oauth2/authorization/kakao").session(session))
                 .andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
@@ -173,7 +205,7 @@ class KakaoLoginIntegrationTest {
     }
 
     private ResultActions onboard(MockHttpSession session, CsrfHeader csrf, String nickname) throws Exception {
-        var request = OnboardingRequest.builder()
+        var request = NicknameRequest.builder()
                 .nickname(nickname)
                 .build();
         return mvc.perform(post("/api/v1/me/onboarding").session(session)
@@ -199,6 +231,7 @@ class KakaoLoginIntegrationTest {
                     case String value when value.contains("code=with-profile") -> "with-profile";
                     case String value when value.contains("code=without-profile") -> "without-profile";
                     case String value when value.contains("code=deleted-account") -> "deleted-account";
+                    case String value when value.contains("code=withdraw") -> "withdraw";
                     default -> throw new IllegalArgumentException("Unexpected mock authorization code");
                 };
                 respond(exchange, """
@@ -212,9 +245,21 @@ class KakaoLoginIntegrationTest {
                             """;
                     case "Bearer without-profile" -> "{\"id\":9002}";
                     case "Bearer deleted-account" -> "{\"id\":9003}";
+                    case "Bearer withdraw" -> "{\"id\":9004}";
                     default -> throw new IllegalArgumentException("Unexpected mock access token");
                 };
                 respond(exchange, body);
+            });
+            server.createContext("/unlink", exchange -> {
+                try (exchange) {
+                    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    if ("POST".equals(exchange.getRequestMethod())
+                            && "KakaoAK mock-admin".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                            && body.contains("target_id_type=user_id") && body.contains("target_id=9004")) {
+                        UNLINK_CALLS.incrementAndGet();
+                    }
+                    exchange.sendResponseHeaders(503, -1);
+                }
             });
             server.start();
             return server;

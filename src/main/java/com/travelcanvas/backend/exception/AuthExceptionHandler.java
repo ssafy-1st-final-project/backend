@@ -15,7 +15,8 @@ class AuthExceptionHandler {
     ResponseEntity<ApiError> handleAuthException(AuthException ex) {
         var reason = ex.reason();
         var status = switch (reason) {
-            case INVALID_LOGIN_ID, INVALID_PASSWORD, INVALID_NICKNAME -> HttpStatus.BAD_REQUEST;
+            case INVALID_LOGIN_ID, INVALID_PASSWORD, INVALID_NICKNAME, INVALID_CURRENT_PASSWORD ->
+                    HttpStatus.BAD_REQUEST;
             case LOGIN_ID_TAKEN -> HttpStatus.CONFLICT;
             case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
             case ONBOARDING_FORBIDDEN -> HttpStatus.FORBIDDEN;

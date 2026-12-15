@@ -50,4 +50,22 @@
         SET nickname = #{nickname}, onboarded = TRUE
         WHERE user_id = #{userId} AND provider = 'KAKAO' AND onboarded = FALSE AND deleted_at IS NULL
     </update>
+
+    <update id="updateNickname">
+        UPDATE user_account
+        SET nickname = #{nickname}
+        WHERE user_id = #{userId} AND onboarded = TRUE AND deleted_at IS NULL
+    </update>
+
+    <select id="findWithdrawalAccount" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$WithdrawalAccount">
+        SELECT provider, password_hash, provider_user_id
+        FROM user_account
+        WHERE user_id = #{userId} AND onboarded = TRUE AND deleted_at IS NULL
+    </select>
+
+    <update id="deactivate">
+        UPDATE user_account
+        SET deleted_at = CURRENT_TIMESTAMP, password_hash = NULL
+        WHERE user_id = #{userId} AND onboarded = TRUE AND deleted_at IS NULL
+    </update>
 </mapper>

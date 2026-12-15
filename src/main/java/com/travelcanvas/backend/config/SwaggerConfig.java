@@ -72,8 +72,10 @@ class SwaggerConfig {
                     .addApiResponse("403", apiError("CSRF 토큰이 없거나 유효하지 않습니다."))
                     .addApiResponse("409", apiError("이미 사용 중인 아이디입니다."));
 
-            var profile = api.getPaths().get("/api/v1/me").getGet();
-            profile.getResponses().addApiResponse("401", apiError("로그인이 필요합니다."));
+            var profile = api.getPaths().get("/api/v1/me");
+            profile.getGet().getResponses().addApiResponse("401", apiError("로그인이 필요합니다."));
+            profileChange(profile.getPatch(), "닉네임을 확인해 주세요. (ERR_INVALID_NICKNAME)");
+            profileChange(profile.getDelete(), "현재 비밀번호를 확인해 주세요. (ERR_INVALID_CURRENT_PASSWORD)");
 
             var onboarding = api.getPaths().get("/api/v1/me/onboarding").getPost();
             onboarding.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
@@ -81,6 +83,13 @@ class SwaggerConfig {
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("카카오 계정과 CSRF 토큰을 확인해 주세요."));
         };
+    }
+
+    private void profileChange(Operation operation, String invalidInput) {
+        operation.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+        operation.getResponses().addApiResponse("400", apiError(invalidInput))
+                .addApiResponse("401", apiError("로그인이 필요합니다."))
+                .addApiResponse("403", apiError("닉네임 확인 상태와 CSRF 토큰을 확인해 주세요."));
     }
 
     private Operation localLogin() {

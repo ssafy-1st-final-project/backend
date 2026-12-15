@@ -36,6 +36,11 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.requestBody.content"
                         + "['application/x-www-form-urlencoded'].schema.properties.loginId").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/me'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].patch.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].patch.security[0].csrfToken").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].delete.responses['400']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me'].delete.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/me/onboarding'].post.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/logout'].post.responses['204']").exists())
                 .andExpect(jsonPath("$.paths['/oauth2/authorization/kakao']").doesNotExist())
