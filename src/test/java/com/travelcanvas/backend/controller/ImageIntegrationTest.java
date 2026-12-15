@@ -130,6 +130,24 @@ class ImageIntegrationTest {
     }
 
     @Test
+    void returnsImageErrorWithoutDroppingTheConnectionForOversizedRequests() throws Exception {
+        try (var member = login("img_member")) {
+            var before = storedFiles();
+            byte[] png = image("png");
+            for (int sizeMb : List.of(6, 9)) {
+                var response = upload(member, UPLOAD, Arrays.copyOf(png, sizeMb * 1024 * 1024), true);
+                assertError(response, 400, "ERR_IMAGE_INVALID");
+                assertThat(json.readTree(response.body()).path("field").asString()).isEqualTo("file");
+            }
+            // 두 파일 모두 5MB 이하지만 multipart 경계를 합치면 전체 요청 제한인 6MB를 넘는다.
+            var pair = uploadParts(member, UPLOAD, Arrays.copyOf(png, 3 * 1024 * 1024), true, List.of("file", "file"));
+            assertError(pair, 400, "ERR_IMAGE_INVALID");
+            assertThat(json.readTree(pair.body()).path("field").asString()).isEqualTo("file");
+            assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(before);
+        }
+    }
+
+    @Test
     void requiresExactlyOneFileAndDoesNotSavePartOfAMultipleUpload() throws Exception {
         try (var member = login("img_member")) {
             var before = storedFiles();
