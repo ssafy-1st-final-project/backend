@@ -106,6 +106,29 @@ Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_ca
 
 [제주 분류 기준](eval/standards/jeju-arrangement.json)과 [프롬프트·응답 형식](src/main/resources/prompts/)을 함께 패키징합니다. 분류 기준에는 [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)의 신분류 코드를 사용합니다. 테스트는 스텁과 로컬 모의 서버를 사용합니다.
 
+## A0 일정 생성과 독립 채점 (WBS 6.1)
+
+JDK 21에서 `Backend/`를 작업 폴더로 두고 다음 명령을 실행합니다. DB, OSRM, AI 키 없이 [고정 입력](src/test/resources/planner/a0-jeju.json)을 사용합니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=A0PlannerTest,PlanScorerTest" test
+Get-Content -Raw -Encoding UTF8 target/a0-preview.json
+```
+
+첫날은 101번 카드에 09시 20분부터 10시 20분까지 머무릅니다. 다음 장소까지 15분이 걸리고 두 번째 영업 구간이 시작되는 11시까지 기다립니다. 둘째 날에는 103번 카드를 방문합니다. 숙소 복귀를 포함한 이동시간은 105분입니다. 미배정 3건은 종일 휴무, 위치 누락, 운영시간과 활동시간 불일치로 나뉩니다.
+
+| 입력과 결과 | 처리 방식 |
+| --- | --- |
+| [Trip](src/main/java/com/travelcanvas/backend/model/service/planner/Trip.java) | 여행 시작일, 일수, 공통 활동시간, 숙소 장소 ID, 카드 ID·카테고리·장소·날짜별 운영 구간, 방향별 이동시간(분)을 받습니다. 같은 장소 간 이동은 0분입니다. 휴무일은 빈 배열로 지정하고 날짜나 경로가 누락되면 입력 오류로 처리합니다. |
+| [A0Planner](src/main/java/com/travelcanvas/backend/model/service/planner/A0Planner.java) | 숙소 카드를 거부하고 위치 없는 카드는 `NO_LOCATION`으로 분리합니다. Timefold 2.9.0이 하루별 방문 목록을 계산합니다. 평가 재현을 위해 시드 42, 지역 탐색 최대 100단계 또는 이동 검토 10,000회를 사용합니다. 최적해를 보장하지는 않습니다. |
+| [PlanScorer](src/main/java/com/travelcanvas/backend/model/service/eval/PlanScorer.java) | 원본 입력과 결과로 구간별 이동시간, 체류시간, 운영시간, 숙소 복귀 시각, 카드 중복·누락을 검사합니다. 솔버가 보고한 점수를 사용하지 않습니다. 미배정 사유 일치 건수는 시간 위반과 따로 기록합니다. |
+
+**개발용 점수 기준**은 팀 검토 전 임시값입니다. [체류시간](src/main/java/com/travelcanvas/backend/model/service/constraint/CategoryRules.java)은 관광지와 음식·카페 60분, 체험 90분, 쇼핑 45분, 기타 30분입니다. 방문은 한 운영 구간 안에 끝나야 하고 숙소 복귀까지 하루 활동시간 안에 들어야 합니다. A0는 이름·설명과 해석 조건을 받지 않아 필수 후보 벌점은 0입니다.
+
+위치가 있는 후보를 최대한 많이 방문한 뒤 이동시간을 줄이도록 미배정 1건에 여행 전체 활동시간(분)보다 1점 큰 벌점을 둡니다. 예시에서는 2일 × 300분에 1을 더한 601점입니다. 위치 없는 105번은 솔버에 넣지 않습니다. 나머지 미배정 2건과 이동 105분을 합쳐 `hard=0, medium=0, soft=-1307`이 됩니다.
+
+솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다. 보드 데이터 조회, 일정 저장·확정과 설명 문구는 후속 연동 범위입니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)

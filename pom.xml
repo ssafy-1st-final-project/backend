@@ -19,9 +19,15 @@
         <mybatis-starter.version>4.1.0</mybatis-starter.version>
         <springdoc.version>3.2.1</springdoc.version>
         <spring-ai.version>2.1.0</spring-ai.version>
+        <timefold.version>2.9.0</timefold.version>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>ai.timefold.solver</groupId>
+            <artifactId>timefold-solver-core</artifactId>
+            <version>${timefold.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-client-chat</artifactId>
