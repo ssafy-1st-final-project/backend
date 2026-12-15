@@ -5,3 +5,4 @@
 /.factorypath
 /.env
 /.env.*
+!/.env.example
