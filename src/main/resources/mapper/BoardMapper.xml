@@ -15,6 +15,23 @@
         VALUES (#{boardId}, #{userId}, 'M1', TRUE)
     </insert>
 
+    <select id="findCardAuthor" resultType="com.travelcanvas.backend.model.dao.BoardMapper$CardAuthor">
+        SELECT b.board_id, m.member_id
+        FROM board b
+        LEFT JOIN member m ON m.board_id = b.board_id AND m.user_id = #{userId}
+        WHERE b.board_id = #{boardId}
+    </select>
+
+    <insert id="insertCard" useGeneratedKeys="true" keyProperty="id" keyColumn="card_id">
+        INSERT INTO card (board_id, author_member_id, category, name_desc, image_path, place_id, pos_x, pos_y)
+        VALUES (#{boardId}, #{authorMemberId}, #{category}, #{nameDesc}, #{imageId}, #{placeId}, #{posX}, #{posY})
+    </insert>
+
+    <update id="updateModifiedAt">
+        UPDATE board SET updated_at = CURRENT_TIMESTAMP
+        WHERE board_id = #{boardId}
+    </update>
+
     <select id="isActivePlace" resultType="boolean">
         SELECT EXISTS (
             SELECT 1 FROM place

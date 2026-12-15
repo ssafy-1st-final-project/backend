@@ -4,16 +4,21 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HexFormat;
+import java.util.Set;
 
 import com.travelcanvas.backend.exception.BoardException;
 import com.travelcanvas.backend.exception.BoardException.Reason;
+import com.travelcanvas.backend.exception.CardException;
 import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewBoard;
+import com.travelcanvas.backend.model.dao.BoardMapper.NewCard;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
+import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
+import com.travelcanvas.backend.model.service.ImageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class BoardService {
     private static final int MAX_TITLE_LENGTH = 40;
+    private static final int MAX_CARD_DESCRIPTION_LENGTH = 500;
+    private static final Set<String> CARD_CATEGORIES = Set.of("관광지", "음식·카페", "체험", "쇼핑", "숙소", "기타");
     private static final int INVITE_TOKEN_BYTES = 16;
     private static final int MIN_MYSQL_YEAR = 1000;
     private static final int MAX_MYSQL_YEAR = 9999;
@@ -29,6 +36,7 @@ public class BoardService {
 
     private final BoardMapper boards;
     private final BoardMemberMapper members;
+    private final ImageService images;
 
     /** 보드와 생성자 멤버를 함께 저장하고 초대 토큰을 반환한다. */
     @Transactional
@@ -41,6 +49,27 @@ public class BoardService {
         boards.insertBoard(board);
         boards.insertCreator(board.getId(), userId);
         return CreateBoardResponse.builder().boardId(board.getId()).inviteToken(board.getInviteToken()).build();
+    }
+
+    /** 요청자의 보드 멤버 ID로 카드를 저장하고 보드의 최근 수정 시각을 갱신한다. */
+    @Transactional
+    public BoardDetailResponse.Card addCard(long boardId, long userId, CreateCardRequest request) {
+        var author = boards.findCardAuthor(boardId, userId);
+        if (author == null) {
+            throw new CardException(CardException.Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+        }
+        if (author.memberId() == null) {
+            throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 추가할 수 있습니다.");
+        }
+        validateCard(boardId, request);
+
+        var card = new NewCard(boardId, author.memberId(), request.category(), request.nameDesc(),
+                request.imageId(), request.placeId(), request.posX() == null ? 0 : request.posX(),
+                request.posY() == null ? 0 : request.posY());
+        boards.insertCard(card);
+        boards.updateModifiedAt(boardId);
+        return toCardResponse(new BoardMapper.Card(card.getId(), card.getAuthorMemberId(), card.getCategory(),
+                card.getNameDesc(), card.getImageId(), card.getPlaceId(), card.getPosX(), card.getPosY(), 0));
     }
 
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
@@ -106,6 +135,22 @@ public class BoardService {
 
     private static boolean isStorableDate(LocalDate date) {
         return date != null && date.getYear() >= MIN_MYSQL_YEAR && date.getYear() <= MAX_MYSQL_YEAR;
+    }
+
+    private void validateCard(long boardId, CreateCardRequest request) {
+        if (request.category() == null || !CARD_CATEGORIES.contains(request.category())) {
+            throw new CardException(CardException.Reason.CATEGORY_REQUIRED, "카테고리를 골라야 저장됩니다.", "category");
+        }
+        String nameDesc = request.nameDesc();
+        if (nameDesc != null && nameDesc.codePointCount(0, nameDesc.length()) > MAX_CARD_DESCRIPTION_LENGTH) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "이름·설명을 500자 이하로 입력해 주세요.", "nameDesc");
+        }
+        if (request.placeId() != null && !boards.isActivePlace(request.placeId())) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "선택한 장소를 찾을 수 없습니다.", "placeId");
+        }
+        if (request.imageId() != null && !images.existsInBoard(boardId, request.imageId())) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "이 보드에 업로드한 이미지를 선택해 주세요.", "imageId");
+        }
     }
 
     private static boolean isStorableTime(LocalTime time) {

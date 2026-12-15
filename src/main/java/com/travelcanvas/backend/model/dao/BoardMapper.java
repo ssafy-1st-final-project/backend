@@ -18,6 +18,13 @@ public interface BoardMapper {
 
     void insertCreator(@Param("boardId") long boardId, @Param("userId") long userId);
 
+    /** 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
+    CardAuthor findCardAuthor(@Param("boardId") long boardId, @Param("userId") long userId);
+
+    void insertCard(NewCard card);
+
+    void updateModifiedAt(@Param("boardId") long boardId);
+
     boolean isActivePlace(@Param("placeId") long placeId);
 
     List<BoardSummary> findMyBoards(@Param("userId") long userId);
@@ -40,6 +47,9 @@ public interface BoardMapper {
     record Member(long memberId, String nickname, String role) {
     }
 
+    record CardAuthor(long boardId, Long memberId) {
+    }
+
     record Card(long cardId, long authorMemberId, String category, String nameDesc, String imageId,
                 Long placeId, int posX, int posY, int version) {
     }
@@ -56,5 +66,19 @@ public interface BoardMapper {
         private final Long lodgingPlaceId;
         private final long creatorId;
         private final String inviteToken;
+    }
+
+    @Getter
+    @RequiredArgsConstructor
+    class NewCard {
+        @Setter private Long id;
+        private final long boardId;
+        private final long authorMemberId;
+        private final String category;
+        private final String nameDesc;
+        private final String imageId;
+        private final Long placeId;
+        private final int posX;
+        private final int posY;
     }
 }

@@ -96,6 +96,14 @@ class SwaggerConfig {
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩을 완료해 주세요."));
 
+            var createCard = api.getPaths().get("/api/v1/boards/{boardId}/cards").getPost();
+            createCard.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            createCard.getResponses()
+                    .addApiResponse("400", apiError("카테고리 누락·오류(ERR_CATEGORY_REQUIRED) 또는 입력 오류(ERR_INVALID_CARD)"))
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩, 보드 참여 여부와 CSRF 토큰을 확인해 주세요."))
+                    .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
+
             var upload = api.getPaths().get("/api/v1/boards/{boardId}/images").getPost();
             upload.getRequestBody().setRequired(true);
             upload.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
