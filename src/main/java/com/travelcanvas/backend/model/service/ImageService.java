@@ -19,7 +19,7 @@ public class ImageService {
 
     private static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final Pattern IMAGE_ID = Pattern.compile(
-            "([1-9][0-9]{0,18})-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.([a-z]{3,4})");
+            "([1-9][0-9]{0,18})-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)");
 
     private final BoardMemberMapper members;
     private final Path directory;
@@ -75,6 +75,13 @@ public class ImageService {
         } catch (IOException ex) {
             throw new ImageException(Reason.STORAGE, ex);
         }
+    }
+
+    /** 카드에 연결하기 전에 이미지가 해당 보드에 속하고 파일이 있는지 확인한다. */
+    public boolean existsInBoard(long boardId, String imageId) {
+        var match = IMAGE_ID.matcher(imageId);
+        return match.matches() && match.group(1).equals(Long.toString(boardId))
+                && Files.isRegularFile(directory.resolve(imageId), LinkOption.NOFOLLOW_LINKS);
     }
 
     private void requireMember(long boardId, long userId) {
