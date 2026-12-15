@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.service.arrange;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -10,6 +11,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** 네트워크 없이 같은 JSON 입출력과 근거 검증을 실행하는 개발용 모델이다. */
 @RequiredArgsConstructor
 class StubArrangementModel implements ArrangementModel {
+    // 읍·면 이름 앞에는 도와 행정시 이름이 공백 없이 이어질 수 있다.
+    private static final String DISTRICT_PREFIX = "(?<![가-힣])(?:제주특별자치도|제주도|제주)?(?:제주시|서귀포시?)?";
     private final JejuRules rules;
     private final JsonMapper json;
 
@@ -37,18 +40,20 @@ class StubArrangementModel implements ArrangementModel {
         var matches = new ArrayList<Match>();
         for (var entry : rules.standards.regions().entrySet()) {
             for (String district : entry.getValue()) {
-                String span = district;
-                if (entry.getKey().equals(JejuRules.MOUNTAIN)) {
-                    if (List.of("오름", "숲길", "휴양림").contains(district)) {
-                        continue;
-                    }
-                } else if (district.endsWith("읍") || district.endsWith("면")) {
-                    span = district.substring(0, district.length() - 1);
+                if (entry.getKey().equals(JejuRules.MOUNTAIN) && List.of("오름", "숲길", "휴양림").contains(district)) {
+                    continue;
                 }
-                if (text.contains(span)) {
-                    matches.add(new Match(entry.getKey(), span));
-                    break;
+                boolean hasSuffix = district.endsWith("읍") || district.endsWith("면");
+                String span = hasSuffix ? district.substring(0, district.length() - 1) : district;
+                if (!text.contains(span)) {
+                    continue;
                 }
+                // '새우도'처럼 다른 단어 안에 우연히 포함된 지명은 제외한다.
+                if (hasSuffix && !Pattern.compile(DISTRICT_PREFIX + Pattern.quote(span)).matcher(text).find()) {
+                    continue;
+                }
+                matches.add(new Match(entry.getKey(), span));
+                break;
             }
         }
         if (matches.size() == 1) {
@@ -65,6 +70,8 @@ class StubArrangementModel implements ArrangementModel {
     }
 
     private Match theme(String text) {
+        // 카페거리는 개별 카페가 아니다. 같은 문장에 따로 언급된 카페는 남긴다.
+        text = text.replaceAll("카페\\s*거리", " ");
         for (String theme : List.of("카페·디저트", "맛집", "쇼핑", "숙박", "체험·액티비티", "문화·역사", "자연·풍경")) {
             for (String keyword : rules.standards.themes().get(theme)) {
                 if (text.contains(keyword)) {

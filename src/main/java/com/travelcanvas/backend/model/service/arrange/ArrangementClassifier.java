@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
@@ -24,7 +23,6 @@ import static com.travelcanvas.backend.model.service.arrange.JejuRules.UNKNOWN;
 @Service
 @RequiredArgsConstructor
 public class ArrangementClassifier {
-    private static final Set<String> AMBIGUOUS = Set.of("제주", "제주도", "제주시", "서귀포", "서귀포시");
     private final JejuRules rules;
     private final ArrangementModel model;
     private final ArrangementPrompt prompt;
@@ -48,7 +46,7 @@ public class ArrangementClassifier {
                 continue;
             }
             var axes = new ArrayList<String>();
-            if (card.placeId() == null && !AMBIGUOUS.contains(card.nameDesc().strip())) {
+            if (card.placeId() == null && rules.hasRegionClue(card.nameDesc())) {
                 axes.add(REGION);
             }
             if (UNKNOWN.equals(labels.theme().key())) {
@@ -117,7 +115,7 @@ public class ArrangementClassifier {
             }
             String key = row.get("key").asString();
             String span = row.get("sourceSpan").asString();
-            if (REGION.equals(axis) && AMBIGUOUS.contains(span.strip())) {
+            if (REGION.equals(axis) && !rules.hasRegionClue(span)) {
                 continue;
             }
             if (rules.options(axis).containsKey(key) && !span.isBlank()

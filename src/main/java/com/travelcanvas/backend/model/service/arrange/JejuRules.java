@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Assignment;
@@ -22,10 +23,20 @@ public class JejuRules {
     private static final Pattern DISTRICT = Pattern.compile("([가-힣]+?)(?:[1-9]|[일이삼사])동$");
     private static final Pattern TOUR_CODE = Pattern.compile("[A-Z]{2}(?:[0-9]{2}|[0-9]{6})?");
     final Standards standards;
+    private final Pattern genericRegionText;
 
     public JejuRules(JsonMapper json) throws IOException {
         var file = new ClassPathResource("eval/standards/jeju-arrangement.json");
         standards = json.readValue(file.getContentAsByteArray(), Standards.class);
+        String themeWords = standards.themes().values().stream().flatMap(List::stream)
+                .map(Pattern::quote).collect(Collectors.joining("|"));
+        genericRegionText = Pattern.compile("(?:제주특별자치도|제주시|제주도|제주|서귀포시|서귀포|"
+                + "관광지|음식|기타|휴양림|숲길|바다|거리|근처|주변|인근|추천|\\P{L}|" + themeWords + ")++");
+    }
+
+    /** 행정시 이름과 일반적인 테마 단어만 조합한 문구로는 권역을 좁힐 수 없다. */
+    boolean hasRegionClue(String text) {
+        return !genericRegionText.matcher(text).matches();
     }
 
     record Standards(Map<String, List<String>> regions, Map<String, List<String>> themes,

@@ -83,6 +83,73 @@ class ArrangementClassifierTest {
     }
 
     @Test
+    void rejectsGenericRegionEvidenceWithoutDiscardingSpecificPlacesOrValidThemes() {
+        var cards = List.of(card(1, "음식·카페", "서귀포 맛집"), card(2, "음식·카페", "제주시 카페"),
+                card(3, "관광지", "산책"), card(4, "관광지", "오름 트레킹"),
+                card(5, "기타", "서귀포 시내"), card(6, "기타", "제주시청 근처"),
+                card(7, "관광지", "새별오름"), card(8, "관광지", "성산 해변 산책"));
+        when(model.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"assignments":[
+                 {"cardId":1,"axis":"REGION","key":"남부","sourceSpan":"서귀포 맛집"},
+                 {"cardId":1,"axis":"THEME","key":"맛집","sourceSpan":"맛집"},
+                 {"cardId":2,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시 카페"},
+                 {"cardId":3,"axis":"REGION","key":"동부","sourceSpan":"산책"},
+                 {"cardId":4,"axis":"REGION","key":"중산간·한라산","sourceSpan":"오름"},
+                 {"cardId":5,"axis":"REGION","key":"남부","sourceSpan":"서귀포 시내"},
+                 {"cardId":6,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시청"},
+                 {"cardId":7,"axis":"REGION","key":"중산간·한라산","sourceSpan":"새별오름"},
+                 {"cardId":8,"axis":"REGION","key":"동부","sourceSpan":"산책"}]}
+                """, 50, 20));
+
+        var labels = classifier.classify(301, cards).labels();
+        for (long id : List.of(1L, 2L, 3L, 4L, 8L)) {
+            assertThat(labels.get(id).region()).as("card %d", id).isEqualTo(JejuRules.UNCLASSIFIED);
+        }
+        assertThat(labels.get(1L).theme().key()).isEqualTo("맛집");
+        assertThat(labels.get(5L).region().key()).isEqualTo("남부");
+        assertThat(labels.get(6L).region().key()).isEqualTo("제주시 도심·공항");
+        assertThat(labels.get(7L).region().key()).isEqualTo("중산간·한라산");
+    }
+
+    @Test
+    void stubDistinguishesPlaceNamesAndIndividualCafesFromIncidentalMatches() {
+        var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
+                new ArrangementBudget(calls, BigDecimal.ONE), json);
+        var cards = List.of(card(1, "음식·카페", "새우도 맛집"), card(2, "관광지", "우도에서 산책"),
+                new Card(3, "관광지", "애월 카페거리", 8L, "월정리", "제주시 구좌읍", null, "12", 0, 0, 1),
+                card(4, "음식·카페", "카페거리 근처 카페"), card(5, "관광지", "성산일출봉"),
+                card(6, "관광지", "애월 카페 거리"));
+
+        var labels = stub.classify(301, cards).labels();
+        assertThat(labels.get(1L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
+        assertThat(labels.get(1L).theme().key()).isEqualTo("맛집");
+        assertThat(labels.get(2L).region().key()).isEqualTo("동부");
+        assertThat(labels.get(3L).region().key()).isEqualTo("동부");
+        assertThat(labels.get(3L).theme()).isEqualTo(JejuRules.UNCLASSIFIED);
+        assertThat(labels.get(4L).theme().key()).isEqualTo("카페·디저트");
+        assertThat(labels.get(5L).region().key()).isEqualTo("동부");
+        assertThat(labels.get(6L).theme()).isEqualTo(JejuRules.UNCLASSIFIED);
+    }
+
+    @Test
+    void stubRecognizesDistrictsJoinedToProvinceAndCityNames() {
+        var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
+                new ArrangementBudget(calls, BigDecimal.ONE), json);
+        var cards = List.of(card(1, "관광지", "제주성산일출봉"), card(2, "음식·카페", "#제주애월카페"),
+                card(3, "관광지", "서귀포시성산읍"), card(4, "음식·카페", "제주특별자치도제주시애월읍"),
+                card(5, "음식·카페", "제주새우도 맛집"));
+
+        var labels = stub.classify(301, cards).labels();
+        assertThat(labels.get(1L).region().key()).isEqualTo("동부");
+        assertThat(labels.get(1L).region().sourceSpan()).isEqualTo("성산");
+        assertThat(labels.get(2L).region().key()).isEqualTo("서부");
+        assertThat(labels.get(2L).region().sourceSpan()).isEqualTo("애월");
+        assertThat(labels.get(3L).region().key()).isEqualTo("동부");
+        assertThat(labels.get(4L).region().key()).isEqualTo("서부");
+        assertThat(labels.get(5L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
+    }
+
+    @Test
     void blocksCallsWhenRemainingBudgetCannotCoverTheReservation() {
         when(calls.totalCost()).thenReturn(new BigDecimal("0.999"));
         var result = classifier.classify(301, List.of(card(1, "숙소", "성산 호텔")));
