@@ -1,0 +1,38 @@
+package com.travelcanvas.backend.model.dao;
+
+import java.util.List;
+
+import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Item;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+@Mapper
+public interface ArrangementMapper {
+    List<Card> findActiveCards(@Param("boardId") long boardId);
+
+    void insertPreview(Preview preview);
+
+    void insertItems(@Param("id") long id, @Param("rows") List<PreviewRow> rows);
+
+    record Card(long cardId, String category, String nameDesc, Long placeId, String placeName, String address,
+                String lclsCode, String contentTypeId, int posX, int posY, int version) {
+    }
+
+    @Getter
+    @RequiredArgsConstructor
+    class Preview {
+        @Setter private Long id;
+        private final long boardId;
+        private final long requestedBy;
+        private final String axis;
+        private final String mode;
+        private final String model;
+        private final String promptHash;
+    }
+
+    record PreviewRow(Item item, int version) {
+    }
+}

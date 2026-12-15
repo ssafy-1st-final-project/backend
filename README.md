@@ -93,6 +93,19 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 
 기본 저장 위치는 사용자 홈의 `.travel-canvas/images`입니다. 변경할 때는 `IMAGE_STORAGE_DIR`에 앱만 읽고 쓸 수 있는 디렉터리 경로를 지정합니다. 정적 파일 공개 경로나 Git 저장소 밖에 두고, 서버를 재시작할 때도 같은 경로를 사용합니다. 카드 저장 시 보드와 이미지의 소속을 확인한 뒤 `card.image_path`에는 `imageId`만 기록합니다.
 
+## AI 정리 미리보기 (F07)
+
+온보딩을 마친 보드 멤버가 로그인 세션과 CSRF 헤더를 포함해 `POST /api/v1/boards/{boardId}/arrangements`로 JSON `{"axis":"REGION"}` 또는 `{"axis":"THEME"}`를 보냅니다. 활성 카드가 없으면 `400 ERR_NO_CARDS`, 기준이 없거나 잘못됐으면 `400 ERR_INVALID_AXIS`를 반환합니다.
+
+- 성공하면 `201`과 함께 `arrangementId`, `status=PREVIEW`, `axis`, `mode`, 묶음별 카드 수(`groups`), 카드별 분류·근거와 이동 전후 좌표(`items`)를 반환합니다. 두 축을 모두 분류하고 선택한 축으로만 묶습니다. 미분류는 마지막에 둡니다.
+- G0 규칙은 연결된 장소의 주소·이름과 관광 분류를 사용합니다. 장소가 없으면 카테고리로 확정 가능한 테마만 정합니다. G1은 남은 축 중 이름·설명으로 판단할 수 있는 경우만 보완합니다. 서버가 카드 ID, 요청한 축, 허용 목록, 원문에 있는 근거를 검사합니다. 이미지와 계정 정보는 모델에 보내지 않습니다.
+- 기본값은 로컬 스텁입니다. 스텁도 모델 경로를 거치면 `mode=AI`이며 호출 기록의 모델명은 `stub`입니다. 모델이 필요 없거나 응답 형식 오류, 호출 실패, 예산 부족이 발생하면 `RULE_ONLY`로 미리보기를 만듭니다.
+- `OPENAI_API_KEY`가 있고 `AI_PAID_CALLS_ENABLED=true`인 경우에만 유료 호출합니다. 단일 서버 기준으로 `AI_BUDGET_USD`(기본 15달러)에서 누적 추정 비용과 진행 중인 예약액을 함께 확인합니다. 사용량을 받지 못하면 예약액을 유지합니다. `ai_call_log`에는 호출 상태·모델·프롬프트 해시·시간·비용 등만 남깁니다. 현재 추적 ID는 로컬 식별자입니다.
+
+Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_call_log`를 생성합니다. `BoardLayout`이 임시 3열 배치를 계산합니다. 미리보기에는 요청자 사용자 ID와 카드별 기존 좌표·버전을 보관합니다. 카드 이동과 공동 편집 알림은 별도 적용 단계(F08)에서 처리합니다.
+
+[제주 분류 기준](eval/standards/jeju-arrangement.json)과 [프롬프트·응답 형식](src/main/resources/prompts/)을 함께 패키징합니다. 분류 기준에는 [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)의 신분류 코드를 사용합니다. 테스트는 스텁과 로컬 모의 서버를 사용합니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)

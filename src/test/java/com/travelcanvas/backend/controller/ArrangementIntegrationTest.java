@@ -1,0 +1,181 @@
+package com.travelcanvas.backend.controller;
+
+import java.util.HashSet;
+import java.util.List;
+
+import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementRequest;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Point;
+import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "AI_PAID_CALLS_ENABLED=false")
+@AutoConfigureMockMvc
+@ActiveProfiles({"local", "test-db"})
+@Transactional
+class ArrangementIntegrationTest {
+    private static final String PATH = "/api/v1/boards/{boardId}/arrangements";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private JsonMapper json;
+    private final MockHttpSession member = session(301);
+
+    @BeforeEach
+    void prepare() {
+        jdbc.update("""
+                INSERT INTO user_account (user_id, provider, provider_user_id, nickname, onboarded)
+                VALUES (301, 'KAKAO', '31001', '작성자', TRUE), (302, 'KAKAO', '31002', '다른 사람', TRUE),
+                       (303, 'KAKAO', '31003', '가입 전', FALSE)
+                """);
+        jdbc.update("""
+                INSERT INTO board (board_id, title, start_date, end_date, day_start, day_end, invite_token)
+                VALUES (301, '제주', '2026-12-20', '2026-12-21', '09:00', '18:00', 'arrange-board'),
+                       (302, '빈 보드', '2026-12-20', '2026-12-21', '09:00', '18:00', 'arrange-empty')
+                """);
+        jdbc.update("""
+                INSERT INTO member (member_id, board_id, user_id, alias)
+                VALUES (311, 301, 301, 'M1'), (312, 302, 301, 'M1')
+                """);
+        jdbc.update("""
+                INSERT INTO place (place_id, external_id, name, address, lcls_code, lat, lng)
+                VALUES (321, 'arr-1', '월정리점', '제주특별자치도 제주시 구좌읍 월정리', 'FD050100', 33, 126)
+                """);
+        jdbc.update("""
+                INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, place_id,
+                                  pos_x, pos_y, version, deactivated_at)
+                VALUES (331, 301, 311, '음식·카페', '애월 식당', 321, 7, 8, 2, NULL),
+                       (332, 301, 311, '음식·카페', '성산 바다 전망 카페', NULL, 1, 2, 3, NULL),
+                       (333, 301, 311, '숙소', NULL, NULL, 1, 2, 4, NULL),
+                       (334, 301, 311, '기타', '서귀포', NULL, 1, 2, 5, NULL),
+                       (335, 301, 311, '체험', '애월', NULL, 1, 2, 6, CURRENT_TIMESTAMP)
+                """);
+    }
+
+    @Test
+    void previewsBothAxesWithoutMovingCardsOrExposingDeactivatedOnes() throws Exception {
+        var before = jdbc.queryForList("SELECT * FROM card WHERE board_id = 301 ORDER BY card_id");
+        for (String axis : List.of("REGION", "THEME")) {
+            var response = request(member, 301, axis)
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PREVIEW"))
+                    .andExpect(jsonPath("$.mode").value("AI")).andExpect(jsonPath("$.axis").value(axis))
+                    .andExpect(jsonPath("$.items.length()").value(4))
+                    .andExpect(jsonPath("$.items[0].cardId").value(331))
+                    .andExpect(jsonPath("$.items[0].region.key").value("동부"))
+                    .andExpect(jsonPath("$.items[0].theme.key").value("카페·디저트"))
+                    .andExpect(jsonPath("$.items[0].region.origin").value("RULE"))
+                    .andExpect(jsonPath("$.items[1].region.sourceSpan").value("성산"))
+                    .andExpect(jsonPath("$.items[1].theme.sourceSpan").value("카페"))
+                    .andExpect(jsonPath("$.items[1].theme.origin").value("LLM"))
+                    .andReturn().getResponse();
+            var body = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
+            var groups = body.groups();
+            assertThat(groups.getFirst().key()).isEqualTo(axis.equals("REGION") ? "동부" : "카페·디저트");
+            assertThat(groups.getFirst().cardCount()).isEqualTo(2);
+            assertThat(groups.getLast().key()).isEqualTo("UNCLASSIFIED");
+            assertThat(groups.getLast().cardCount()).isEqualTo(axis.equals("REGION") ? 2 : 1);
+            var points = new HashSet<Point>();
+            for (var item : body.items()) {
+                assertThat(points.add(item.to())).isTrue();
+                assertThat(jdbc.queryForObject("""
+                        SELECT COUNT(*) FROM arrangement_item i JOIN card c ON c.card_id = i.card_id
+                        WHERE i.arrangement_id = ? AND i.card_id = ? AND i.card_version = c.version
+                        AND i.from_x = c.pos_x AND i.from_y = c.pos_y AND i.to_x = ? AND i.to_y = ?
+                        """, Long.class, body.arrangementId(), item.cardId(), item.to().x(), item.to().y())).isOne();
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM arrangement WHERE arrangement_id = ? AND requested_by = 301
+                    AND board_id = 301 AND status = 'PREVIEW' AND model = 'stub'
+                    """, Long.class, body.arrangementId())).isOne();
+        }
+        assertThat(jdbc.queryForList("SELECT * FROM card WHERE board_id = 301 ORDER BY card_id")).isEqualTo(before);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301 AND purpose = 'ARRANGE'
+                AND model = 'stub' AND est_cost_usd = 0 AND LENGTH(prompt_hash) = 64 AND status = 'SUCCESS'
+                """, Long.class)).isEqualTo(2);
+    }
+
+    @Test
+    void laysOutThirtyActiveCardsWithoutOmissionsOrOverlappingTargets() throws Exception {
+        for (long id = 336; id <= 361; id++) {
+            jdbc.update("""
+                    INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, pos_x, pos_y)
+                    VALUES (?, 301, 311, '쇼핑', '애월 기념품', 0, 0)
+                    """, id);
+        }
+        var response = request(member, 301, "REGION").andExpect(status().isCreated()).andReturn().getResponse();
+        var body = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
+        assertThat(body.groups()).extracting(ArrangementResponse.Group::cardCount).containsExactly(2, 26, 2);
+        assertThat(body.items()).hasSize(30);
+        assertThat(body.items()).extracting(ArrangementResponse.Item::cardId).doesNotHaveDuplicates()
+                .doesNotContain(335L);
+        assertThat(body.items()).extracting(ArrangementResponse.Item::to).doesNotHaveDuplicates();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM arrangement_item WHERE arrangement_id = ?",
+                Long.class, body.arrangementId())).isEqualTo(30);
+    }
+
+    @Test
+    void skipsModelForFullyClassifiedAndEmptyTextCards() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = NULL WHERE board_id = 301");
+        request(member, 301, "THEME").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.items[1].theme.key").value("숙박"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isZero();
+    }
+
+    @Test
+    void rejectsMissingAccessBadAxisAndEmptyBoardsBeforeCallingModel() throws Exception {
+        request(new MockHttpSession(), 301, "THEME").andExpect(status().isUnauthorized());
+        request(session(302), 301, "THEME").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        request(session(303), 301, "THEME").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        mvc.perform(post(PATH, 301).session(member)).andExpect(status().isForbidden());
+        request(member, 399, "REGION").andExpect(status().isNotFound());
+        request(member, 301, "WRONG").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ERR_INVALID_AXIS"));
+        request(member, 302, "REGION").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ERR_NO_CARDS"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM arrangement WHERE board_id = 301", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isZero();
+    }
+
+    private MockHttpSession session(long userId) {
+        var session = new MockHttpSession();
+        var account = new AccountPrincipal(userId, "test");
+        var auth = UsernamePasswordAuthenticationToken.authenticated(account, null, List.of());
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(auth));
+        return session;
+    }
+
+    private ResultActions request(MockHttpSession session, long board, String axis) throws Exception {
+        var csrf = mvc.perform(get("/api/v1/auth/csrf").session(session)).andReturn().getResponse();
+        var token = json.readValue(csrf.getContentAsByteArray(), CsrfResponse.class);
+        var request = ArrangementRequest.builder().axis(axis).build();
+        return mvc.perform(post(PATH, board).session(session).header(token.headerName(), token.token())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)));
+    }
+}

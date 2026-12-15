@@ -1,0 +1,31 @@
+package com.travelcanvas.backend.model.dao;
+
+import java.math.BigDecimal;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+@Mapper
+public interface AiCallMapper {
+    BigDecimal totalCost();
+
+    void reserve(Call call);
+
+    void complete(@Param("id") long id, @Param("input") int input, @Param("output") int output,
+                  @Param("cost") BigDecimal cost, @Param("latency") long latency, @Param("status") String status);
+
+    @Getter
+    @RequiredArgsConstructor
+    class Call {
+        @Setter private Long id;
+        private final long boardId;
+        private final String model;
+        private final String promptFile;
+        private final String promptHash;
+        private final BigDecimal cost;
+        private final String traceId;
+    }
+}

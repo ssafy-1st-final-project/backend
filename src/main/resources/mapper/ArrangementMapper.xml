@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.ArrangementMapper">
+    <select id="findActiveCards" resultType="com.travelcanvas.backend.model.dao.ArrangementMapper$Card">
+        SELECT c.card_id, c.category, c.name_desc, c.place_id, p.name AS place_name, p.address,
+               p.lcls_code, p.content_type_id, c.pos_x, c.pos_y, c.version
+        FROM card c
+        LEFT JOIN place p ON p.place_id = c.place_id
+        WHERE c.board_id = #{boardId} AND c.deactivated_at IS NULL
+        ORDER BY c.card_id
+    </select>
+
+    <insert id="insertPreview" useGeneratedKeys="true" keyProperty="id" keyColumn="arrangement_id">
+        INSERT INTO arrangement (board_id, axis, requested_by, mode, model, prompt_hash, status)
+        VALUES (#{boardId}, #{axis}, #{requestedBy}, #{mode}, #{model}, #{promptHash}, 'PREVIEW')
+    </insert>
+
+    <insert id="insertItems">
+        INSERT INTO arrangement_item
+            (arrangement_id, card_id, region_key, region_origin, region_span, theme_key, theme_origin, theme_span,
+             from_x, from_y, to_x, to_y, card_version)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{id}, #{row.item.cardId}, #{row.item.region.key}, #{row.item.region.origin}, #{row.item.region.sourceSpan},
+             #{row.item.theme.key}, #{row.item.theme.origin}, #{row.item.theme.sourceSpan},
+             #{row.item.from.x}, #{row.item.from.y}, #{row.item.to.x}, #{row.item.to.y}, #{row.version})
+        </foreach>
+    </insert>
+</mapper>
