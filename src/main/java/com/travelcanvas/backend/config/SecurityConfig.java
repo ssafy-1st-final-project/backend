@@ -42,7 +42,7 @@ class SecurityConfig {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain authFilterChain(HttpSecurity http, JsonMapper jsonMapper, Environment environment,
-                                       AuthService authService,
+                                       AuthService authService, AccountSessions sessions,
                                        ObjectProvider<Customizer<OAuth2LoginConfigurer<HttpSecurity>>> kakaoLogin) {
         kakaoLogin.ifAvailable(http::oauth2Login);
         return http
@@ -82,8 +82,14 @@ class SecurityConfig {
                         .loginProcessingUrl("/api/v1/auth/login")
                         .usernameParameter("loginId")
                         .authenticationDetailsSource(SecurityConfig::formLoginDetails)
-                        .successHandler((request, response, authentication) ->
-                                response.setStatus(HttpStatus.NO_CONTENT.value()))
+                        .successHandler((request, response, authentication) -> {
+                            if (sessions.register(request, authentication)) {
+                                response.setStatus(HttpStatus.NO_CONTENT.value());
+                            } else {
+                                writeError(response, jsonMapper, HttpStatus.UNAUTHORIZED,
+                                        "ERR_INVALID_CREDENTIALS", "아이디 또는 비밀번호를 확인해 주세요.");
+                            }
+                        })
                         .failureHandler((request, response, ex) -> writeError(response, jsonMapper,
                                 HttpStatus.UNAUTHORIZED, "ERR_INVALID_CREDENTIALS", "아이디 또는 비밀번호를 확인해 주세요.")))
                 .logout(logout -> logout.logoutUrl("/api/v1/logout").deleteCookies("JSESSIONID")

@@ -9,6 +9,7 @@ import com.travelcanvas.backend.exception.AuthException.Reason;
 import com.travelcanvas.backend.model.dao.UserAccountMapper;
 import com.travelcanvas.backend.model.dto.auth.MeResponse;
 import com.travelcanvas.backend.model.dto.auth.RegisterRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,11 +21,13 @@ public class AuthService {
 
     private final UserAccountMapper accounts;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
     private final String dummyPasswordHash;
 
-    AuthService(UserAccountMapper accounts, BCryptPasswordEncoder passwordEncoder) {
+    AuthService(UserAccountMapper accounts, BCryptPasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
         this.accounts = accounts;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -120,6 +123,38 @@ public class AuthService {
             throw new AuthException(Reason.ONBOARDING_FORBIDDEN);
         }
         return profile;
+    }
+
+    /** 다른 세션에서도 새 닉네임을 읽을 수 있도록 계정에 저장한다. */
+    @Transactional
+    public MeResponse updateNickname(long userId, String nickname) {
+        accounts.updateNickname(userId, requireNickname(nickname));
+        return getProfile(userId);
+    }
+
+    /** 식별자는 재가입 방지를 위해 보존하고, 탈퇴가 커밋되면 세션 종료와 카카오 연결 해제를 진행한다. */
+    @Transactional
+    public void withdraw(long userId, String currentPassword) {
+        var account = accounts.findWithdrawalAccount(userId);
+        if (account == null) {
+            throw new AuthException(Reason.UNAUTHENTICATED);
+        }
+        if ("LOCAL".equals(account.provider()) && (!AccountInput.canComparePassword(currentPassword)
+                || !passwordEncoder.matches(currentPassword, account.passwordHash()))) {
+            throw new AuthException(Reason.INVALID_CURRENT_PASSWORD);
+        }
+        // 동시에 탈퇴를 요청해도 상태를 바꾼 트랜잭션만 후속 처리를 실행한다.
+        if (accounts.deactivate(userId) != 1) {
+            throw new AuthException(Reason.UNAUTHENTICATED);
+        }
+        events.publishEvent(new AccountWithdrawn(userId, account.providerUserId()));
+    }
+
+    public record AccountWithdrawn(long userId, String kakaoUserId) {
+        @Override
+        public String toString() {
+            return "AccountWithdrawn";
+        }
     }
 
     private String requireNickname(String input) {

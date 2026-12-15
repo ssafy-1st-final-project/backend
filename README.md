@@ -68,6 +68,18 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 가입 오류는 `code`, `message`와 필드 오류일 경우 `field`를 반환합니다. `409 ERR_LOGIN_ID_TAKEN`은 중복 아이디, `401 ERR_INVALID_CREDENTIALS`는 로그인 실패, `403 ERR_CSRF_INVALID`는 토큰 재발급이 필요한 경우입니다.
 
+## 내 정보와 탈퇴
+
+| 요청 | 입력과 결과 |
+| --- | --- |
+| `GET /api/v1/me` | `200`으로 본인 가입 정보와 온보딩 상태를 반환합니다. |
+| `PATCH /api/v1/me` | JSON `{ "nickname": "제주친구" }`을 보내면 `200`으로 갱신된 내 정보를 반환합니다. 앞뒤 공백을 제거한 뒤 1~20자가 아니면 `400 ERR_INVALID_NICKNAME`을 반환합니다. |
+| `DELETE /api/v1/me` | 일반 계정은 JSON의 `currentPassword`에 현재 비밀번호를 넣습니다. 누락·불일치 또는 UTF-8 기준 72바이트 초과 시 `400 ERR_INVALID_CURRENT_PASSWORD`를 반환합니다. 카카오 계정은 본문 없이 요청합니다. 성공하면 `204`를 반환합니다. |
+
+수정과 탈퇴에는 로그인 후 발급한 CSRF 토큰이 필요합니다. 닉네임 확인 전인 카카오 계정에는 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 탈퇴 시 비밀번호 해시를 지우고 계정을 비활성화합니다. 기존 아이디와 카카오 식별자로는 다시 가입하거나 로그인할 수 없습니다.
+
+단일 서버에서 로그아웃은 현재 세션만, 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 연결된 WebSocket을 종료합니다. 보드 STOMP 엔드포인트를 만들 때 `AccountSocketConfig` 빈을 `registry.addEndpoint("/ws").addInterceptors(accountSockets)`로 연결합니다. 현재 테스트 전용 엔드포인트에서 연결 종료를 검증합니다. 실제 보드 구독에는 CONNECT의 CSRF 검증과 보드별 권한 확인도 필요합니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
@@ -78,3 +90,5 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 4. `onboarded`가 `false`이면 CSRF 토큰을 새로 받고 `POST /api/v1/me/onboarding`에 `{ "nickname": "제주친구" }`를 보냅니다. 가입 완료 응답을 받은 뒤 보드 화면 또는 같은 탭에 보관한 내부 초대 경로로 이동합니다.
 
 닉네임 확인 전에는 보호 API가 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 카카오 토큰은 콜백에서 사용자 정보를 가져올 때 사용하고, 앱 세션에는 내부 사용자 식별자를 사용합니다.
+
+탈퇴 후 [카카오 연결 해제](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink)를 요청하려면 서버 환경 변수 `KAKAO_ADMIN_KEY`에 서비스 앱 어드민 키를 설정합니다. 프런트에는 전달하지 않습니다. 키가 없거나 외부 요청이 실패하면 실패 사실만 기록하며 앱 탈퇴와 접근 차단은 유지됩니다.

@@ -21,13 +21,16 @@ class KakaoLoginConfig {
 
     /** 카카오 콜백의 사용자 조회와 성공·실패 뒤 화면 이동을 설정한다. */
     @Bean
-    Customizer<OAuth2LoginConfigurer<HttpSecurity>> kakaoLogin(KakaoOAuth2UserService kakaoUsers) {
+    Customizer<OAuth2LoginConfigurer<HttpSecurity>> kakaoLogin(KakaoOAuth2UserService kakaoUsers,
+                                                               AccountSessions sessions) {
         var redirects = new DefaultRedirectStrategy();
         return oauth -> oauth.loginPage("/login")
                 .userInfoEndpoint(userInfo -> userInfo.userService(kakaoUsers))
                 .authorizedClientRepository(new LoginOnlyAuthorizedClientRepository())
-                .successHandler((request, response, authentication) ->
-                        redirects.sendRedirect(request, response, "/login"))
+                .successHandler((request, response, authentication) -> {
+                    boolean active = sessions.register(request, authentication);
+                    redirects.sendRedirect(request, response, active ? "/login" : "/login?error=oauth");
+                })
                 .failureHandler((request, response, exception) ->
                         redirects.sendRedirect(request, response, "/login?error=oauth"));
     }

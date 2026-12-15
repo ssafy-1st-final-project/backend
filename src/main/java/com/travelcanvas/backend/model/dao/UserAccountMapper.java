@@ -25,6 +25,19 @@ public interface UserAccountMapper {
 
     void finishKakaoOnboarding(@Param("userId") long userId, @Param("nickname") String nickname);
 
+    void updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);
+
+    WithdrawalAccount findWithdrawalAccount(@Param("userId") long userId);
+
+    int deactivate(@Param("userId") long userId);
+
+    record WithdrawalAccount(String provider, String passwordHash, String providerUserId) {
+        @Override
+        public String toString() {
+            return "WithdrawalAccount";
+        }
+    }
+
     record LocalCredentials(long userId, String passwordHash) {
     }
 
