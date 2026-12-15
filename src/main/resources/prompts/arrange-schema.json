@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assignments"],
+  "properties": {
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cardId", "axis", "key", "sourceSpan"],
+        "properties": {
+          "cardId": {"type": "integer"},
+          "axis": {"type": "string", "enum": ["REGION", "THEME"]},
+          "key": {"type": "string"},
+          "sourceSpan": {"type": "string"}
+        }
+      }
+    }
+  }
+}
