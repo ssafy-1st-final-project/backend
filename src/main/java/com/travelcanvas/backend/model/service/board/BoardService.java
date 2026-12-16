@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Set;
 
 import com.travelcanvas.backend.exception.BoardException;
@@ -100,9 +101,15 @@ public class BoardService {
         }
 
         var updated = applyCardChanges(current, request);
+        // 조건 저장과 동일하게 보드부터 잠근다. 좌표·이미지만 바뀌면 해석을 유지한다.
+        boards.lockBoard(current.boardId());
         // 읽은 뒤 저장할 때까지 다른 요청이 카드를 수정한 경우에도 덮어쓰지 않는다.
         if (boards.updateCard(updated) == 0) {
             throw cardVersionConflict();
+        }
+        if (!current.category().equals(updated.category()) || !Objects.equals(current.nameDesc(), updated.nameDesc())
+                || !Objects.equals(current.placeId(), updated.placeId())) {
+            boards.invalidateInterpretations(cardId);
         }
         boards.updateModifiedAt(current.boardId());
         return toCardResponse(boards.findActiveCard(cardId));

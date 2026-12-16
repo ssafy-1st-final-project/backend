@@ -1,0 +1,329 @@
+package com.travelcanvas.backend.controller;
+
+import java.util.List;
+
+import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "AI_PAID_CALLS_ENABLED=false")
+@AutoConfigureMockMvc
+@ActiveProfiles({"local", "test-db"})
+@Transactional
+class ConstraintIntegrationTest {
+    private static final String SELECT = "/api/v1/boards/811/candidate-sets";
+    private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
+    private static final String EDIT = "/api/v1/constraints/{id}";
+    private static final String CARDS = "{\"cardIds\":[841,842]}";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private JsonMapper json;
+    @MockitoSpyBean private ConstraintModel model;
+    private final MockHttpSession member = session(801);
+    private final MockHttpSession outsider = session(802);
+
+    @BeforeEach
+    void prepare() {
+        jdbc.update("""
+                INSERT INTO user_account (user_id, provider, provider_user_id, nickname, onboarded)
+                VALUES (801, 'KAKAO', '81001', '여행자', TRUE), (802, 'KAKAO', '81002', '다른 여행자', TRUE)
+                """);
+        jdbc.update("""
+                INSERT INTO board (board_id, title, start_date, end_date, day_start, day_end, invite_token)
+                VALUES (811, '제주', '2026-12-20', '2026-12-21', '09:00', '21:00', 'candidate-board'),
+                       (812, '다른 여행', '2026-12-22', '2026-12-23', '09:00', '21:00', 'candidate-other')
+                """);
+        jdbc.update("""
+                INSERT INTO member (member_id, board_id, user_id, alias)
+                VALUES (821, 811, 801, 'M1'), (822, 812, 802, 'M1')
+                """);
+        jdbc.update("""
+                INSERT INTO place (place_id, external_id, name, lat, lng)
+                VALUES (831, 'constraint-market', '기념품 시장', 33, 126)
+                """);
+        jdbc.update("""
+                INSERT INTO card (card_id, board_id, author_member_id, category, name_desc,
+                                  place_id, pos_x, pos_y, deactivated_at)
+                VALUES (841, 811, 821, '음식·카페', '성산 흑돼지, 저녁에', NULL, 1, 2, NULL),
+                       (842, 811, 821, '쇼핑', NULL, 831, 3, 4, NULL),
+                       (843, 811, 821, '숙소', NULL, NULL, 5, 6, NULL),
+                       (844, 811, 821, '기타', NULL, NULL, 7, 8, CURRENT_TIMESTAMP),
+                       (845, 812, 822, '체험', NULL, NULL, 9, 10, NULL)
+                """);
+    }
+
+    @Test
+    void previewsThenInterpretsOnlySelectedCardsAndPersistsUserChanges() throws Exception {
+        submit(member, post("/api/v1/boards/811/arrangements").content("{\"axis\":\"REGION\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PREVIEW"))
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].cardId").value(841))
+                .andExpect(jsonPath("$.items[0].region.sourceSpan").value("성산"));
+        long setId = select();
+        long revision = revision(setId);
+        submit(member, post(INTERPRET, setId))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.candidateSetId").value(setId))
+                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.mode").value("AI"))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].cardId", contains(841)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains("저녁에")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("17:00")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.end", contains("21:00")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("CATEGORY_RULE")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(45)));
+        assertThat(revision(setId)).isEqualTo(revision + 1);
+        assertThat(jdbc.queryForList("""
+                SELECT DISTINCT card_id FROM constraint_item WHERE candidate_set_id = ? ORDER BY card_id
+                """, Long.class, setId)).containsExactly(841L, 842L);
+        assertThat(jdbc.queryForList("""
+                SELECT purpose FROM ai_call_log WHERE board_id = 811 AND model = 'stub' AND status = 'SUCCESS'
+                AND est_cost_usd = 0 AND LENGTH(prompt_hash) = 64 AND LENGTH(trace_id) = 32 ORDER BY call_id
+                """, String.class)).containsExactly("ARRANGE", "INTERPRET");
+
+        long id = constraintId(setId, "TIME_WINDOW");
+        submit(member, patch(EDIT, id).content("""
+                {"enabled":true,"params":{"start":"18:00","end":"20:00"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.constraintId").value(id))
+                .andExpect(jsonPath("$.sourceSpan").value("저녁에"))
+                .andExpect(jsonPath("$.origin").value("USER"));
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.params.start").value("18:00"))
+                .andExpect(jsonPath("$.params.end").value("20:00"));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ? AND origin = 'USER' AND enabled = FALSE
+                """, Long.class, id)).isOne();
+        assertThat(revision(setId)).isEqualTo(revision + 3);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM candidate_set s JOIN ai_call_log l ON l.trace_id = s.trace_id
+                WHERE s.candidate_set_id = ? AND LENGTH(s.span_id) = 16 AND l.purpose = 'INTERPRET'
+                """, Long.class, setId)).isOne();
+    }
+
+    @Test
+    void rejectsEmptyDuplicateLodgingInactiveAndForeignCardsWithoutPartialSelection() throws Exception {
+        for (String ids : List.of("[]", "[841,841]", "[841,843]", "[841,844]", "[841,845]")) {
+            submit(member, post(SELECT).content("{\"cardIds\":" + ids + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ERR_INVALID_CANDIDATE"));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM candidate_set WHERE board_id = 811", Long.class))
+                .isZero();
+    }
+
+    @Test
+    void requiresMembershipAtEveryStepAndCsrfBeforeCallingModel() throws Exception {
+        submit(new MockHttpSession(), post(SELECT).content(CARDS)).andExpect(status().isUnauthorized());
+        submit(outsider, post(SELECT).content(CARDS)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        long setId = select();
+        mvc.perform(post(INTERPRET, setId).session(member)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+        submit(outsider, post(INTERPRET, setId)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        submit(member, post(INTERPRET, Long.MAX_VALUE)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isZero();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = constraintId(setId, "TIME_WINDOW");
+        submit(outsider, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        submit(member, patch(EDIT, Long.MAX_VALUE).content("{\"enabled\":false}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsInvalidChangesWithoutOverwritingEvidenceOrAdvancingRevision() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = constraintId(setId, "TIME_WINDOW");
+        long revision = revision(setId);
+        for (String body : List.of("{}", "{\"params\":{\"day\":2}}",
+                "{\"params\":{\"start\":\"19:00\",\"end\":\"17:00\"}}",
+                "{\"params\":{\"start\":\"17:00\",\"end\":\"25:00\"}}")) {
+            submit(member, patch(EDIT, id).content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ERR_VALIDATION"));
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ? AND origin = 'LLM'
+                AND enabled = TRUE AND source_span = '저녁에'
+                """, Long.class, id)).isOne();
+        assertThat(revision(setId)).isEqualTo(revision);
+    }
+
+    @Test
+    void validatesUserDayAgainstTripLengthAndKeepsUnsupportedDisabled() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '마지막 날' WHERE card_id = 841");
+        jdbc.update("UPDATE card SET name_desc = '분위기 좋을 때' WHERE card_id = 842");
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(2)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'UNSUPPORTED')].enabled", contains(false)));
+        long day = constraintId(setId, "DAY_PIN");
+        submit(member, patch(EDIT, day).content("{\"params\":{\"day\":3}}")).andExpect(status().isBadRequest());
+        submit(member, patch(EDIT, day).content("{\"params\":{\"day\":1}}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.params.day").value(1))
+                .andExpect(jsonPath("$.origin").value("USER"));
+        submit(member, patch(EDIT, constraintId(setId, "UNSUPPORTED")).content("{\"enabled\":true}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void discardsInterpretationWhenRevisionChangesDuringTheModelCall() throws Exception {
+        long setId = select();
+        doAnswer(invocation -> {
+            // 응답을 기다리는 사이 다른 멤버가 조건을 변경한 상황을 재현한다.
+            jdbc.update("UPDATE candidate_set SET revision = revision + 1 WHERE candidate_set_id = ?", setId);
+            return invocation.callRealMethod();
+        }).when(model).call(anyString(), anyString());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
+    }
+
+    @Test
+    void refusesToStoreConditionsWhenAccountIsWithdrawnDuringTheModelCall() throws Exception {
+        long setId = select();
+        doAnswer(invocation -> {
+            // 탈퇴한 계정의 작성자 표시를 위해 멤버 행은 보존된다.
+            jdbc.update("UPDATE user_account SET deleted_at = CURRENT_TIMESTAMP WHERE user_id = 801");
+            return invocation.callRealMethod();
+        }).when(model).call(anyString(), anyString());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
+    }
+
+    @Test
+    void refusesDeactivatedCandidateBeforeCallingModel() throws Exception {
+        long setId = select();
+        jdbc.update("UPDATE card SET deactivated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE card_id = 841");
+        submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isZero();
+    }
+
+    @Test
+    void allowsMovementButRequiresNewInterpretationAfterTextChanges() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = constraintId(setId, "TIME_WINDOW");
+        submit(member, patch("/api/v1/cards/841").content("{\"version\":0,\"posX\":42}"))
+                .andExpect(status().isOk());
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        submit(member, patch("/api/v1/cards/841").content("{\"version\":1,\"nameDesc\":null}"))
+                .andExpect(status().isOk());
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("NO_TEXT"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ?",
+                Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isOne();
+    }
+
+    @Test
+    void retriesBadSchemaOnceAndFallsBackToCategoryRulesWithinOneTrace() throws Exception {
+        doReturn(new ConstraintModel.Answer("{}", 0, 0)).when(model).call(anyString(), anyString());
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("INVALID_OUTPUT"))
+                .andExpect(jsonPath("$.constraints.length()").value(2))
+                .andExpect(jsonPath("$.constraints[*].origin", contains("CATEGORY_RULE", "CATEGORY_RULE")));
+        var traces = jdbc.queryForList("""
+                SELECT trace_id FROM ai_call_log WHERE board_id = 811 AND purpose = 'INTERPRET'
+                """, String.class);
+        assertThat(traces).hasSize(2).doesNotContainNull().containsOnly(traces.getFirst());
+    }
+
+    @Test
+    void savesOnlyConditionsGroundedInTheirOwnCandidateText() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '시장 구경' WHERE card_id = 842");
+        doReturn(new ConstraintModel.Answer("""
+                {"constraints":[
+                  {"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
+                  {"cardId":842,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"},
+                  {"cardId":841,"type":"AVOID","params":{},"sourceSpan":"가지 말자"},
+                  {"cardId":845,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"}
+                ]}
+                """, 0, 0)).when(model).call(anyString(), anyString());
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"));
+        assertThat(jdbc.queryForList("""
+                SELECT type FROM constraint_item WHERE candidate_set_id = ? AND origin = 'LLM'
+                """, String.class, setId)).containsExactly("TIME_WINDOW");
+    }
+
+    private long select() throws Exception {
+        var response = submit(member, post(SELECT).content(CARDS))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cardIds", contains(841, 842)))
+                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).get("candidateSetId").asLong();
+    }
+
+    private long revision(long setId) {
+        return jdbc.queryForObject("SELECT revision FROM candidate_set WHERE candidate_set_id = ?", Long.class, setId);
+    }
+
+    private long constraintId(long setId, String type) {
+        return jdbc.queryForObject("SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ? AND type = ?",
+                Long.class, setId, type);
+    }
+
+    private ResultActions submit(MockHttpSession session, MockHttpServletRequestBuilder request) throws Exception {
+        var csrf = mvc.perform(get("/api/v1/auth/csrf").session(session)).andReturn().getResponse();
+        var token = json.readValue(csrf.getContentAsByteArray(), CsrfResponse.class);
+        return mvc.perform(request.session(session).header(token.headerName(), token.token())
+                .contentType(MediaType.APPLICATION_JSON));
+    }
+
+    private static MockHttpSession session(long userId) {
+        var session = new MockHttpSession();
+        var auth = UsernamePasswordAuthenticationToken.authenticated(
+                new AccountPrincipal(userId, "후보 검수 계정"), null, List.of());
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(auth));
+        return session;
+    }
+}

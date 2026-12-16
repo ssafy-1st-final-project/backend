@@ -66,6 +66,13 @@ class SwaggerIntegrationTest {
                         + "['image/webp']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/images/{imageId}'].get.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/arrangements'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/candidate-sets'].post.responses['201']")
+                        .exists())
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/constraints']"
+                        + ".post.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.responses['400']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.security[0].csrfToken")
+                        .isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/arrangements'].post.security[0].csrfToken")
                         .isArray())
                 .andExpect(jsonPath("$.paths['/oauth2/authorization/kakao']").doesNotExist())

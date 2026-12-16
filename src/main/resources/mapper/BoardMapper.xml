@@ -27,6 +27,14 @@
         VALUES (#{boardId}, #{authorMemberId}, #{category}, #{nameDesc}, #{imageId}, #{placeId}, #{posX}, #{posY})
     </insert>
 
+    <select id="lockBoard" resultType="java.lang.Long">
+        SELECT board_id FROM board WHERE board_id = #{boardId} FOR UPDATE
+    </select>
+    <update id="invalidateInterpretations">
+        UPDATE candidate_set SET revision = revision + 1, trace_id = NULL, span_id = NULL
+        WHERE candidate_set_id IN (SELECT candidate_set_id FROM candidate_item WHERE card_id = #{cardId})
+    </update>
+
     <update id="updateCard">
         UPDATE card
         SET category = #{category}, name_desc = #{nameDesc}, image_path = #{imageId}, place_id = #{placeId},
