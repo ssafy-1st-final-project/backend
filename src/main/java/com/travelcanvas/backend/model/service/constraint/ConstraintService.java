@@ -1,0 +1,229 @@
+package com.travelcanvas.backend.model.service.constraint;
+
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.travelcanvas.backend.exception.ConstraintException;
+import com.travelcanvas.backend.exception.ConstraintException.Reason;
+import com.travelcanvas.backend.model.dao.BoardMapper;
+import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dao.ConstraintMapper;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Selection;
+import com.travelcanvas.backend.model.dto.constraint.CandidateSetResponse;
+import com.travelcanvas.backend.model.dto.constraint.ConstraintResponse;
+import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
+import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
+import com.travelcanvas.backend.model.dto.constraint.UpdateConstraintRequest;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@RequiredArgsConstructor
+public class ConstraintService {
+    private static final TypeReference<Map<String, Object>> PARAMS = new TypeReference<>() {};
+    private final BoardMapper boards;
+    private final BoardMemberMapper members;
+    private final ConstraintMapper mapper;
+    private final ConstraintInterpreter interpreter;
+    private final ConstraintValidator validator;
+    private final TransactionTemplate transactions;
+    private final JsonMapper json;
+
+    private record Snapshot(Selection selection, List<Candidate> cards) {
+        int tripDays() {
+            return Math.toIntExact(ChronoUnit.DAYS.between(selection.startDate(), selection.endDate()) + 1);
+        }
+    }
+
+    /** 위치가 없는 카드는 사용자가 나중에 지정할 수 있도록 묶음에 포함한다. */
+    @Transactional
+    public CandidateSetResponse create(long boardId, long userId, CreateCandidateSetRequest request) {
+        lockForMember(boardId, userId);
+        var ids = new ArrayList<Long>();
+        if (request.cardIds() == null || request.cardIds().isEmpty()) {
+            throw new ConstraintException(Reason.INVALID_CANDIDATE);
+        }
+        for (var id : request.cardIds()) {
+            if (id == null || !id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() <= 0) {
+                throw new ConstraintException(Reason.INVALID_CANDIDATE);
+            }
+            ids.add(id.asLong());
+        }
+        var cards = mapper.selectedCards(boardId, ids);
+        if (cards.size() != ids.size() || cards.stream().anyMatch(ConstraintService::ineligible)) {
+            throw new ConstraintException(Reason.INVALID_CANDIDATE);
+        }
+        var set = new ConstraintMapper.NewSet(boardId, userId);
+        mapper.insertSet(set);
+        mapper.insertCandidates(set.getId(), ids);
+        return CandidateSetResponse.builder().candidateSetId(set.getId()).cardIds(ids)
+                .missingLocationCardIds(missingLocations(cards)).build();
+    }
+
+    /** 두 짧은 트랜잭션 사이에서만 모델을 호출한다. 저장 직전에 권한과 해석 입력을 다시 확인한다. */
+    public InterpretationResponse interpret(long setId, long userId) {
+        long boardId = requireId(mapper.boardForSet(setId));
+        var before = transactions.execute(status -> snapshot(boardId, setId, userId));
+        var inputs = before.cards().stream().map(c -> new Input(
+                c.cardId(), c.category(), c.nameDesc(), c.placeName())).toList();
+        var result = interpreter.interpret(boardId, inputs, before.tripDays());
+        return transactions.execute(status -> {
+            if (!before.equals(snapshot(boardId, setId, userId))) {
+                throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+            }
+            refreshConditions(setId, inputs, before.tripDays(), result.conditions());
+            mapper.saveInterpretation(setId, result.traceId(), result.spanId());
+            return InterpretationResponse.builder().candidateSetId(setId)
+                    .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
+                    .constraints(mapper.conditions(setId).stream().map(this::toResponse).toList())
+                    .missingLocationCardIds(missingLocations(before.cards())).build();
+        });
+    }
+
+    /** 재해석과 규칙 모드 모두에서 사용자 수정은 기존 ID와 활성 상태를 유지한다. */
+    private void refreshConditions(long setId, List<Input> inputs, int tripDays, List<Condition> generated) {
+        mapper.deleteGenerated(setId);
+        var cards = new HashMap<Long, Input>();
+        inputs.forEach(card -> cards.put(card.cardId(), card));
+        var retired = new ArrayList<Long>();
+        var proposals = new ArrayList<>(generated);
+        for (var row : mapper.conditions(setId)) {
+            var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
+                    row.sourceSpan());
+            if (canKeep(edit, cards, tripDays, generated)) {
+                var type = ConstraintType.valueOf(edit.type());
+                proposals.removeIf(p -> edit.sameSubject(p) && type.sameProposal(edit, p, cards.get(edit.cardId())));
+            } else {
+                retired.add(row.constraintId());
+            }
+        }
+        if (!retired.isEmpty()) {
+            mapper.retireEdits(setId, retired);
+        }
+        if (!proposals.isEmpty()) {
+            mapper.insertConditions(setId, proposals.stream().map(this::toItem).toList());
+        }
+    }
+
+    /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
+    private boolean canKeep(Condition edit, Map<Long, Input> cards, int tripDays, List<Condition> generated) {
+        try {
+            validator.validateParams(edit.type(), edit.params(), tripDays);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+        var type = ConstraintType.valueOf(edit.type());
+        var card = cards.get(edit.cardId());
+        if (card == null) {
+            return false;
+        }
+        // 기본 체류시간에 대한 수정은 같은 기본값이 다시 제안된 경우에만 유효하다.
+        if (edit.sourceSpan() == null) {
+            return type == ConstraintType.DURATION && generated.contains(edit);
+        }
+        if (type == ConstraintType.DURATION && generated.stream().filter(edit::sameSubject)
+                .noneMatch(proposal -> type.sameProposal(edit, proposal, card))) {
+            return false;
+        }
+        return validator.hasEvidence(type, edit, cards, true);
+    }
+
+    /** 근거와 소속 카드는 서버의 원본을 사용하고 사용자가 수정한 값과 출처만 갱신한다. */
+    public ConstraintResponse update(long id, long userId, UpdateConstraintRequest request) {
+        long setId = requireId(mapper.setForConstraint(id));
+        long boardId = requireId(mapper.boardForSet(setId));
+        return transactions.execute(status -> {
+            var current = snapshot(boardId, setId, userId);
+            if (!current.selection().hasCurrentConditions()) {
+                throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+            }
+            var item = mapper.conditions(setId).stream().filter(row -> row.constraintId() == id)
+                    .findFirst().orElseThrow(() -> new ConstraintException(Reason.NOT_FOUND));
+            var changed = edit(item, request, current.tripDays());
+            mapper.updateCondition(id, changed.paramsJson(), changed.enabled());
+            mapper.advanceAfterEdit(setId);
+            return toResponse(changed);
+        });
+    }
+
+    private Item edit(Item item, UpdateConstraintRequest request, int tripDays) {
+        var enabled = request.enabled();
+        var params = request.params();
+        if ("UNSUPPORTED".equals(item.type()) || (enabled == null && params == null)
+                || (enabled != null && !enabled.isBoolean())) {
+            throw new ConstraintException(Reason.VALIDATION);
+        }
+        String values = item.paramsJson();
+        if (params != null) {
+            if (!params.isObject() || !Set.of("TIME_WINDOW", "DAY_PIN").contains(item.type())) {
+                throw new ConstraintException(Reason.VALIDATION);
+            }
+            try {
+                validator.validateParams(item.type(), json.convertValue(params, PARAMS), tripDays);
+            } catch (IllegalArgumentException invalid) {
+                throw new ConstraintException(Reason.VALIDATION);
+            }
+            values = json.writeValueAsString(params);
+        }
+        return new Item(item.constraintId(), item.cardId(), item.type(), values, item.sourceSpan(),
+                "USER", enabled == null ? item.enabled() : enabled.asBoolean());
+    }
+
+    private Snapshot snapshot(long boardId, long setId, long userId) {
+        lockForMember(boardId, userId);
+        var selection = mapper.selection(setId);
+        if (selection == null) {
+            throw new ConstraintException(Reason.NOT_FOUND);
+        }
+        var cards = mapper.candidates(setId);
+        if (cards.isEmpty() || cards.stream().anyMatch(ConstraintService::ineligible)) {
+            throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+        }
+        return new Snapshot(selection, cards);
+    }
+
+    private void lockForMember(long boardId, long userId) {
+        requireId(boards.lockBoard(boardId));
+        if (!Boolean.TRUE.equals(members.isMember(boardId, userId))) {
+            throw new ConstraintException(Reason.BOARD_FORBIDDEN);
+        }
+    }
+
+    private static long requireId(Long id) {
+        if (id == null) {
+            throw new ConstraintException(Reason.NOT_FOUND);
+        }
+        return id;
+    }
+
+    private static boolean ineligible(Candidate card) {
+        return card.inactive() || "숙소".equals(card.category());
+    }
+
+    private static List<Long> missingLocations(List<Candidate> cards) {
+        return cards.stream().filter(c -> c.placeId() == null).map(Candidate::cardId).toList();
+    }
+
+    private Item toItem(Condition condition) {
+        return new Item(null, condition.cardId(), condition.type(), json.writeValueAsString(condition.params()),
+                condition.sourceSpan(), condition.sourceSpan() == null ? "CATEGORY_RULE" : "LLM",
+                !"UNSUPPORTED".equals(condition.type()));
+    }
+
+    private ConstraintResponse toResponse(Item item) {
+        return ConstraintResponse.builder().constraintId(item.constraintId()).cardId(item.cardId())
+                .type(item.type()).params(json.readValue(item.paramsJson(), PARAMS)).sourceSpan(item.sourceSpan())
+                .origin(item.origin()).enabled(item.enabled()).build();
+    }
+}

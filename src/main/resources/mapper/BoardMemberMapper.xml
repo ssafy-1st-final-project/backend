@@ -6,6 +6,7 @@
     <select id="isMember" resultType="java.lang.Boolean">
         SELECT EXISTS (
             SELECT 1 FROM member m
+            JOIN user_account u ON u.user_id = m.user_id AND u.onboarded = TRUE AND u.deleted_at IS NULL
             WHERE m.board_id = b.board_id AND m.user_id = #{userId}
         )
         FROM board b

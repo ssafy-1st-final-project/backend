@@ -22,6 +22,7 @@ public interface AiCallMapper {
     class Call {
         @Setter private Long id;
         private final long boardId;
+        private final String purpose;
         private final String model;
         private final String promptFile;
         private final String promptHash;
