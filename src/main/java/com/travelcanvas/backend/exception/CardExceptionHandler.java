@@ -22,6 +22,7 @@ class CardExceptionHandler {
             case CATEGORY_REQUIRED, INVALID_CARD -> HttpStatus.BAD_REQUEST;
             case BOARD_FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CARD_VERSION -> HttpStatus.CONFLICT;
         };
         var error = ApiError.builder()
                 .code("ERR_" + ex.getReason().name())

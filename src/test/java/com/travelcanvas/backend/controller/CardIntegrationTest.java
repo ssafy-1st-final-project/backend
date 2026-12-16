@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class CardIntegrationTest {
     private static final String CARDS = "/api/v1/boards/{boardId}/cards";
+    private static final String CARD = "/api/v1/cards/{cardId}";
     private static final String DETAIL = "/api/v1/boards/{boardId}";
     private static final String CATEGORY_ONLY = """
             {"category":"관광지"}
@@ -173,6 +175,139 @@ class CardIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM card WHERE board_id = 711", Long.class)).isZero();
     }
 
+    @Test
+    void editsAsBoardMemberAndMovesWithoutRemovingCardInformation() throws Exception {
+        var creator = session(701);
+        var member = session(702);
+        long cardId = createCard(creator).cardId();
+        String imageId = upload(711, member);
+        jdbc.update("UPDATE board SET updated_at = '2000-01-01 00:00:00' WHERE board_id = 711");
+        update(cardId, member, """
+                {"version":0,"category":"음식·카페","nameDesc":"성산 카페","imageId":"%s","placeId":731}
+                """.formatted(imageId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.authorMemberId").value(721));
+
+        var moved = update(cardId, creator, """
+                {"version":1,"posX":-120,"posY":75}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.category").value("음식·카페"))
+                .andExpect(jsonPath("$.nameDesc").value("성산 카페"))
+                .andExpect(jsonPath("$.imageUrl").value("/api/v1/images/" + imageId))
+                .andExpect(jsonPath("$.placeId").value(731))
+                .andExpect(jsonPath("$.posX").value(-120))
+                .andExpect(jsonPath("$.posY").value(75));
+        assertThat(readCards(member)).containsExactly(readCard(moved));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM board WHERE board_id = 711 AND updated_at > '2000-01-01 00:00:00'
+                """, Long.class)).isOne();
+    }
+
+    @Test
+    void clearsOptionalInformationAndPreservesOtherFields() throws Exception {
+        var creator = session(701);
+        String imageId = upload(711, creator);
+        var created = readCard(create(711, creator, """
+                {"category":"관광지","imageId":"%s","nameDesc":"이전 메모","placeId":731,"posY":75}
+                """.formatted(imageId)).andExpect(status().isCreated()));
+
+        var cleared = update(created.cardId(), creator, """
+                {"version":0,"nameDesc":null,"imageId":null,"placeId":null,"posX":-20}
+                """).andExpect(status().isOk());
+        var card = readCard(cleared);
+        assertThat(card.category()).isEqualTo("관광지");
+        assertThat(card.nameDesc()).isNull();
+        assertThat(card.imageUrl()).isNull();
+        assertThat(card.placeId()).isNull();
+        assertThat(card.posX()).isEqualTo(-20);
+        assertThat(card.posY()).isEqualTo(75);
+        assertThat(card.version()).isOne();
+        assertThat(readCards(creator)).containsExactly(card);
+    }
+
+    @Test
+    void rejectsStaleUpdatesAndKeepsTheFirstChange() throws Exception {
+        var creator = session(701);
+        long cardId = createCard(creator).cardId();
+        var first = update(cardId, creator, """
+                {"version":0,"posY":80}
+                """).andExpect(status().isOk());
+        update(cardId, session(702), """
+                {"version":0,"posY":160,"nameDesc":"이전 버전 수정"}
+                """)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CARD_VERSION"));
+        assertThat(readCards(creator)).containsExactly(readCard(first));
+    }
+
+    @Test
+    void rejectsInvalidPatchesWithoutChangingTheCard() throws Exception {
+        var creator = session(701);
+        var created = createCard(creator);
+        long cardId = created.cardId();
+        expectInvalidUpdate(cardId, creator, "{\"posX\":20}", "ERR_INVALID_CARD", "version");
+        expectInvalidUpdate(cardId, creator, "{\"version\":-1,\"posX\":20}", "ERR_INVALID_CARD", "version");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"posX\":1.5}", "ERR_INVALID_CARD", "posX");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"posY\":null}", "ERR_INVALID_CARD", "posY");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"category\":null}",
+                "ERR_CATEGORY_REQUIRED", "category");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"nameDesc\":\"%s\"}".formatted("가".repeat(501)),
+                "ERR_INVALID_CARD", "nameDesc");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"placeId\":732}", "ERR_INVALID_CARD", "placeId");
+        expectInvalidUpdate(cardId, creator, "{\"version\":0,\"imageId\":\"%s\"}"
+                .formatted(upload(712, session(703))), "ERR_INVALID_CARD", "imageId");
+        update(cardId, creator, "{\"version\":0}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ERR_INVALID_CARD"));
+        assertThat(readCards(creator)).containsExactly(created);
+    }
+
+    @Test
+    void onlyAllowsOnboardedBoardMembersToUpdateActiveCardsWithCsrf() throws Exception {
+        var creator = session(701);
+        var created = createCard(creator);
+        long cardId = created.cardId();
+        String move = "{\"version\":0,\"posX\":20}";
+        update(cardId, new MockHttpSession(), move).andExpect(status().isUnauthorized());
+        update(cardId, session(704), move).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        update(cardId, session(703), move).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        mvc.perform(patch(CARD, cardId).session(creator).contentType(MediaType.APPLICATION_JSON).content(move))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+        update(Long.MAX_VALUE, creator, move).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        assertThat(readCards(creator)).containsExactly(created);
+
+        long inactiveCardId = createCard(creator).cardId();
+        jdbc.update("UPDATE card SET deactivated_at = CURRENT_TIMESTAMP WHERE card_id = ?", inactiveCardId);
+        update(inactiveCardId, creator, move).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+    }
+
+    private BoardDetailResponse.Card createCard(MockHttpSession session) throws Exception {
+        return readCard(create(711, session, CATEGORY_ONLY).andExpect(status().isCreated()));
+    }
+
+    private BoardDetailResponse.Card readCard(ResultActions result) {
+        return json.readValue(result.andReturn().getResponse().getContentAsByteArray(), BoardDetailResponse.Card.class);
+    }
+
+    private List<BoardDetailResponse.Card> readCards(MockHttpSession session) throws Exception {
+        var response = mvc.perform(get(DETAIL, 711).session(session))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return json.readValue(response.getContentAsByteArray(), BoardDetailResponse.class).cards();
+    }
+
+    private void expectInvalidUpdate(long cardId, MockHttpSession session, String body, String code, String field)
+            throws Exception {
+        update(cardId, session, body).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(code)).andExpect(jsonPath("$.field").value(field));
+    }
+
     private void expectInvalid(MockHttpSession session, String body, String code, String field) throws Exception {
         create(711, session, body).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(code)).andExpect(jsonPath("$.field").value(field));
@@ -181,6 +316,12 @@ class CardIntegrationTest {
     private ResultActions create(long boardId, MockHttpSession session, String body) throws Exception {
         var csrf = csrf(session);
         return mvc.perform(post(CARDS, boardId).session(session).header(csrf.headerName(), csrf.token())
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions update(long cardId, MockHttpSession session, String body) throws Exception {
+        var csrf = csrf(session);
+        return mvc.perform(patch(CARD, cardId).session(session).header(csrf.headerName(), csrf.token())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

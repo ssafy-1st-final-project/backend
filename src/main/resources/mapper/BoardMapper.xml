@@ -27,6 +27,14 @@
         VALUES (#{boardId}, #{authorMemberId}, #{category}, #{nameDesc}, #{imageId}, #{placeId}, #{posX}, #{posY})
     </insert>
 
+    <update id="updateCard">
+        UPDATE card
+        SET category = #{category}, name_desc = #{nameDesc}, image_path = #{imageId}, place_id = #{placeId},
+            pos_x = #{posX}, pos_y = #{posY}, version = version + 1
+        WHERE card_id = #{cardId} AND board_id = #{boardId}
+          AND deactivated_at IS NULL AND version = #{version}
+    </update>
+
     <update id="updateModifiedAt">
         UPDATE board SET updated_at = CURRENT_TIMESTAMP
         WHERE board_id = #{boardId}
@@ -71,10 +79,20 @@
         WHERE b.board_id = #{boardId}
     </select>
 
+    <sql id="cardColumns">
+        card_id, board_id, author_member_id, category, name_desc, image_path AS image_id, place_id, pos_x, pos_y, version
+    </sql>
+
     <select id="findActiveCards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">
-        SELECT card_id, author_member_id, category, name_desc, image_path AS image_id, place_id, pos_x, pos_y, version
+        SELECT <include refid="cardColumns"/>
         FROM card
         WHERE board_id = #{boardId} AND deactivated_at IS NULL
         ORDER BY card_id
+    </select>
+
+    <select id="findActiveCard" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">
+        SELECT <include refid="cardColumns"/>
+        FROM card
+        WHERE card_id = #{cardId} AND deactivated_at IS NULL
     </select>
 </mapper>

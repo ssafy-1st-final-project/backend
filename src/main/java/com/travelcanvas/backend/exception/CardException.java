@@ -18,6 +18,6 @@ public final class CardException extends RuntimeException {
     }
 
     public enum Reason {
-        CATEGORY_REQUIRED, INVALID_CARD, BOARD_FORBIDDEN, NOT_FOUND
+        CATEGORY_REQUIRED, INVALID_CARD, BOARD_FORBIDDEN, NOT_FOUND, CARD_VERSION
     }
 }
