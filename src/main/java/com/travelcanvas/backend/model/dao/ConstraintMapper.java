@@ -25,7 +25,9 @@ public interface ConstraintMapper {
 
     List<Candidate> candidates(@Param("setId") long setId);
 
-    void deleteConditions(@Param("setId") long setId);
+    void deleteGenerated(@Param("setId") long setId);
+
+    void retireEdits(@Param("setId") long setId, @Param("ids") List<Long> ids);
 
     void insertConditions(@Param("setId") long setId, @Param("items") List<Item> items);
 
@@ -34,7 +36,10 @@ public interface ConstraintMapper {
     void updateCondition(@Param("id") long id, @Param("paramsJson") String paramsJson,
                          @Param("enabled") boolean enabled);
 
-    void advance(@Param("setId") long setId, @Param("traceId") String traceId, @Param("spanId") String spanId);
+    void saveInterpretation(@Param("setId") long setId, @Param("traceId") String traceId,
+                            @Param("spanId") String spanId);
+
+    void advanceAfterEdit(@Param("setId") long setId);
 
     @Getter
     @RequiredArgsConstructor
@@ -44,7 +49,10 @@ public interface ConstraintMapper {
         private final long createdBy;
     }
 
-    record Selection(long revision, LocalDate startDate, LocalDate endDate, String traceId, String spanId) {
+    record Selection(long revision, LocalDate startDate, LocalDate endDate, Long conditionsRevision) {
+        public boolean hasCurrentConditions() {
+            return conditionsRevision != null && conditionsRevision == revision;
+        }
     }
 
     record Candidate(long cardId, String category, String nameDesc, Long placeId, String placeName,

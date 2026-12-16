@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "AI_PAID_CALLS_ENABLED=false")
+@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=0"})
 @AutoConfigureMockMvc
 @ActiveProfiles({"local", "test-db"})
 @Transactional
@@ -240,6 +240,74 @@ class ConstraintIntegrationTest {
     }
 
     @Test
+    void preservesUserWindowAndDisabledDurationThroughRetriesAndBudgetBlock() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long window = constraintId(setId, "TIME_WINDOW");
+        long duration = jdbc.queryForObject("""
+                SELECT constraint_id FROM constraint_item
+                WHERE candidate_set_id = ? AND card_id = 842 AND type = 'DURATION'
+                """, Long.class, setId);
+        submit(member, patch(EDIT, window).content("""
+                {"params":{"start":"18:00","end":"20:00"}}
+                """)).andExpect(status().isOk());
+        submit(member, patch(EDIT, duration).content("{\"enabled\":false}")).andExpect(status().isOk());
+
+        assertEdits(setId, window, duration).andExpect(jsonPath("$.mode").value("AI"));
+        doReturn(new ConstraintModel.Answer("{}", 0, 0)).when(model).call(anyString(), anyString());
+        assertEdits(setId, window, duration).andExpect(jsonPath("$.reason").value("INVALID_OUTPUT"));
+        doReturn("mock-paid").when(model).name();
+        assertEdits(setId, window, duration).andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("BUDGET_BLOCKED"));
+        submit(member, patch(EDIT, window).content("{\"enabled\":false}")).andExpect(status().isOk());
+    }
+
+    private ResultActions assertEdits(long setId, long window, long duration) throws Exception {
+        var result = submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints.length()").value(3))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("18:00")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].origin", contains("USER")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(false)));
+        assertThat(jdbc.queryForList("""
+                SELECT constraint_id FROM constraint_item
+                WHERE candidate_set_id = ? AND origin = 'USER' AND retired_at IS NULL
+                """, Long.class, setId)).containsExactlyInAnyOrder(window, duration);
+        return result;
+    }
+
+    @Test
+    void keepsAnEditWhenNewCardTextAddsAnIndependentWindow() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = constraintId(setId, "TIME_WINDOW");
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        submit(member, patch("/api/v1/cards/841").content("""
+                {"version":0,"nameDesc":"성산 흑돼지, 오전에 또는 저녁에"}
+                """)).andExpect(status().isOk());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan",
+                        contains("저녁에", "오전에")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(false, true)));
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void keepsOnlyUserConditionsWhenEverythingIsEditedAndTraceIsMissing() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        jdbc.update("UPDATE candidate_set SET trace_id = NULL, span_id = NULL WHERE candidate_set_id = ?", setId);
+        var ids = jdbc.queryForList("SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ?",
+                Long.class, setId);
+        assertThat(ids).hasSize(3);
+        for (long id : ids) {
+            submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        }
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[*].origin", contains("USER", "USER", "USER")))
+                .andExpect(jsonPath("$.constraints[*].enabled", contains(false, false, false)));
+    }
+
+    @Test
     void allowsMovementButRequiresNewInterpretationAfterTextChanges() throws Exception {
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
@@ -249,13 +317,21 @@ class ConstraintIntegrationTest {
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
         submit(member, patch("/api/v1/cards/841").content("{\"version\":1,\"nameDesc\":null}"))
                 .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM candidate_set
+                WHERE candidate_set_id = ? AND trace_id IS NOT NULL AND conditions_revision <> revision
+                """, Long.class, setId)).isOne();
         submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
-                .andExpect(jsonPath("$.reason").value("NO_TEXT"));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ?",
-                Long.class, id)).isZero();
+                .andExpect(jsonPath("$.reason").value("NO_TEXT"))
+                .andExpect(jsonPath("$.constraints[*].type", contains("DURATION", "DURATION")));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ?
+                AND origin = 'USER' AND retired_at IS NOT NULL AND enabled = FALSE
+                """, Long.class, id)).isOne();
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isOne();
     }
 

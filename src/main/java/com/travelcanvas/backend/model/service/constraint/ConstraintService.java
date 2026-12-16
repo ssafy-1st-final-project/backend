@@ -2,6 +2,7 @@ package com.travelcanvas.backend.model.service.constraint;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +20,7 @@ import com.travelcanvas.backend.model.dto.constraint.ConstraintResponse;
 import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
 import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
 import com.travelcanvas.backend.model.dto.constraint.UpdateConstraintRequest;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,22 +75,60 @@ public class ConstraintService {
     public InterpretationResponse interpret(long setId, long userId) {
         long boardId = requireId(mapper.boardForSet(setId));
         var before = transactions.execute(status -> snapshot(boardId, setId, userId));
-        var inputs = before.cards().stream().map(c -> new ConstraintModel.Input(
+        var inputs = before.cards().stream().map(c -> new Input(
                 c.cardId(), c.category(), c.nameDesc(), c.placeName())).toList();
         var result = interpreter.interpret(boardId, inputs, before.tripDays());
-        var rows = result.conditions().stream().map(this::toItem).toList();
         return transactions.execute(status -> {
             if (!before.equals(snapshot(boardId, setId, userId))) {
                 throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
             }
-            mapper.deleteConditions(setId);
-            mapper.insertConditions(setId, rows);
-            mapper.advance(setId, result.traceId(), result.spanId());
+            refreshConditions(setId, inputs, before.tripDays(), result.conditions());
+            mapper.saveInterpretation(setId, result.traceId(), result.spanId());
             return InterpretationResponse.builder().candidateSetId(setId)
                     .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
                     .constraints(mapper.conditions(setId).stream().map(this::toResponse).toList())
                     .missingLocationCardIds(missingLocations(before.cards())).build();
         });
+    }
+
+    /** 재해석과 규칙 모드 모두에서 사용자 수정은 기존 ID와 활성 상태를 유지한다. */
+    private void refreshConditions(long setId, List<Input> inputs, int tripDays, List<Condition> generated) {
+        mapper.deleteGenerated(setId);
+        var cards = new HashMap<Long, Input>();
+        inputs.forEach(card -> cards.put(card.cardId(), card));
+        var retired = new ArrayList<Long>();
+        var proposals = new ArrayList<>(generated);
+        for (var row : mapper.conditions(setId)) {
+            var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
+                    row.sourceSpan());
+            if (canKeep(edit, cards, tripDays)) {
+                proposals.removeIf(edit::overrides);
+            } else {
+                retired.add(row.constraintId());
+            }
+        }
+        if (!retired.isEmpty()) {
+            mapper.retireEdits(setId, retired);
+        }
+        if (!proposals.isEmpty()) {
+            mapper.insertConditions(setId, proposals.stream().map(this::toItem).toList());
+        }
+    }
+
+    /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
+    private boolean canKeep(Condition edit, Map<Long, Input> cards, int tripDays) {
+        try {
+            validator.validateParams(edit.type(), edit.params(), tripDays);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+        if (edit.sourceSpan() == null) {
+            // 사용자가 카테고리 기본 체류시간을 끈 경우에는 인용할 원문이 없다.
+            var card = cards.get(edit.cardId());
+            return card != null && "DURATION".equals(edit.type())
+                    && edit.params().equals(Map.of("minutes", CategoryRules.stayMinutes(card.category())));
+        }
+        return validator.hasEvidence(edit, cards);
     }
 
     /** 근거와 소속 카드는 서버의 원본을 사용하고 사용자가 수정한 값과 출처만 갱신한다. */
@@ -97,15 +137,14 @@ public class ConstraintService {
         long boardId = requireId(mapper.boardForSet(setId));
         return transactions.execute(status -> {
             var current = snapshot(boardId, setId, userId);
-            var set = current.selection();
-            if (set.traceId() == null) {
+            if (!current.selection().hasCurrentConditions()) {
                 throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
             }
             var item = mapper.conditions(setId).stream().filter(row -> row.constraintId() == id)
                     .findFirst().orElseThrow(() -> new ConstraintException(Reason.NOT_FOUND));
             var changed = edit(item, request, current.tripDays());
             mapper.updateCondition(id, changed.paramsJson(), changed.enabled());
-            mapper.advance(setId, set.traceId(), set.spanId());
+            mapper.advanceAfterEdit(setId);
             return toResponse(changed);
         });
     }

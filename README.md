@@ -167,12 +167,12 @@ Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_ca
 
 ## 후보 묶음과 조건 해석 (F10·F11)
 
-Flyway V5에서 후보와 조건을 저장할 테이블을 추가합니다. 세 요청 모두 보드 멤버의 로그인 세션과 CSRF 헤더가 필요합니다.
+Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수정 이력 보관 시각을 추가합니다. 세 요청 모두 보드 멤버의 로그인 세션과 CSRF 헤더가 필요합니다.
 
 | 순서 | 요청 | 확인할 결과 |
 | --- | --- | --- |
 | 1 | `POST /api/v1/boards/{boardId}/candidate-sets`에 `{"cardIds":[101,102]}` 전송 | 201과 `candidateSetId`, 선택한 카드와 위치가 없는 카드의 ID 목록. 중복·숙소·비활성·타 보드 카드는 400 |
-| 2 | `POST /api/v1/candidate-sets/{candidateSetId}/constraints`를 본문 없이 호출 | 201과 `mode`, `constraints`, `missingLocationCardIds`. 재호출하면 해당 묶음의 이전 조건과 사용자 수정이 교체됨 |
+| 2 | `POST /api/v1/candidate-sets/{candidateSetId}/constraints`를 본문 없이 호출 | 201과 `mode`, `constraints`, `missingLocationCardIds`. 재호출해도 유효한 사용자 수정은 유지됨 |
 | 3 | `PATCH /api/v1/constraints/{constraintId}`에 `{"enabled":false}` 또는 `{"params":{"start":"18:00","end":"21:00"}}` 전송 | 200과 수정한 조건. 원문 근거를 보존하고 출처를 USER로 변경. 날짜는 `{"params":{"day":2}}`처럼 첫날부터 1로 계산 |
 
 예를 들어 음식·카페 카드에 ‘성산 흑돼지, 저녁에’를 입력하면 스텁이 ‘저녁에’를 근거로 17~21시 시간대를 제안합니다. 체류시간을 지정하지 않아 카테고리 기본값 60분도 함께 반환합니다. [조건 유형과 출력 예시](src/main/resources/prompts/interpret-v1.txt)를 참고하세요.
@@ -180,6 +180,8 @@ Flyway V5에서 후보와 조건을 저장할 테이블을 추가합니다. 세 
 - 모델이 반환한 조건은 해당 후보의 원문에 있는 근거와 유효한 값을 요구합니다. 잘못된 참조와 근거는 버립니다. `UNSUPPORTED`는 비활성 상태로 표시합니다. 사용자는 시간대와 날짜 값을 변경하거나 적용할 조건을 끌 수 있습니다.
 - `RULE_ONLY`의 `reason`은 설명 없음(`NO_TEXT`), 비용 한도(`BUDGET_BLOCKED`), 모델 실패(`MODEL_FAILED`), 스키마 오류로 한 번 재시도한 뒤에도 실패(`INVALID_OUTPUT`)를 구분합니다. 기본 체류시간은 `CATEGORY_RULE`로 남습니다.
 - 모델 호출 중에는 보드 잠금을 해제합니다. 저장할 때 보드 멤버십, 후보와 버전을 다시 확인합니다. 카드의 카테고리·설명·장소를 바꾸면 해석을 갱신해야 합니다. `409 ERR_CANDIDATE_SET_STALE`이면 후보 상태를 다시 확인하세요.
+- 재해석하면 자동 조건만 교체합니다. 사용자가 끄거나 수정한 조건은 규칙 모드에서도 기존 ID·값·활성 여부를 유지합니다. 근거·참조·값이 유효하지 않은 수정은 `retired_at`을 기록해 현재 조건에서 제외합니다. 현재 조건을 읽을 때는 `conditions_revision = revision`이고 `retired_at IS NULL`인 행만 사용합니다.
+- 선호 조건은 원문에서 선호를 드러내는 표현과 부정 여부를 확인합니다. 방문 순서는 원문 속 장소명 전체를 대조합니다. 예를 들어 ‘갔다가 성산일출봉’에서 ‘성산’을 별도 목적지로 추가하지 않습니다.
 
 ## AI 단계 추적과 비용 기록
 

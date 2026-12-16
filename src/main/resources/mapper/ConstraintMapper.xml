@@ -22,10 +22,10 @@
         SELECT board_id FROM candidate_set WHERE candidate_set_id = #{setId}
     </select>
     <select id="setForConstraint" resultType="java.lang.Long">
-        SELECT candidate_set_id FROM constraint_item WHERE constraint_id = #{id}
+        SELECT candidate_set_id FROM constraint_item WHERE constraint_id = #{id} AND retired_at IS NULL
     </select>
     <select id="selection" resultType="com.travelcanvas.backend.model.dao.ConstraintMapper$Selection">
-        SELECT s.revision, b.start_date, b.end_date, s.trace_id, s.span_id
+        SELECT s.revision, b.start_date, b.end_date, s.conditions_revision
         FROM candidate_set s JOIN board b ON b.board_id = s.board_id
         WHERE s.candidate_set_id = #{setId}
     </select>
@@ -38,9 +38,14 @@
         WHERE i.candidate_set_id = #{setId}
         ORDER BY c.card_id
     </select>
-    <delete id="deleteConditions">
-        DELETE FROM constraint_item WHERE candidate_set_id = #{setId}
+    <delete id="deleteGenerated">
+        DELETE FROM constraint_item WHERE candidate_set_id = #{setId} AND origin IN ('LLM', 'CATEGORY_RULE')
     </delete>
+    <update id="retireEdits">
+        UPDATE constraint_item SET retired_at = CURRENT_TIMESTAMP
+        WHERE candidate_set_id = #{setId} AND origin = 'USER' AND retired_at IS NULL AND constraint_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
     <!-- MySQL은 JSON 열에 문자열을 쓰면 파싱하고, H2는 FORMAT JSON을 명시해야 한다. -->
     <sql id="jsonFormat"><if test="_databaseId == 'H2'"> FORMAT JSON</if></sql>
     <insert id="insertConditions">
@@ -53,15 +58,20 @@
     </insert>
     <select id="conditions" resultType="com.travelcanvas.backend.model.dao.ConstraintMapper$Item">
         SELECT constraint_id, card_id, type, params_json, source_span, origin, enabled
-        FROM constraint_item WHERE candidate_set_id = #{setId} ORDER BY constraint_id
+        FROM constraint_item WHERE candidate_set_id = #{setId} AND retired_at IS NULL ORDER BY constraint_id
     </select>
     <update id="updateCondition">
         UPDATE constraint_item SET params_json = #{paramsJson}<include refid="jsonFormat"/>,
                enabled = #{enabled}, origin = 'USER'
-        WHERE constraint_id = #{id}
+        WHERE constraint_id = #{id} AND retired_at IS NULL
     </update>
-    <update id="advance">
-        UPDATE candidate_set SET revision = revision + 1, trace_id = #{traceId}, span_id = #{spanId}
+    <update id="saveInterpretation">
+        UPDATE candidate_set
+        SET conditions_revision = revision + 1, revision = revision + 1, trace_id = #{traceId}, span_id = #{spanId}
+        WHERE candidate_set_id = #{setId}
+    </update>
+    <update id="advanceAfterEdit">
+        UPDATE candidate_set SET conditions_revision = conditions_revision + 1, revision = revision + 1
         WHERE candidate_set_id = #{setId}
     </update>
 </mapper>
