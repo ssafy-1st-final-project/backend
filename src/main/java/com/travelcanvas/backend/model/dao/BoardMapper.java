@@ -35,6 +35,11 @@ public interface BoardMapper {
 
     List<Card> findActiveCards(@Param("boardId") long boardId);
 
+    Card findActiveCard(@Param("cardId") long cardId);
+
+    /** 조회한 버전과 일치하는 활성 카드만 갱신하고 버전을 올린다. */
+    int updateCard(Card card);
+
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,
                         long memberCount, LocalDateTime updatedAt) {
     }
@@ -50,7 +55,7 @@ public interface BoardMapper {
     record CardAuthor(long boardId, Long memberId) {
     }
 
-    record Card(long cardId, long authorMemberId, String category, String nameDesc, String imageId,
+    record Card(long cardId, long boardId, long authorMemberId, String category, String nameDesc, String imageId,
                 Long placeId, int posX, int posY, int version) {
     }
 

@@ -121,6 +121,24 @@ Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다.
 요청한 계정의 보드 멤버 ID이며, 새 카드의 `version`은 0입니다. 카테고리 오류에는
 `400 ERR_CATEGORY_REQUIRED`, 다른 입력 오류에는 `400 ERR_INVALID_CARD`를 반환합니다.
 
+## 보드 카드 수정·이동 API
+
+`PATCH /api/v1/cards/{cardId}`는 온보딩을 마친 해당 보드 멤버가 CSRF 헤더와 함께 요청합니다.
+보드 상세에서 받은 현재 `version`과 수정할 필드를 하나 이상 보냅니다.
+
+```json
+{ "version": 0, "category": "음식·카페", "nameDesc": "성산 카페", "placeId": 731 }
+```
+
+좌표만 이동할 때는 `{ "version": 1, "posX": -120, "posY": 75 }`를 보냅니다. `category`, `nameDesc`,
+`imageId`, `placeId`, `posX`, `posY`를 각각 수정할 수 있고, 생략한 필드는 그대로 유지됩니다.
+`nameDesc`, `imageId`, `placeId`는 `null`을 보내 지울 수 있습니다.
+
+성공하면 `200`과 버전이 1 증가한 카드를 반환합니다. 같은 값은 보드 상세에서도 조회됩니다.
+버전이 다르면 `409 ERR_CARD_VERSION`이 반환되므로 최신 카드를 조회한 뒤 다시 요청합니다.
+다른 보드의 카드에는 `403 ERR_BOARD_FORBIDDEN`, 없거나 비활성화된 카드에는 `404 ERR_NOT_FOUND`를 반환합니다.
+카테고리 오류에는 `400 ERR_CATEGORY_REQUIRED`, 다른 입력 오류에는 `400 ERR_INVALID_CARD`를 반환합니다.
+
 ## 보드 스크린샷 API
 
 Flyway V2가 `board`와 `member`를 만듭니다. 두 API 모두 온보딩을 마친 로그인 계정이 해당 보드의 `member`에 등록돼 있어야 합니다. 보드 생성·초대 기능에서는 생성자와 참여자 모두 이 테이블에 추가합니다.

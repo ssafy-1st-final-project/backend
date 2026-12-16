@@ -18,10 +18,12 @@ import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
 import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
+import com.travelcanvas.backend.model.dto.card.UpdateCardRequest;
 import com.travelcanvas.backend.model.service.ImageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @RequiredArgsConstructor
@@ -61,15 +63,49 @@ public class BoardService {
         if (author.memberId() == null) {
             throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 추가할 수 있습니다.");
         }
-        validateCard(boardId, request);
+        validateCategory(request.category());
+        validateDescription(request.nameDesc());
+        validatePlace(request.placeId());
+        validateImage(boardId, request.imageId());
 
         var card = new NewCard(boardId, author.memberId(), request.category(), request.nameDesc(),
                 request.imageId(), request.placeId(), request.posX() == null ? 0 : request.posX(),
                 request.posY() == null ? 0 : request.posY());
         boards.insertCard(card);
         boards.updateModifiedAt(boardId);
-        return toCardResponse(new BoardMapper.Card(card.getId(), card.getAuthorMemberId(), card.getCategory(),
-                card.getNameDesc(), card.getImageId(), card.getPlaceId(), card.getPosX(), card.getPosY(), 0));
+        return toCardResponse(new BoardMapper.Card(card.getId(), boardId, card.getAuthorMemberId(),
+                card.getCategory(), card.getNameDesc(), card.getImageId(), card.getPlaceId(),
+                card.getPosX(), card.getPosY(), 0));
+    }
+
+    /** 보드 멤버가 현재 버전의 카드 정보나 좌표를 수정하고 새 버전을 받는다. */
+    @Transactional
+    public BoardDetailResponse.Card updateCard(long cardId, long userId, UpdateCardRequest request) {
+        var current = boards.findActiveCard(cardId);
+        if (current == null) {
+            throw new CardException(CardException.Reason.NOT_FOUND, "카드를 찾을 수 없습니다.");
+        }
+        if (!Boolean.TRUE.equals(members.isMember(current.boardId(), userId))) {
+            throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 수정할 수 있습니다.");
+        }
+        int version = readInteger(request.version(), "version");
+        if (version < 0) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "카드 버전은 0 이상이어야 합니다.", "version");
+        }
+        if (!request.hasChanges()) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "수정할 카드 정보를 보내 주세요.");
+        }
+        if (current.version() != version) {
+            throw cardVersionConflict();
+        }
+
+        var updated = applyCardChanges(current, request);
+        // 읽은 뒤 저장할 때까지 다른 요청이 카드를 수정한 경우에도 덮어쓰지 않는다.
+        if (boards.updateCard(updated) == 0) {
+            throw cardVersionConflict();
+        }
+        boards.updateModifiedAt(current.boardId());
+        return toCardResponse(boards.findActiveCard(cardId));
     }
 
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
@@ -137,18 +173,85 @@ public class BoardService {
         return date != null && date.getYear() >= MIN_MYSQL_YEAR && date.getYear() <= MAX_MYSQL_YEAR;
     }
 
-    private void validateCard(long boardId, CreateCardRequest request) {
-        if (request.category() == null || !CARD_CATEGORIES.contains(request.category())) {
+    private BoardMapper.Card applyCardChanges(BoardMapper.Card current, UpdateCardRequest request) {
+        String category = current.category();
+        if (request.category() != null) {
+            category = readText(request.category(), "category");
+            validateCategory(category);
+        }
+        String nameDesc = current.nameDesc();
+        if (request.nameDesc() != null) {
+            nameDesc = readText(request.nameDesc(), "nameDesc");
+            validateDescription(nameDesc);
+        }
+        String imageId = current.imageId();
+        if (request.imageId() != null) {
+            imageId = readText(request.imageId(), "imageId");
+            validateImage(current.boardId(), imageId);
+        }
+        Long placeId = current.placeId();
+        if (request.placeId() != null) {
+            placeId = readPlaceId(request.placeId());
+            validatePlace(placeId);
+        }
+        int posX = request.posX() == null ? current.posX() : readInteger(request.posX(), "posX");
+        int posY = request.posY() == null ? current.posY() : readInteger(request.posY(), "posY");
+        return new BoardMapper.Card(current.cardId(), current.boardId(), current.authorMemberId(),
+                category, nameDesc, imageId, placeId, posX, posY, current.version());
+    }
+
+    private static String readText(JsonNode value, String field) {
+        if (value.isNull()) {
+            return null;
+        }
+        if (!value.isString()) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "카드 입력 형식을 확인해 주세요.", field);
+        }
+        return value.stringValue();
+    }
+
+    private static int readInteger(JsonNode value, String field) {
+        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "정수 값을 입력해 주세요.", field);
+        }
+        return value.intValue();
+    }
+
+    private static Long readPlaceId(JsonNode value) {
+        if (value.isNull()) {
+            return null;
+        }
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            throw new CardException(CardException.Reason.INVALID_CARD, "장소 ID를 확인해 주세요.", "placeId");
+        }
+        return value.longValue();
+    }
+
+    private static CardException cardVersionConflict() {
+        return new CardException(CardException.Reason.CARD_VERSION,
+                "카드가 먼저 수정되었어요. 최신 정보를 불러온 뒤 다시 시도해 주세요.", "version");
+    }
+
+    private static void validateCategory(String category) {
+        if (category == null || !CARD_CATEGORIES.contains(category)) {
             throw new CardException(CardException.Reason.CATEGORY_REQUIRED, "카테고리를 골라야 저장됩니다.", "category");
         }
-        String nameDesc = request.nameDesc();
+    }
+
+    private static void validateDescription(String nameDesc) {
         if (nameDesc != null && nameDesc.codePointCount(0, nameDesc.length()) > MAX_CARD_DESCRIPTION_LENGTH) {
             throw new CardException(CardException.Reason.INVALID_CARD, "이름·설명을 500자 이하로 입력해 주세요.", "nameDesc");
         }
-        if (request.placeId() != null && !boards.isActivePlace(request.placeId())) {
+    }
+
+    private void validatePlace(Long placeId) {
+        if (placeId != null && !boards.isActivePlace(placeId)) {
             throw new CardException(CardException.Reason.INVALID_CARD, "선택한 장소를 찾을 수 없습니다.", "placeId");
         }
-        if (request.imageId() != null && !images.existsInBoard(boardId, request.imageId())) {
+    }
+
+    private void validateImage(long boardId, String imageId) {
+        if (imageId != null && !images.existsInBoard(boardId, imageId)) {
             throw new CardException(CardException.Reason.INVALID_CARD, "이 보드에 업로드한 이미지를 선택해 주세요.", "imageId");
         }
     }
