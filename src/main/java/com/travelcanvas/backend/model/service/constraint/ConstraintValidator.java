@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import com.travelcanvas.backend.model.service.constraint.ConstraintEvidence.Preference;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,11 +20,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ConstraintValidator {
     private static final Pattern TIME = Pattern.compile("(?:[01]\\d|2[0-3]):[0-5]\\d");
-    private static final Pattern NEXT = Pattern.compile(
-            "(갔다가|들렀다가|보고|다음에?|이어서|(?:들른|방문한?|다녀온|본)\\s*후에?|→|->|then)\\s*$",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern BEFORE = Pattern.compile(
-            "^\\s*(?:보다\\s*먼저|(?:에?\\s*가기|방문)?\\s*전에?)(?=\\s|[,.!?]|$)");
     private final JsonMapper json;
 
     /** 잘못된 문서 구조는 호출자에게 재시도를 요청하고, 근거·범위·참조가 잘못된 조건은 개별 폐기한다. */
@@ -33,26 +29,16 @@ public class ConstraintValidator {
         var accepted = new LinkedHashSet<Condition>();
         for (var row : rows(raw)) {
             var condition = parse(row);
-            var card = cards.get(condition.cardId());
-            String span = condition.sourceSpan();
-            if (card == null || card.nameDesc() == null || span.isBlank()
-                    || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
-                continue;
-            }
-
             String type = condition.type();
             var params = condition.params();
             // 외부에는 여행 기간을 보내지 않고 마지막 날을 서버에서 확정한다.
             if ("DAY_PIN".equals(type) && number(params.get("day")) == -1) {
                 params = Map.of("day", tripDays);
             }
-            if (!validValues(type, params, tripDays)) {
+            if (!validValues(type, params, tripDays) || !hasEvidence(condition, cards)) {
                 continue;
             }
-            if ("ORDER".equals(type) && !hasTarget(card, span, number(params.get("afterCardId")), cards)) {
-                continue;
-            }
-            accepted.add(new Condition(type, card.cardId(), Map.copyOf(params), span));
+            accepted.add(new Condition(type, condition.cardId(), Map.copyOf(params), condition.sourceSpan()));
         }
         return List.copyOf(accepted);
     }
@@ -122,20 +108,23 @@ public class ConstraintValidator {
         };
     }
 
-    /** 순서 조건만 다른 후보를 참조한다. 방문 순서를 드러내는 표현과 대상 장소를 함께 확인한다. */
-    private boolean hasTarget(Input source, String span, long targetId, Map<Long, Input> cards) {
-        var target = cards.get(targetId);
-        if (target == null || targetId == source.cardId() || target.placeName() == null || target.placeName().isBlank()
-                || !span.contains(target.placeName())) {
+    /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
+    boolean hasEvidence(Condition condition, Map<Long, Input> cards) {
+        var card = cards.get(condition.cardId());
+        String span = condition.sourceSpan();
+        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
+                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
             return false;
         }
-        int at = span.indexOf(target.placeName());
-        if (!NEXT.matcher(span.substring(0, at)).find()
-                && !BEFORE.matcher(span.substring(at + target.placeName().length())).find()) {
-            return false;
-        }
-        return cards.values().stream().noneMatch(other -> other.cardId() != targetId && other.placeName() != null
-                && other.placeName().contains(target.placeName()) && span.contains(other.placeName()));
+        return switch (condition.type()) {
+            case "MUST_VISIT", "NICE_TO_HAVE", "AVOID" ->
+                    Preference.valueOf(condition.type()).find(card, span) != null;
+            case "ORDER" -> {
+                var target = cards.get(number(condition.params().get("afterCardId")));
+                yield ConstraintEvidence.orderSpan(card, target, cards.values(), span) != null;
+            }
+            default -> true;
+        };
     }
 
     private static boolean integer(Object value) {

@@ -6,6 +6,7 @@ import java.util.Map;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,6 +51,37 @@ class ConstraintValidatorTest {
     }
 
     @Test
+    void requiresTheQuotedTextToSupportTheSpecificPreference() {
+        var input = List.of(new Input(1, "관광지", "성산일출봉 시간 되면", "성산일출봉"));
+        var valid = new Condition("NICE_TO_HAVE", 1, Map.of(), "성산일출봉 시간 되면");
+        var rows = List.of(valid,
+                new Condition("MUST_VISIT", 1, Map.of(), "성산일출봉"),
+                new Condition("NICE_TO_HAVE", 1, Map.of(), "성산일출봉"),
+                new Condition("AVOID", 1, Map.of(), "성산일출봉"),
+                new Condition("MUST_VISIT", 1, Map.of(), "시간 되면"),
+                new Condition("AVOID", 1, Map.of(), "시간 되면"));
+        assertThat(validate(rows, input)).containsExactly(valid);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "MUST_VISIT, 꼭 안 가도 돼, 꼭",
+            "MUST_VISIT, 꼭 가야 하는 건 아님, 꼭",
+            "MUST_VISIT, 무조건 가지 말자, 무조건",
+            "MUST_VISIT, 필수는 아님, 필수",
+            "MUST_VISIT, 산 꼭대기, 꼭",
+            "AVOID, 별로는 아니야, 별로",
+            "AVOID, 계절별로, 별로",
+            "NICE_TO_HAVE, 시간 되면 가지 말자, 시간 되면"
+    })
+    void rejectsPartialQuotesThatChangeTheMeaning(String type, String text, String span) {
+        var input = List.of(new Input(1, "관광지", text, null));
+        var partial = new Condition(type, 1, Map.of(), span);
+        var full = new Condition(type, 1, Map.of(), text);
+        assertThat(validate(List.of(partial, full), input)).isEmpty();
+    }
+
+    @Test
     void rejectsEnumViolationsAsSchemaErrorsForRetry() {
         var invalid = List.of(new Condition("WEATHER", 1, Map.of("weather", "SNOW"), "첫날"),
                 new Condition("MEAL_SLOT", 1, Map.of("slot", "ANY"), "첫날"));
@@ -69,9 +101,24 @@ class ConstraintValidatorTest {
         assertThat(validate(rows, List.of(cards.get(0), cards.get(1), duplicate))).isEmpty();
         var partial = new Input(3, "관광지", "", "성산");
         var overlapping = List.of(cards.get(0), cards.get(1), partial);
-        assertThat(validate(List.of(valid, order(3, valid.sourceSpan())), overlapping)).containsExactly(valid);
+        assertThat(validate(List.of(valid, order(3, valid.sourceSpan()), order(3, "갔다가 성산")), overlapping))
+                .containsExactly(valid);
         var self = new Input(1, "관광지", "갔다가 성산일출봉", "성산일출봉");
         assertThat(validate(List.of(order(1, self.nameDesc())), List.of(self))).isEmpty();
+    }
+
+    @Test
+    void checksTheExactOccurrenceEvenWhenAnotherMentionOverlapsADifferentPlaceName() {
+        var source = new Input(1, "관광지", "갔다가 성산 일출봉. 여기 들렀다가 성산으로", "섭지코지");
+        var inputs = List.of(source, new Input(2, "관광지", "", "성산 일출봉"), new Input(3, "관광지", "", "성산"));
+        var valid = order(3, "들렀다가 성산");
+        assertThat(validate(List.of(order(3, "갔다가 성산"), valid), inputs)).containsExactly(valid);
+    }
+
+    @Test
+    void rejectsAPartialNameEvenWhenTheFullPlaceIsNotACandidate() {
+        var shortName = new Input(3, "관광지", "", "성산");
+        assertThat(validate(List.of(order(3, "갔다가 성산")), List.of(cards.getFirst(), shortName))).isEmpty();
     }
 
     @Test

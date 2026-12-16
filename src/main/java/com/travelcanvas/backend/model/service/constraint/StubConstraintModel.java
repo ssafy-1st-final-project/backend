@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import com.travelcanvas.backend.model.service.constraint.ConstraintEvidence.Preference;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -12,9 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 final class StubConstraintModel implements ConstraintModel {
     private static final List<Rule> RULES = List.of(
-            new Rule("MUST_VISIT", "무조건|꼭(?!대기)", Map.of()),
-            new Rule("NICE_TO_HAVE", "시간\\s*되면|가능하면", Map.of()),
-            new Rule("AVOID", "별로|가지\\s*말자|빼자", Map.of()),
             new Rule("DAY_PIN", "첫\\s*날", Map.of("day", 1)),
             new Rule("DAY_PIN", "둘째\\s*날", Map.of("day", 2)),
             new Rule("DAY_PIN", "마지막\\s*날", Map.of("day", -1)),
@@ -42,13 +40,19 @@ final class StubConstraintModel implements ConstraintModel {
     @Override
     public Answer call(String system, String input) {
         var result = new ArrayList<Condition>();
-        var cards = json.readValue(input, Input[].class);
+        var cards = List.of(json.readValue(input, Input[].class));
         for (var card : cards) {
             String text = card.nameDesc();
             if (text == null || text.isBlank()) {
                 continue;
             }
             long id = card.cardId();
+            for (var preference : Preference.values()) {
+                String span = preference.find(card, text);
+                if (span != null) {
+                    result.add(new Condition(preference.name(), id, Map.of(), span));
+                }
+            }
             RULES.forEach(rule -> rule.match(text, id, result));
             var day = DAY.matcher(text);
             if (day.find()) {
@@ -69,14 +73,9 @@ final class StubConstraintModel implements ConstraintModel {
                 result.add(new Condition("DURATION", id, Map.of("minutes", minutes), duration.group()));
             }
             for (var target : cards) {
-                if (target.cardId() == id || target.placeName() == null || target.placeName().isBlank()
-                        || !text.contains(target.placeName())) {
-                    continue;
-                }
-                var order = Pattern.compile("(?:갔다가|다음에?|들른 후)\\s*" + Pattern.quote(target.placeName()));
-                var match = order.matcher(text);
-                if (match.find()) {
-                    result.add(new Condition("ORDER", id, Map.of("afterCardId", target.cardId()), match.group()));
+                String span = ConstraintEvidence.orderSpan(card, target, cards, text);
+                if (span != null) {
+                    result.add(new Condition("ORDER", id, Map.of("afterCardId", target.cardId()), span));
                 }
             }
         }
