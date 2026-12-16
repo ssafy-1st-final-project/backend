@@ -10,7 +10,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 @Component
-final class ArrangementPrompt {
+public final class ArrangementPrompt {
     static final String FILE = "prompts/arrange-v1.txt";
     final String system;
     final String schema;

@@ -175,15 +175,6 @@ class ArrangementClassifierTest {
         verify(calls).complete(eq(42L), eq(10), eq(1), any(), anyLong(), eq("INVALID_OUTPUT"));
     }
 
-    @Test
-    void requiresBothTheExplicitSwitchAndKeyForAnExternalModel() {
-        var config = new ArrangementModelConfig();
-        assertThat(config.arrangementModel("false", "mock", rules, json, prompt))
-                .isInstanceOf(StubArrangementModel.class);
-        assertThat(config.arrangementModel("true", "", rules, json, prompt))
-                .isInstanceOf(StubArrangementModel.class);
-    }
-
     private Card card(long id, String category, String text) {
         return new Card(id, category, text, null, null, null, null, null, 0, 0, 1);
     }

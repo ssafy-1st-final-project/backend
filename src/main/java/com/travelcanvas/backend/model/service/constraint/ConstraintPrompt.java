@@ -10,7 +10,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 @Component
-final class ConstraintPrompt {
+public final class ConstraintPrompt {
     static final String FILE = "prompts/interpret-v1.txt";
     static final int MAX_OUTPUT = 8192;
     final String system;

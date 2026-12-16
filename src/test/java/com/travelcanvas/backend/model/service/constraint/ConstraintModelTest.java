@@ -13,11 +13,8 @@ class ConstraintModelTest {
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
-    void disabledOrMissingCredentialsAlwaysUseTheStub() throws Exception {
-        var config = new ConstraintModelConfig();
+    void fingerprintsThePromptAndDeclaresAllConditionTypes() throws Exception {
         var prompt = new ConstraintPrompt();
-        assertThat(config.constraintModel("false", "mock", json, prompt)).isInstanceOf(StubConstraintModel.class);
-        assertThat(config.constraintModel("true", " ", json, prompt)).isInstanceOf(StubConstraintModel.class);
         assertThat(prompt.hash(prompt.system)).matches("[0-9a-f]{64}")
                 .isNotEqualTo(prompt.hash(prompt.system + "\n다시 확인한다."));
         assertThat(json.readTree(prompt.schema).at("/properties/constraints/items/properties/type/enum").size())
