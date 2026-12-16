@@ -1,0 +1,91 @@
+package com.travelcanvas.backend.config;
+
+import java.util.regex.Pattern;
+
+import com.travelcanvas.backend.model.service.AuthService;
+import com.travelcanvas.backend.model.service.AuthService.AccountAccess;
+import com.travelcanvas.backend.model.service.board.BoardService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.config.annotation.web.socket.EnableWebSocketSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.messaging.access.intercept.MessageMatcherDelegatingAuthorizationManager;
+import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@EnableWebSocketMessageBroker
+@EnableWebSocketSecurity
+@RequiredArgsConstructor
+class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    private static final String BOARD_TOPIC = "/topic/boards/{boardId}";
+    private static final Pattern BOARD_ID = Pattern.compile("[1-9][0-9]{0,18}");
+
+    private final AccountSocketConfig accountSockets;
+    private final AuthService auth;
+    private final BoardService boards;
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").addInterceptors(accountSockets);
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic/boards");
+    }
+
+    /** 로그인 세션으로 연결하고 해당 보드 멤버에게만 구독을 허용한다. */
+    @Bean
+    AuthorizationManager<Message<?>> boardSocketAuthorization() {
+        return MessageMatcherDelegatingAuthorizationManager.builder()
+                .simpTypeMatchers(SimpMessageType.DISCONNECT, SimpMessageType.UNSUBSCRIBE, SimpMessageType.HEARTBEAT)
+                .permitAll()
+                .simpTypeMatchers(SimpMessageType.CONNECT)
+                .access((sender, message) -> new AuthorizationDecision(canConnect(sender.get())))
+                .simpSubscribeDestMatchers(BOARD_TOPIC)
+                .access((sender, message) -> new AuthorizationDecision(
+                        canSubscribe(sender.get(), message.getVariables().get("boardId"))))
+                // 보드 메시지는 서버에서 발행한다. 클라이언트의 SEND와 기타 구독은 차단한다.
+                .anyMessage().denyAll()
+                .build();
+    }
+
+    private boolean canConnect(Authentication authentication) {
+        var account = principal(authentication);
+        return account != null && auth.checkAccountAccess(account.userId()) == AccountAccess.ALLOWED;
+    }
+
+    private boolean canSubscribe(Authentication authentication, String boardId) {
+        var account = principal(authentication);
+        if (account == null || boardId == null || !BOARD_ID.matcher(boardId).matches()) {
+            return false;
+        }
+        long id;
+        try {
+            id = Long.parseLong(boardId);
+        } catch (NumberFormatException outOfRange) {
+            return false;
+        }
+        // 보드 멤버 조회에서 활성 여부와 온보딩 상태도 함께 확인한다.
+        return boards.isMember(id, account.userId());
+    }
+
+    private static AccountPrincipal principal(Authentication authentication) {
+        if (authentication != null && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof AccountPrincipal account) {
+            return account;
+        }
+        return null;
+    }
+}

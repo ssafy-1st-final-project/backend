@@ -74,7 +74,8 @@ class KakaoLoginIntegrationTest {
                         .exists())
                 .andExpect(jsonPath("$.paths['/login/oauth2/code/kakao'].get.responses['302']").exists())
                 .andExpect(jsonPath("$.paths['/login/oauth2/code/kakao'].get.parameters[?(@.name == 'state')].required")
-                        .value(contains(true)));
+                        .value(contains(true)))
+                .andExpect(jsonPath("$.paths['/ws'].get.responses['101']").exists());
     }
 
     @Test
@@ -99,6 +100,9 @@ class KakaoLoginIntegrationTest {
         assertThat(storedClient).isNull();
 
         mvc.perform(get("/actuator/info").session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        mvc.perform(get("/ws").session(session).header("Connection", "Upgrade").header("Upgrade", "websocket"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
         onboard(session, beforeLoginCsrf, "탐라")

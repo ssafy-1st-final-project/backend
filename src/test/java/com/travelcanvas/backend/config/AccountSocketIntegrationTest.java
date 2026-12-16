@@ -6,59 +6,191 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.dto.auth.RegisterRequest;
 import com.travelcanvas.backend.model.dto.auth.WithdrawRequest;
+import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.service.AuthService;
-import lombok.RequiredArgsConstructor;
+import com.travelcanvas.backend.model.service.board.BoardService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
+import org.springframework.messaging.support.GenericMessage;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
-import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
-import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles({"local", "test-db"})
 class AccountSocketIntegrationTest {
     private static final String PASSWORD = "socket-test-password";
+    private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     @Value("${local.server.port}") private int port;
     @Autowired private AuthService auth;
+    @Autowired private BoardService boards;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
+    @Autowired private SimpleBrokerMessageHandler broker;
+    @Autowired private SimpMessagingTemplate messages;
 
     @Test
     void logoutClosesOneSessionAndWithdrawalClosesEveryRemainingSession() throws Exception {
-        auth.register(RegisterRequest.builder().loginId("socket_user").password(PASSWORD).nickname("바당").build());
+        register("socket_user");
         try (var first = browser(); var second = browser()) {
-            login(first);
-            login(second);
-            var firstClosed = connect(first);
-            var secondClosed = connect(second);
+            login(first, "socket_user");
+            login(second, "socket_user");
+            var firstSocket = connect(first);
+            var secondSocket = connect(second);
             change(first, "POST", "/logout", "application/x-www-form-urlencoded", "");
-            assertThat(firstClosed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
-            assertThat(secondClosed).isNotDone();
+            assertThat(firstSocket.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            assertThat(secondSocket.closed).isNotDone();
 
-            login(first);
+            login(first, "socket_user");
             var reopened = connect(first);
             var request = WithdrawRequest.builder().currentPassword(PASSWORD).build();
             change(second, "DELETE", "/me", "application/json", json.writeValueAsString(request));
-            assertThat(secondClosed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
-            assertThat(reopened.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            assertThat(secondSocket.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            assertThat(reopened.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
             assertThat(get(first, "/me").statusCode()).isEqualTo(401);
             assertThat(get(second, "/me").statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void requiresLoginAndSameOriginForUpgrade() throws Exception {
+        register("socket_handshake");
+        try (var client = browser()) {
+            assertThat(upgradeStatus(client, origin())).isEqualTo(401);
+            login(client, "socket_handshake");
+            assertThat(upgradeStatus(client, "https://other.example")).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void deniesConnectWithoutTheCurrentSessionsCsrfToken() throws Exception {
+        register("socket_csrf");
+        try (var client = browser(); var other = browser()) {
+            login(client, "socket_csrf");
+            login(other, "socket_csrf");
+            try (var missing = open(client, origin()); var mismatch = open(client, origin())) {
+                missing.send(connectFrame(null));
+                missing.expectErrorAndClose();
+                mismatch.send(connectFrame(csrf(other)));
+                mismatch.expectErrorAndClose();
+            }
+        }
+    }
+
+    @Test
+    void subscribesCreatorAndMemberAndReceivesAServerMessage() throws Exception {
+        long ownerId = register("socket_owner");
+        long memberId = register("socket_member");
+        long boardId = createBoard(ownerId);
+        jdbc.update("INSERT INTO member (board_id, user_id, alias) VALUES (?, ?, 'M2')", boardId, memberId);
+        var destination = topic(boardId);
+
+        try (var owner = browser(); var member = browser()) {
+            login(owner, "socket_owner");
+            login(member, "socket_member");
+            try (var first = connect(owner); var second = connect(member)) {
+                first.subscribe("owner-board", destination);
+                second.subscribe("member-board", destination);
+                var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+                headers.setDestination(destination);
+                var probe = new GenericMessage<>(new byte[0], headers.getMessageHeaders());
+                await().atMost(TIMEOUT).untilAsserted(() -> {
+                    var subscriptions = broker.getSubscriptionRegistry().findSubscriptions(probe);
+                    assertThat(subscriptions.values().stream().flatMap(List::stream))
+                            .containsExactlyInAnyOrder("owner-board", "member-board");
+                });
+                messages.convertAndSend(destination, "보드 구독 검증");
+                assertThat(first.receive()).startsWith("MESSAGE\n").contains("보드 구독 검증");
+                assertThat(second.receive()).startsWith("MESSAGE\n").contains("보드 구독 검증");
+            }
+        }
+    }
+
+    @Test
+    void deniesNonMembersAndDestinationsOutsideTheBoardSubscriptionContract() throws Exception {
+        long ownerId = register("socket_restrict");
+        register("socket_outsider");
+        long boardId = createBoard(ownerId);
+        try (var owner = browser(); var outsider = browser()) {
+            login(owner, "socket_restrict");
+            login(outsider, "socket_outsider");
+            expectSubscriptionDenied(outsider, topic(boardId));
+            expectSubscriptionDenied(owner, topic(Long.MAX_VALUE));
+            expectSubscriptionDenied(owner, "/topic/boards/not-a-number");
+            expectSubscriptionDenied(owner, "/topic/boards/9223372036854775808");
+            expectSubscriptionDenied(owner, topic(boardId) + "/extra");
+            expectSubscriptionDenied(owner, "/topic/unrelated");
+        }
+    }
+
+    @Test
+    void checksAccountStateAgainWhenSubscribingAndRejectsClientSend() throws Exception {
+        long userId = register("socket_recheck");
+        long boardId = createBoard(userId);
+        try (var client = browser()) {
+            login(client, "socket_recheck");
+            try (var socket = connect(client)) {
+                socket.send("SEND\ndestination:" + topic(boardId) + "\n\n검수 메시지\0");
+                socket.expectErrorAndClose();
+            }
+            try (var socket = connect(client)) {
+                // 소켓을 정리하기 직전에도 구독 요청에서 현재 계정 상태를 확인해야 한다.
+                jdbc.update("""
+                        UPDATE user_account SET deleted_at = CURRENT_TIMESTAMP, password_hash = NULL WHERE user_id = ?
+                        """, userId);
+                socket.subscribe("board", topic(boardId));
+                socket.expectErrorAndClose();
+            }
+        }
+    }
+
+    private long register(String loginId) {
+        auth.register(RegisterRequest.builder().loginId(loginId).password(PASSWORD).nickname(loginId).build());
+        return jdbc.queryForObject("SELECT user_id FROM user_account WHERE login_id = ?", Long.class, loginId);
+    }
+
+    private long createBoard(long userId) {
+        return boards.create(userId, CreateBoardRequest.builder()
+                .title("제주 여행 보드")
+                .startDate(LocalDate.of(2027, 1, 15)).endDate(LocalDate.of(2027, 1, 16))
+                .dayStart(LocalTime.of(9, 0)).dayEnd(LocalTime.of(18, 0))
+                .build()).boardId();
+    }
+
+    private static String topic(long boardId) {
+        return "/topic/boards/" + boardId;
+    }
+
+    private void expectSubscriptionDenied(HttpClient client, String destination) throws Exception {
+        try (var socket = connect(client)) {
+            socket.subscribe("denied-board", destination);
+            socket.expectErrorAndClose();
         }
     }
 
@@ -67,7 +199,11 @@ class AccountSocketIntegrationTest {
     }
 
     private URI api(String path) {
-        return URI.create("http://127.0.0.1:" + port + "/api/v1" + path);
+        return URI.create(origin() + "/api/v1" + path);
+    }
+
+    private String origin() {
+        return "http://127.0.0.1:" + port;
     }
 
     private HttpResponse<String> get(HttpClient client, String path) throws Exception {
@@ -75,47 +211,97 @@ class AccountSocketIntegrationTest {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private void login(HttpClient client) throws Exception {
+    private void login(HttpClient client, String loginId) throws Exception {
         change(client, "POST", "/auth/login", "application/x-www-form-urlencoded",
-                "loginId=socket_user&password=" + PASSWORD);
+                "loginId=" + loginId + "&password=" + PASSWORD);
     }
 
     private void change(HttpClient client, String method, String path, String type, String body) throws Exception {
-        var token = json.readValue(get(client, "/auth/csrf").body(), CsrfResponse.class);
+        var token = csrf(client);
         var request = HttpRequest.newBuilder(api(path)).timeout(Duration.ofSeconds(5))
                 .header(token.headerName(), token.token()).header("Content-Type", type)
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
         assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
     }
 
-    private CompletableFuture<Integer> connect(HttpClient client) throws Exception {
-        var closed = new CompletableFuture<Integer>();
-        var uri = URI.create("ws://127.0.0.1:" + port + "/test-socket");
-        client.newWebSocketBuilder().buildAsync(uri, new WebSocket.Listener() {
-            @Override
-            public CompletionStage<?> onClose(WebSocket socket, int statusCode, String reason) {
-                closed.complete(statusCode);
-                return null;
-            }
-        }).get(5, TimeUnit.SECONDS);
-        return closed;
+    private CsrfResponse csrf(HttpClient client) throws Exception {
+        var response = get(client, "/auth/csrf");
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readValue(response.body(), CsrfResponse.class);
     }
 
-    // 보드 권한과 구독이 연결되기 전까지 테스트 컨텍스트에서만 엔드포인트를 연다.
-    @TestConfiguration(proxyBeanMethods = false)
-    @EnableWebSocketMessageBroker
-    @RequiredArgsConstructor
-    static class TestBroker implements WebSocketMessageBrokerConfigurer {
-        private final AccountSocketConfig accountSockets;
+    private StompSocket connect(HttpClient client) throws Exception {
+        var token = csrf(client);
+        var socket = open(client, origin());
+        socket.send(connectFrame(token));
+        assertThat(socket.receive()).startsWith("CONNECTED\n");
+        return socket;
+    }
+
+    private static String connectFrame(CsrfResponse token) {
+        String header = token == null ? "" : token.headerName() + ":" + token.token() + "\n";
+        return "CONNECT\naccept-version:1.2\nhost:127.0.0.1\n" + header + "\n\0";
+    }
+
+    private StompSocket open(HttpClient client, String origin) throws Exception {
+        var listener = new StompSocket();
+        var uri = URI.create("ws://127.0.0.1:" + port + "/ws");
+        listener.socket = client.newWebSocketBuilder().header("Origin", origin)
+                .subprotocols("v12.stomp").buildAsync(uri, listener).get(5, TimeUnit.SECONDS);
+        return listener;
+    }
+
+    private int upgradeStatus(HttpClient client, String origin) {
+        var failure = assertThrows(ExecutionException.class, () -> open(client, origin));
+        assertThat(failure.getCause()).isInstanceOf(WebSocketHandshakeException.class);
+        return ((WebSocketHandshakeException) failure.getCause()).getResponse().statusCode();
+    }
+
+    private static final class StompSocket implements WebSocket.Listener, AutoCloseable {
+        private final BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+        private final StringBuilder received = new StringBuilder();
+        private WebSocket socket;
 
         @Override
-        public void registerStompEndpoints(StompEndpointRegistry registry) {
-            registry.addEndpoint("/test-socket").addInterceptors(accountSockets);
+        public CompletionStage<?> onText(WebSocket connection, CharSequence data, boolean last) {
+            received.append(data);
+            if (last) {
+                frames.add(received.toString());
+                received.setLength(0);
+            }
+            connection.request(1);
+            return null;
         }
 
         @Override
-        public void configureMessageBroker(MessageBrokerRegistry registry) {
-            registry.enableSimpleBroker("/test-topic");
+        public CompletionStage<?> onClose(WebSocket connection, int statusCode, String reason) {
+            closed.complete(statusCode);
+            return null;
+        }
+
+        void subscribe(String id, String destination) throws Exception {
+            send("SUBSCRIBE\nid:" + id + "\ndestination:" + destination + "\n\n\0");
+        }
+
+        void send(String frame) throws Exception {
+            socket.sendText(frame, true).get(5, TimeUnit.SECONDS);
+        }
+
+        String receive() throws InterruptedException {
+            String frame = frames.poll(5, TimeUnit.SECONDS);
+            assertThat(frame).as("서버의 STOMP 프레임").isNotNull();
+            return frame;
+        }
+
+        void expectErrorAndClose() throws Exception {
+            assertThat(receive()).startsWith("ERROR\n");
+            assertThat(closed.get(5, TimeUnit.SECONDS)).isEqualTo(1002);
+        }
+
+        @Override
+        public void close() {
+            socket.abort();
         }
     }
 }

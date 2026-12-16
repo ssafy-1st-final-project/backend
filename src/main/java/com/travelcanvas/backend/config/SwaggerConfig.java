@@ -55,6 +55,7 @@ class SwaggerConfig {
             // MVC 컨트롤러에 없는 로그인·로그아웃 필터 경로를 OpenAPI에 등록한다.
             api.path("/api/v1/auth/login", new PathItem().post(localLogin()));
             api.path("/api/v1/logout", new PathItem().post(csrfProtectedPost("로그아웃", "현재 세션을 종료했습니다.")));
+            api.path("/ws", new PathItem().get(boardSocket()));
             if (environment.matchesProfiles(KakaoLoginConfig.PROFILE)) {
                 api.path("/oauth2/authorization/kakao", new PathItem().get(
                         kakaoRedirect("카카오 로그인 시작", "카카오 인증 화면으로 이동합니다.")));
@@ -161,6 +162,19 @@ class SwaggerConfig {
                 .addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME))
                 .responses(new ApiResponses().addApiResponse("204", new ApiResponse().description(success))
                         .addApiResponse("403", apiError("CSRF 토큰이 없거나 유효하지 않습니다.")));
+    }
+
+    private Operation boardSocket() {
+        return new Operation().summary("보드 WebSocket 연결").addTagsItem("보드")
+                .description("""
+                        동일 출처에서 로그인 세션으로 WebSocket 연결을 엽니다.
+                        CSRF 토큰을 STOMP CONNECT 헤더에 넣고 /topic/boards/{boardId}를 구독합니다.
+                        보드 참여 여부는 SUBSCRIBE에서 확인합니다.
+                        """)
+                .responses(new ApiResponses()
+                        .addApiResponse("101", new ApiResponse().description("WebSocket 연결 전환"))
+                        .addApiResponse("401", apiError("로그인이 필요합니다."))
+                        .addApiResponse("403", new ApiResponse().description("온보딩 또는 동일 출처 확인 실패")));
     }
 
     private Operation kakaoRedirect(String summary, String destination) {
