@@ -6,12 +6,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Assignment;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel.Input;
 import com.travelcanvas.backend.model.service.arrange.JejuRules.Labels;
+import com.travelcanvas.backend.model.service.ai.AiCallRunner;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,7 +27,8 @@ public class ArrangementClassifier {
     private final JejuRules rules;
     private final ArrangementModel model;
     private final ArrangementPrompt prompt;
-    private final ArrangementBudget budget;
+    private final AiCallRunner calls;
+    private final AiTracing tracing;
     private final JsonMapper json;
 
     public record Result(Map<Long, Labels> labels, String mode, String model, String hash) {
@@ -37,8 +39,30 @@ public class ArrangementClassifier {
 
     /** G0 결과를 고정하고 분류할 근거가 남아 있는 축만 모델에 전달한다. */
     public Result classify(long boardId, List<Card> cards) {
-        var baseline = new LinkedHashMap<Long, Labels>();
-        var inputs = new LinkedHashMap<Long, Input>();
+        try (var trace = tracing.start("arrange")) {
+            var baseline = new LinkedHashMap<Long, Labels>();
+            var inputs = new LinkedHashMap<Long, Input>();
+            try (var step = trace.step("rules")) {
+                classifyByRules(cards, baseline, inputs);
+            }
+            if (!inputs.isEmpty()) {
+                var request = new AiCallRunner.Request(boardId, "ARRANGE", model, ArrangementPrompt.FILE,
+                        prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
+                        json.writeValueAsString(inputs.values()));
+                var result = calls.run(trace, request, raw -> validate(raw, inputs));
+                var accepted = result.value();
+                if (accepted != null) {
+                    baseline.replaceAll((id, labels) -> new Labels(
+                            accepted.getOrDefault(new Slot(id, REGION), labels.region()),
+                            accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
+                    return new Result(baseline, "AI", model.name(), prompt.hash);
+                }
+            }
+            return new Result(baseline, "RULE_ONLY", null, null);
+        }
+    }
+
+    private void classifyByRules(List<Card> cards, Map<Long, Labels> baseline, Map<Long, Input> inputs) {
         for (var card : cards) {
             var labels = rules.classify(card);
             baseline.put(card.cardId(), labels);
@@ -55,35 +79,6 @@ public class ArrangementClassifier {
             if (!axes.isEmpty()) {
                 inputs.put(card.cardId(), new Input(card.cardId(), card.category(), card.nameDesc(), axes));
             }
-        }
-        var fallback = new Result(baseline, "RULE_ONLY", null, null);
-        if (inputs.isEmpty()) {
-            return fallback;
-        }
-        String payload = json.writeValueAsString(inputs.values());
-        var call = budget.reserve(boardId, model.name(), prompt, payload);
-        if (call == null) {
-            return fallback;
-        }
-
-        long start = System.nanoTime();
-        ArrangementModel.Answer answer = null;
-        String status = "FAILED";
-        try {
-            answer = model.call(prompt.system, payload);
-            status = "INVALID_OUTPUT";
-            var accepted = validate(answer.json(), inputs);
-            var merged = new LinkedHashMap<Long, Labels>();
-            baseline.forEach((id, labels) -> merged.put(id, new Labels(
-                    accepted.getOrDefault(new Slot(id, REGION), labels.region()),
-                    accepted.getOrDefault(new Slot(id, THEME), labels.theme()))));
-            status = "SUCCESS";
-            return new Result(merged, "AI", model.name(), prompt.hash);
-        } catch (RuntimeException ex) {
-            // 공급자 예외와 파싱 오류에는 카드 원문이 포함될 수 있으므로 상태 코드만 기록한다.
-            return fallback;
-        } finally {
-            budget.complete(call, answer, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), status);
         }
     }
 

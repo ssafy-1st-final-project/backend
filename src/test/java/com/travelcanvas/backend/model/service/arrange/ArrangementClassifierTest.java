@@ -5,7 +5,9 @@ import java.util.List;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
-import com.travelcanvas.backend.model.service.arrange.ArrangementModel.Answer;
+import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.ai.AiCallRunner;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -41,7 +43,7 @@ class ArrangementClassifierTest {
             return null;
         }).when(calls).reserve(any());
         classifier = new ArrangementClassifier(rules, model, prompt,
-                new ArrangementBudget(calls, BigDecimal.ONE), json);
+                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
     }
 
     @Test
@@ -114,7 +116,7 @@ class ArrangementClassifierTest {
     @Test
     void stubDistinguishesPlaceNamesAndIndividualCafesFromIncidentalMatches() {
         var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
-                new ArrangementBudget(calls, BigDecimal.ONE), json);
+                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
         var cards = List.of(card(1, "음식·카페", "새우도 맛집"), card(2, "관광지", "우도에서 산책"),
                 new Card(3, "관광지", "애월 카페거리", 8L, "월정리", "제주시 구좌읍", null, "12", 0, 0, 1),
                 card(4, "음식·카페", "카페거리 근처 카페"), card(5, "관광지", "성산일출봉"),
@@ -134,7 +136,7 @@ class ArrangementClassifierTest {
     @Test
     void stubRecognizesDistrictsJoinedToProvinceAndCityNames() {
         var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
-                new ArrangementBudget(calls, BigDecimal.ONE), json);
+                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
         var cards = List.of(card(1, "관광지", "제주성산일출봉"), card(2, "음식·카페", "#제주애월카페"),
                 card(3, "관광지", "서귀포시성산읍"), card(4, "음식·카페", "제주특별자치도제주시애월읍"),
                 card(5, "음식·카페", "제주새우도 맛집"));

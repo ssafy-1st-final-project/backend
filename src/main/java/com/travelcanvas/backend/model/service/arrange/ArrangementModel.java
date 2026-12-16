@@ -2,14 +2,13 @@ package com.travelcanvas.backend.model.service.arrange;
 
 import java.util.List;
 
-interface ArrangementModel {
+import com.travelcanvas.backend.model.service.ai.AiModel;
+
+interface ArrangementModel extends AiModel {
     record Input(long cardId, String category, String nameDesc, List<String> axes) {
+        @Override
+        public String toString() {
+            return "Input[cardId=" + cardId + "]";
+        }
     }
-
-    record Answer(String json, int inputTokens, int outputTokens) {
-    }
-
-    String name();
-
-    Answer call(String system, String input);
 }

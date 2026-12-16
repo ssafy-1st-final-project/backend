@@ -9,7 +9,7 @@
     <insert id="reserve" useGeneratedKeys="true" keyProperty="id" keyColumn="call_id">
         INSERT INTO ai_call_log (purpose, model, prompt_file, prompt_hash, input_tokens, output_tokens,
                                  est_cost_usd, latency_ms, status, board_id, trace_id)
-        VALUES ('ARRANGE', #{model}, #{promptFile}, #{promptHash}, 0, 0, #{cost}, 0, 'PENDING', #{boardId}, #{traceId})
+        VALUES (#{purpose}, #{model}, #{promptFile}, #{promptHash}, 0, 0, #{cost}, 0, 'PENDING', #{boardId}, #{traceId})
     </insert>
     <update id="complete">
         UPDATE ai_call_log
