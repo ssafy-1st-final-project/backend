@@ -139,6 +139,20 @@ class ConstraintValidatorTest {
     }
 
     @Test
+    void rejectsPartialNumbersAndIncorrectUnitsInsideTheOriginalQuote() {
+        var source = new Input(1, "체험", "11일차 1시간 30분", null);
+        var duration = new Condition("DURATION", 1, Map.of("minutes", 90), "1시간 30분");
+        var day = new Condition("DAY_PIN", 1, Map.of("day", 11), "11일차");
+        var rows = List.of(day, duration,
+                new Condition("DAY_PIN", 1, Map.of("day", 1), "1일차"),
+                new Condition("DURATION", 1, Map.of("minutes", 30), "30분"),
+                new Condition("DURATION", 1, Map.of("minutes", 60), "1시간"),
+                new Condition("DURATION", 1, Map.of("minutes", 30), "1시간 30분"));
+        assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), List.of(source), 11))
+                .containsExactly(day, duration);
+    }
+
+    @Test
     void rejectsUntrustedParamsWithoutCoercionOrOverflow() {
         validator.validateParams("DAY_PIN", Map.of("day", 3), 3);
         validator.validateParams("TIME_WINDOW", Map.of("start", "00:00", "end", "23:59"), 3);

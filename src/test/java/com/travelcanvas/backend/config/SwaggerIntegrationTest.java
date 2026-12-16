@@ -69,6 +69,11 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/candidate-sets'].post.responses['201']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/constraints']"
+                        + ".post.responses['400'].description").value("ERR_VALIDATION"))
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/constraints']"
+                        + ".post.responses['400'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/ApiError"))
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/constraints']"
                         + ".post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.responses['400']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.security[0].csrfToken")

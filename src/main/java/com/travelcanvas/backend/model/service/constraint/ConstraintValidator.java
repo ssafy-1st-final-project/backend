@@ -4,10 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Pattern;
 
-import com.travelcanvas.backend.model.service.constraint.ConstraintEvidence.Preference;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,7 +16,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class ConstraintValidator {
-    private static final Pattern TIME = Pattern.compile("(?:[01]\\d|2[0-3]):[0-5]\\d");
     private final JsonMapper json;
 
     /** 잘못된 문서 구조는 호출자에게 재시도를 요청하고, 근거·범위·참조가 잘못된 조건은 개별 폐기한다. */
@@ -29,23 +25,27 @@ public class ConstraintValidator {
         var accepted = new LinkedHashSet<Condition>();
         for (var row : rows(raw)) {
             var condition = parse(row);
-            String type = condition.type();
+            var type = requireType(condition.type(), "INVALID_SCHEMA");
             var params = condition.params();
+            if (!type.hasShape(params)) {
+                throw new IllegalArgumentException("INVALID_SCHEMA");
+            }
             // 외부에는 여행 기간을 보내지 않고 마지막 날을 서버에서 확정한다.
-            if ("DAY_PIN".equals(type) && number(params.get("day")) == -1) {
+            if (type == ConstraintType.DAY_PIN && ConstraintType.number(params, "day") == -1) {
                 params = Map.of("day", tripDays);
             }
-            if (!validValues(type, params, tripDays) || !hasEvidence(condition, cards)) {
+            if (!type.inRange(params, tripDays) || !hasEvidence(type, condition, cards, false)) {
                 continue;
             }
-            accepted.add(new Condition(type, condition.cardId(), Map.copyOf(params), condition.sourceSpan()));
+            accepted.add(new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan()));
         }
         return List.copyOf(accepted);
     }
 
     /** 사용자 수정에도 모델과 같은 형식·범위 검사를 적용한다. */
     public void validateParams(String type, Map<String, Object> params, int tripDays) {
-        if (type == null || params == null || !validShape(type, params) || !validValues(type, params, tripDays)) {
+        var rule = requireType(type, "INVALID_PARAMS");
+        if (params == null || !rule.hasShape(params) || !rule.inRange(params, tripDays)) {
             throw new IllegalArgumentException("INVALID_PARAMS");
         }
     }
@@ -71,67 +71,26 @@ public class ConstraintValidator {
                 || !row.path("sourceSpan").isString() || !row.path("params").isObject()) {
             throw new IllegalArgumentException("INVALID_SCHEMA");
         }
-        var condition = json.treeToValue(row, Condition.class);
-        if (!validShape(condition.type(), condition.params())) {
-            throw new IllegalArgumentException("INVALID_SCHEMA");
-        }
-        return condition;
+        return json.treeToValue(row, Condition.class);
     }
 
-    private boolean validShape(String type, Map<String, Object> params) {
-        return switch (type) {
-            case "MUST_VISIT", "NICE_TO_HAVE", "AVOID", "UNSUPPORTED" -> params.isEmpty();
-            case "TIME_WINDOW" -> params.size() == 2 && params.get("start") instanceof String
-                    && params.get("end") instanceof String;
-            case "DAY_PIN" -> params.size() == 1 && integer(params.get("day"));
-            case "DURATION" -> params.size() == 1 && integer(params.get("minutes"));
-            case "ORDER" -> params.size() == 1 && integer(params.get("afterCardId"));
-            case "WEATHER" -> params.size() == 1 && params.get("weather") instanceof String weather
-                    && Set.of("RAIN", "CLEAR").contains(weather);
-            case "MEAL_SLOT" -> params.size() == 1 && params.get("slot") instanceof String slot
-                    && Set.of("BREAKFAST", "LUNCH", "DINNER").contains(slot);
-            default -> false;
-        };
-    }
-
-    private boolean validValues(String type, Map<String, Object> params, int tripDays) {
-        return switch (type) {
-            case "TIME_WINDOW" -> {
-                String start = (String) params.get("start");
-                String end = (String) params.get("end");
-                yield TIME.matcher(start).matches() && TIME.matcher(end).matches() && start.compareTo(end) < 0;
+    private ConstraintType requireType(String name, String error) {
+        if (name != null) {
+            try {
+                return ConstraintType.valueOf(name);
+            } catch (IllegalArgumentException ignored) {
+                // 메시지에 모델이 반환한 문자열을 포함하지 않는다.
             }
-            case "DAY_PIN" -> number(params.get("day")) >= 1 && number(params.get("day")) <= tripDays;
-            case "DURATION" -> number(params.get("minutes")) >= 1 && number(params.get("minutes")) <= 1440;
-            case "ORDER" -> number(params.get("afterCardId")) > 0;
-            default -> true;
-        };
+        }
+        throw new IllegalArgumentException(error);
     }
 
     /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
-    boolean hasEvidence(Condition condition, Map<Long, Input> cards) {
+    boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
-        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
-                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
-            return false;
-        }
-        return switch (condition.type()) {
-            case "MUST_VISIT", "NICE_TO_HAVE", "AVOID" ->
-                    Preference.valueOf(condition.type()).find(card, span) != null;
-            case "ORDER" -> {
-                var target = cards.get(number(condition.params().get("afterCardId")));
-                yield ConstraintEvidence.orderSpan(card, target, cards.values(), span) != null;
-            }
-            default -> true;
-        };
-    }
-
-    private static boolean integer(Object value) {
-        return value instanceof Integer || value instanceof Long;
-    }
-
-    private static long number(Object value) {
-        return ((Number) value).longValue();
+        return card != null && card.nameDesc() != null && span != null && !span.isBlank()
+                && span.codePointCount(0, span.length()) <= 100 && card.nameDesc().contains(span)
+                && type.supports(condition, cards, userEdit);
     }
 }

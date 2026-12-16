@@ -101,8 +101,9 @@ public class ConstraintService {
         for (var row : mapper.conditions(setId)) {
             var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
                     row.sourceSpan());
-            if (canKeep(edit, cards, tripDays)) {
-                proposals.removeIf(edit::overrides);
+            if (canKeep(edit, cards, tripDays, generated)) {
+                var type = ConstraintType.valueOf(edit.type());
+                proposals.removeIf(p -> edit.sameSubject(p) && type.sameProposal(edit, p, cards.get(edit.cardId())));
             } else {
                 retired.add(row.constraintId());
             }
@@ -116,19 +117,26 @@ public class ConstraintService {
     }
 
     /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
-    private boolean canKeep(Condition edit, Map<Long, Input> cards, int tripDays) {
+    private boolean canKeep(Condition edit, Map<Long, Input> cards, int tripDays, List<Condition> generated) {
         try {
             validator.validateParams(edit.type(), edit.params(), tripDays);
         } catch (IllegalArgumentException invalid) {
             return false;
         }
-        if (edit.sourceSpan() == null) {
-            // 사용자가 카테고리 기본 체류시간을 끈 경우에는 인용할 원문이 없다.
-            var card = cards.get(edit.cardId());
-            return card != null && "DURATION".equals(edit.type())
-                    && edit.params().equals(Map.of("minutes", CategoryRules.stayMinutes(card.category())));
+        var type = ConstraintType.valueOf(edit.type());
+        var card = cards.get(edit.cardId());
+        if (card == null) {
+            return false;
         }
-        return validator.hasEvidence(edit, cards);
+        // 기본 체류시간에 대한 수정은 같은 기본값이 다시 제안된 경우에만 유효하다.
+        if (edit.sourceSpan() == null) {
+            return type == ConstraintType.DURATION && generated.contains(edit);
+        }
+        if (type == ConstraintType.DURATION && generated.stream().filter(edit::sameSubject)
+                .noneMatch(proposal -> type.sameProposal(edit, proposal, card))) {
+            return false;
+        }
+        return validator.hasEvidence(type, edit, cards, true);
     }
 
     /** 근거와 소속 카드는 서버의 원본을 사용하고 사용자가 수정한 값과 출처만 갱신한다. */

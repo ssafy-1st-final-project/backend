@@ -56,6 +56,8 @@ public class ConstraintController {
     @Operation(summary = "후보 조건 해석", description = "자동 조건을 갱신하고 유효한 사용자 수정을 유지합니다. "
             + "근거가 사라진 수정은 이력에만 남깁니다. 규칙 모드에서도 사용자 수정이 우선합니다.")
     @ApiResponse(responseCode = "201", description = "해석 결과 또는 카테고리 기본값", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "409", description = "ERR_CANDIDATE_SET_STALE",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     InterpretationResponse interpret(@PathVariable long candidateSetId,

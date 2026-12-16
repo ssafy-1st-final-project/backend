@@ -17,7 +17,7 @@ public final class ConstraintPrompt {
     final String schema;
 
     ConstraintPrompt() throws IOException {
-        system = read(FILE);
+        system = read(FILE).replace("{{TIME_WINDOWS}}", TimeWindows.promptTable());
         schema = read("prompts/interpret-schema.json");
     }
 
