@@ -28,7 +28,8 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @RequiredArgsConstructor
 class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    private static final String BOARD_TOPIC = "/topic/boards/{boardId}";
+    static final String BOARD_TOPIC_PREFIX = "/topic/boards";
+    private static final String BOARD_TOPIC = BOARD_TOPIC_PREFIX + "/{boardId}";
     private static final Pattern BOARD_ID = Pattern.compile("[1-9][0-9]{0,18}");
 
     private final AccountSocketConfig accountSockets;
@@ -42,7 +43,7 @@ class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        registry.enableSimpleBroker("/topic/boards");
+        registry.enableSimpleBroker(BOARD_TOPIC_PREFIX);
     }
 
     /** 로그인 세션으로 연결하고 해당 보드 멤버에게만 구독을 허용한다. */

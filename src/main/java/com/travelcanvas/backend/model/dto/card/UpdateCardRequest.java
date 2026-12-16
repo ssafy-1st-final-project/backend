@@ -21,7 +21,10 @@ public record UpdateCardRequest(
         @Schema(implementation = Integer.class) JsonNode posY) {
 
     public boolean hasChanges() {
-        return category != null || nameDesc != null || imageId != null || placeId != null
-                || posX != null || posY != null;
+        return hasContentChanges() || posX != null || posY != null;
+    }
+
+    public boolean hasContentChanges() {
+        return category != null || nameDesc != null || imageId != null || placeId != null;
     }
 }
