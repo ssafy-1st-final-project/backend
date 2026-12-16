@@ -88,6 +88,24 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나 다른 출처에서 연결하면 `403`을 받습니다. WebSocket 전환 뒤 STOMP `CONNECT`나 `SUBSCRIBE`가 거부되면 서버가 `ERROR` 프레임을 보내고 연결을 닫습니다. 카드 변경 요청에는 기존 HTTP API를 사용합니다.
 
+카드 변경이 DB에 커밋되면 해당 보드의 구독자에게 아래 형식의 STOMP `MESSAGE`를 보냅니다.
+생성은 `CARD_CREATED`, 좌표 필드만 보낸 수정은 `CARD_MOVED`, 카드 정보 필드를 포함한 수정은 `CARD_UPDATED`입니다.
+카드 정보와 좌표를 함께 수정하면 `CARD_UPDATED` 한 건에 저장된 좌표도 담깁니다.
+
+```json
+{
+  "type": "CARD_MOVED",
+  "boardId": 12,
+  "card": {
+    "cardId": 102, "authorMemberId": 1, "category": "관광지", "nameDesc": null,
+    "imageUrl": null, "placeId": null, "posX": 706, "posY": 176, "version": 2
+  }
+}
+```
+
+`card`는 HTTP 저장 응답과 같은 형식입니다. 수신한 카드의 버전이 현재 버전보다 높을 때 반영하고,
+연결이 끊겼다가 돌아오면 보드 상세를 다시 조회합니다.
+
 ## 여행 보드 API
 
 온보딩을 마친 계정이 서버 세션으로 요청합니다. 생성 요청에는 로그인 후 발급받은 CSRF 토큰을 사용합니다.

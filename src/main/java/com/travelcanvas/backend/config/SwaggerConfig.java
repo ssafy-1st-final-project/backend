@@ -170,6 +170,9 @@ class SwaggerConfig {
                         동일 출처에서 로그인 세션으로 WebSocket 연결을 엽니다.
                         CSRF 토큰을 STOMP CONNECT 헤더에 넣고 /topic/boards/{boardId}를 구독합니다.
                         보드 참여 여부는 SUBSCRIBE에서 확인합니다.
+                        저장이 커밋되면 {type, boardId, card}를 발행합니다.
+                        type은 CARD_CREATED, CARD_UPDATED, CARD_MOVED 중 하나입니다.
+                        card는 보드 상세의 카드와 같은 형식입니다.
                         """)
                 .responses(new ApiResponses()
                         .addApiResponse("101", new ApiResponse().description("WebSocket 연결 전환"))

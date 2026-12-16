@@ -1,0 +1,22 @@
+package com.travelcanvas.backend.config;
+
+import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+@Component
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@RequiredArgsConstructor
+class BoardSocketEventListener {
+    private final SimpMessagingTemplate messages;
+
+    /** 카드 저장이 커밋된 뒤 해당 보드의 구독자에게만 이벤트를 전송한다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void sendCardEvent(BoardCardEvent event) {
+        messages.convertAndSend(BoardSocketConfig.BOARD_TOPIC_PREFIX + "/" + event.boardId(), event);
+    }
+}

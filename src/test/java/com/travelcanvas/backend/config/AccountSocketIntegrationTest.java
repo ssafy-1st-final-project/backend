@@ -22,6 +22,7 @@ import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.dto.auth.RegisterRequest;
 import com.travelcanvas.backend.model.dto.auth.WithdrawRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
+import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.service.AuthService;
 import com.travelcanvas.backend.model.service.board.BoardService;
 import org.junit.jupiter.api.Test;
@@ -31,10 +32,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.support.GenericMessage;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +55,7 @@ class AccountSocketIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
     @Autowired private SimpleBrokerMessageHandler broker;
-    @Autowired private SimpMessagingTemplate messages;
+    @Autowired private TransactionTemplate transactions;
 
     @Test
     void logoutClosesOneSessionAndWithdrawalClosesEveryRemainingSession() throws Exception {
@@ -63,14 +65,16 @@ class AccountSocketIntegrationTest {
             login(second, "socket_user");
             var firstSocket = connect(first);
             var secondSocket = connect(second);
-            change(first, "POST", "/logout", "application/x-www-form-urlencoded", "");
+            assertThat(change(first, "POST", "/logout", "application/x-www-form-urlencoded", "").statusCode())
+                    .isEqualTo(204);
             assertThat(firstSocket.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
             assertThat(secondSocket.closed).isNotDone();
 
             login(first, "socket_user");
             var reopened = connect(first);
             var request = WithdrawRequest.builder().currentPassword(PASSWORD).build();
-            change(second, "DELETE", "/me", "application/json", json.writeValueAsString(request));
+            assertThat(change(second, "DELETE", "/me", "application/json", json.writeValueAsString(request))
+                    .statusCode()).isEqualTo(204);
             assertThat(secondSocket.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
             assertThat(reopened.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
             assertThat(get(first, "/me").statusCode()).isEqualTo(401);
@@ -104,10 +108,11 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
-    void subscribesCreatorAndMemberAndReceivesAServerMessage() throws Exception {
+    void deliversSavedCardChangesToCreatorAndMemberOnTheSameBoard() throws Exception {
         long ownerId = register("socket_owner");
         long memberId = register("socket_member");
         long boardId = createBoard(ownerId);
+        long otherBoardId = createBoard(memberId);
         jdbc.update("INSERT INTO member (board_id, user_id, alias) VALUES (?, ?, 'M2')", boardId, memberId);
         var destination = topic(boardId);
 
@@ -117,17 +122,64 @@ class AccountSocketIntegrationTest {
             try (var first = connect(owner); var second = connect(member)) {
                 first.subscribe("owner-board", destination);
                 second.subscribe("member-board", destination);
-                var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-                headers.setDestination(destination);
-                var probe = new GenericMessage<>(new byte[0], headers.getMessageHeaders());
-                await().atMost(TIMEOUT).untilAsserted(() -> {
-                    var subscriptions = broker.getSubscriptionRegistry().findSubscriptions(probe);
-                    assertThat(subscriptions.values().stream().flatMap(List::stream))
-                            .containsExactlyInAnyOrder("owner-board", "member-board");
+                second.subscribe("other-board", topic(otherBoardId));
+                awaitSubscriptions(destination, "owner-board", "member-board");
+                awaitSubscriptions(topic(otherBoardId), "other-board");
+
+                var created = changeCard(owner, "POST", "/boards/" + boardId + "/cards", """
+                        {"category":"관광지"}
+                        """, 201);
+                var cardPath = "/cards/" + created.get("cardId").asLong();
+                assertThat(created.get("version").asInt()).isZero();
+                assertCardEvent(first, boardId, "CARD_CREATED", created);
+                assertCardEvent(second, boardId, "CARD_CREATED", created);
+
+                var edited = changeCard(member, "PATCH", cardPath, """
+                        {"version":0,"nameDesc":"성산 산책","posX":40}
+                        """, 200);
+                assertThat(edited.get("nameDesc").asText()).isEqualTo("성산 산책");
+                assertThat(edited.get("posX").asInt()).isEqualTo(40);
+                assertThat(edited.get("version").asInt()).isEqualTo(1);
+                assertCardEvent(first, boardId, "CARD_UPDATED", edited);
+                assertCardEvent(second, boardId, "CARD_UPDATED", edited);
+
+                var moved = changeCard(owner, "PATCH", cardPath, """
+                        {"version":1,"posX":-120,"posY":75}
+                        """, 200);
+                assertThat(moved.get("posX").asInt()).isEqualTo(-120);
+                assertThat(moved.get("posY").asInt()).isEqualTo(75);
+                assertThat(moved.get("version").asInt()).isEqualTo(2);
+                assertCardEvent(first, boardId, "CARD_MOVED", moved);
+                assertCardEvent(second, boardId, "CARD_MOVED", moved);
+
+                var detail = json.readTree(get(member, "/boards/" + boardId).body());
+                assertThat(detail.get("cards").get(0)).isEqualTo(moved);
+                var conflict = change(member, "PATCH", cardPath, "application/json", """
+                        {"version":1,"posX":0}
+                        """);
+                assertThat(conflict.statusCode()).isEqualTo(409);
+                second.expectNoMessage();
+            }
+        }
+    }
+
+    @Test
+    void skipsEventsWhenCardSaveRollsBack() throws Exception {
+        long userId = register("socket_rollback");
+        long boardId = createBoard(userId);
+        try (var client = browser()) {
+            login(client, "socket_rollback");
+            try (var socket = connect(client)) {
+                socket.subscribe("rollback-board", topic(boardId));
+                awaitSubscriptions(topic(boardId), "rollback-board");
+
+                transactions.executeWithoutResult(status -> {
+                    boards.addCard(boardId, userId, CreateCardRequest.builder().category("기타").build());
+                    status.setRollbackOnly();
                 });
-                messages.convertAndSend(destination, "보드 구독 검증");
-                assertThat(first.receive()).startsWith("MESSAGE\n").contains("보드 구독 검증");
-                assertThat(second.receive()).startsWith("MESSAGE\n").contains("보드 구독 검증");
+
+                assertThat(boards.getDetail(boardId, userId).cards()).isEmpty();
+                socket.expectNoMessage();
             }
         }
     }
@@ -187,6 +239,25 @@ class AccountSocketIntegrationTest {
         return "/topic/boards/" + boardId;
     }
 
+    private void awaitSubscriptions(String destination, String... ids) {
+        var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        headers.setDestination(destination);
+        var probe = new GenericMessage<>(new byte[0], headers.getMessageHeaders());
+        await().atMost(TIMEOUT).untilAsserted(() -> {
+            var subscriptions = broker.getSubscriptionRegistry().findSubscriptions(probe);
+            assertThat(subscriptions.values().stream().flatMap(List::stream)).containsExactlyInAnyOrder(ids);
+        });
+    }
+
+    private void assertCardEvent(StompSocket socket, long boardId, String type, JsonNode card) throws Exception {
+        var frame = socket.receive();
+        assertThat(frame).startsWith("MESSAGE\n").contains("\ndestination:" + topic(boardId) + "\n");
+        var event = json.readTree(frame.substring(frame.indexOf("\n\n") + 2, frame.lastIndexOf('\0')));
+        assertThat(event.get("type").asText()).isEqualTo(type);
+        assertThat(event.get("boardId").asLong()).isEqualTo(boardId);
+        assertThat(event.get("card")).isEqualTo(card);
+    }
+
     private void expectSubscriptionDenied(HttpClient client, String destination) throws Exception {
         try (var socket = connect(client)) {
             socket.subscribe("denied-board", destination);
@@ -212,16 +283,24 @@ class AccountSocketIntegrationTest {
     }
 
     private void login(HttpClient client, String loginId) throws Exception {
-        change(client, "POST", "/auth/login", "application/x-www-form-urlencoded",
-                "loginId=" + loginId + "&password=" + PASSWORD);
+        assertThat(change(client, "POST", "/auth/login", "application/x-www-form-urlencoded",
+                "loginId=" + loginId + "&password=" + PASSWORD).statusCode()).isEqualTo(204);
     }
 
-    private void change(HttpClient client, String method, String path, String type, String body) throws Exception {
+    private JsonNode changeCard(HttpClient client, String method, String path, String body, int status)
+            throws Exception {
+        var response = change(client, method, path, "application/json", body);
+        assertThat(response.statusCode()).isEqualTo(status);
+        return json.readTree(response.body());
+    }
+
+    private HttpResponse<String> change(HttpClient client, String method, String path, String type, String body)
+            throws Exception {
         var token = csrf(client);
         var request = HttpRequest.newBuilder(api(path)).timeout(Duration.ofSeconds(5))
                 .header(token.headerName(), token.token()).header("Content-Type", type)
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
-        assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private CsrfResponse csrf(HttpClient client) throws Exception {
@@ -297,6 +376,10 @@ class AccountSocketIntegrationTest {
         void expectErrorAndClose() throws Exception {
             assertThat(receive()).startsWith("ERROR\n");
             assertThat(closed.get(5, TimeUnit.SECONDS)).isEqualTo(1002);
+        }
+
+        void expectNoMessage() throws InterruptedException {
+            assertThat(frames.poll(1, TimeUnit.SECONDS)).as("추가 STOMP 메시지").isNull();
         }
 
         @Override

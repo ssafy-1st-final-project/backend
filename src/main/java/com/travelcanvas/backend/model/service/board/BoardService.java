@@ -14,6 +14,8 @@ import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewBoard;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewCard;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
+import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
@@ -22,6 +24,7 @@ import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.dto.card.UpdateCardRequest;
 import com.travelcanvas.backend.model.service.ImageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -40,6 +43,7 @@ public class BoardService {
     private final BoardMapper boards;
     private final BoardMemberMapper members;
     private final ImageService images;
+    private final ApplicationEventPublisher events;
 
     /** 보드와 생성자 멤버를 함께 저장하고 초대 토큰을 반환한다. */
     @Transactional
@@ -74,9 +78,11 @@ public class BoardService {
                 request.posY() == null ? 0 : request.posY());
         boards.insertCard(card);
         boards.updateModifiedAt(boardId);
-        return toCardResponse(new BoardMapper.Card(card.getId(), boardId, card.getAuthorMemberId(),
+        var savedCard = toCardResponse(new BoardMapper.Card(card.getId(), boardId, card.getAuthorMemberId(),
                 card.getCategory(), card.getNameDesc(), card.getImageId(), card.getPlaceId(),
                 card.getPosX(), card.getPosY(), 0));
+        events.publishEvent(new BoardCardEvent(Type.CARD_CREATED, boardId, savedCard));
+        return savedCard;
     }
 
     /** 보드 멤버가 현재 버전의 카드 정보나 좌표를 수정하고 새 버전을 받는다. */
@@ -112,7 +118,10 @@ public class BoardService {
             boards.invalidateInterpretations(cardId);
         }
         boards.updateModifiedAt(current.boardId());
-        return toCardResponse(boards.findActiveCard(cardId));
+        var savedCard = toCardResponse(boards.findActiveCard(cardId));
+        var eventType = request.hasContentChanges() ? Type.CARD_UPDATED : Type.CARD_MOVED;
+        events.publishEvent(new BoardCardEvent(eventType, current.boardId(), savedCard));
+        return savedCard;
     }
 
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
