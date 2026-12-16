@@ -122,6 +122,11 @@ public class BoardService {
         return BoardListResponse.builder().items(items).build();
     }
 
+    /** 실시간 보드 구독을 요청한 계정의 멤버 여부를 확인한다. */
+    public boolean isMember(long boardId, long userId) {
+        return Boolean.TRUE.equals(members.isMember(boardId, userId));
+    }
+
     /** 요청자가 보드 멤버일 때만 캔버스를 여는 데 필요한 정보를 반환한다. */
     @Transactional(readOnly = true)
     public BoardDetailResponse getDetail(long boardId, long userId) {

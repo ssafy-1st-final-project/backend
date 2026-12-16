@@ -78,7 +78,15 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 수정과 탈퇴에는 로그인 후 발급한 CSRF 토큰이 필요합니다. 닉네임 확인 전인 카카오 계정에는 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 탈퇴 시 비밀번호 해시를 지우고 계정을 비활성화합니다. 기존 아이디와 카카오 식별자로는 다시 가입하거나 로그인할 수 없습니다.
 
-단일 서버에서 로그아웃은 현재 세션만, 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 연결된 WebSocket을 종료합니다. 보드 STOMP 엔드포인트를 만들 때 `AccountSocketConfig` 빈을 `registry.addEndpoint("/ws").addInterceptors(accountSockets)`로 연결합니다. 현재 테스트 전용 엔드포인트에서 연결 종료를 검증합니다. 실제 보드 구독에는 CONNECT의 CSRF 검증과 보드별 권한 확인도 필요합니다.
+단일 서버에서 로그아웃은 현재 세션과 연결된 WebSocket을 종료합니다. 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 WebSocket을 종료합니다.
+
+## 보드 WebSocket 구독
+
+1. 로그인과 온보딩 후 같은 출처의 `/ws`에서 WebSocket 연결을 엽니다.
+2. 로그인 뒤 `GET /api/v1/auth/csrf`에서 받은 `headerName`과 `token`을 STOMP `CONNECT` 헤더에 넣습니다.
+3. `/topic/boards/{boardId}`를 구독합니다. 서버가 보드를 확인하고 현재 계정이 멤버인 경우 구독을 허용합니다.
+
+HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나 다른 출처에서 연결하면 `403`을 받습니다. WebSocket 전환 뒤 STOMP `CONNECT`나 `SUBSCRIBE`가 거부되면 서버가 `ERROR` 프레임을 보내고 연결을 닫습니다. 카드 변경 요청에는 기존 HTTP API를 사용합니다.
 
 ## 여행 보드 API
 
