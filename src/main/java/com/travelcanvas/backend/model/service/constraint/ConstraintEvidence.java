@@ -1,6 +1,7 @@
 package com.travelcanvas.backend.model.service.constraint;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -18,13 +19,18 @@ final class ConstraintEvidence {
     private static final String PUNCTUATION = "[.,!?;\\r\\n]";
     private static final Pattern SOURCE_RESET = Pattern.compile(PUNCTUATION + "|여기|여긴|여길|이곳");
     private static final Pattern SOURCE_END = Pattern.compile(PUNCTUATION + "|" + NEXT_CUE, Pattern.CASE_INSENSITIVE);
+    private static final String OBLIGATION = "(?:가|방문해|들러|포함해|넣어)야\\s*(?:하는|되는|할)";
     private static final Pattern NEGATED = Pattern.compile(
-            "(?:은|는|이|가)?\\s*(?:가야\\s*(?:하는|되는|할)\\s*(?:건|것은|게)?\\s*)?(?:아니(?!면)|아님)");
+            "[은는이가]?\\s*(?:" + OBLIGATION + "\\s*(?:건|것은|게)?\\s*)?(?:아니(?!면)|아님)");
     private static final Pattern NO_VISIT = Pattern.compile(
-            "(?:은|는)?\\s*(?:안\\s*가|못\\s*가|가지\\s*(?:않|말|마)|(?:갈|방문할)\\s*필요(?:는|가|도)?\\s*없"
+            "[은는]?\\s*(?:(?:안|못)\\s*(?:가|방문|들르|포함|넣)|(?:방문|포함)[은는을]?\\s*(?:안|못)\\s*[하해]"
+                    + "|(?:가|방문하|들르|포함하|넣)지\\s*(?:않|말|마)"
+                    + "|(?:갈|방문할|들를|포함할|넣을|" + OBLIGATION + ")\\s*필요[는가도]?\\s*없"
                     + "|가고\\s*싶지|말고|대신|빼(?:자|고|줘)|제외)");
     private static final Pattern VISIT = Pattern.compile(
-            "(?:^|\\s)(?:가[자야고는보볼봐요]|갔다|갈|들[러르렀]|다녀|방문|포함|넣|코스)");
+            "(?:^|\\s)(?:(?<negative>안|못)\\s*)?"
+                    + "(?:가[야고는보볼봐요]|갔다|(?:가자|갈(?:래|게|까|거야)?)요?(?![\\p{L}\\p{N}])"
+                    + "|들[러르렀]|다녀|(?:방문|포함)(?=$|[^가-힣]|[하해한할함합했은을])|넣|코스)");
     private static final Pattern VISIT_SUBJECT = Pattern.compile("(?:^|" + SOURCE_RESET + "|방문|코스)[은는도를을]?\\s*$");
     private static final Pattern SHORT_END = Pattern.compile("(?:이야|야|지|입니다)?\\s*(?:" + PUNCTUATION + "|$)");
 
@@ -65,8 +71,12 @@ final class ConstraintEvidence {
         // 방문 표현이 생략된 '여긴 꼭'은 허용하되 '주차권 필수' 같은 다른 의무는 제외한다.
         private static boolean expressesVisit(Input card, MatchResult cue, int clauseEnd) {
             String text = card.nameDesc();
-            if (VISIT.matcher(text).region(cue.end(), clauseEnd).find()) {
-                return true;
+            var visit = VISIT.matcher(text).region(cue.end(), clauseEnd);
+            if (visit.find()) {
+                // 강조어와 동사 사이에 장소명이 있어도 방문 동사 앞뒤의 부정을 확인한다.
+                return visit.group("negative") == null
+                        && !NO_VISIT.matcher(text).region(visit.start(), clauseEnd).lookingAt()
+                        && !NEGATED.matcher(text).region(visit.start(), clauseEnd).lookingAt();
             }
             if (!SHORT_END.matcher(text).region(cue.end(), text.length()).lookingAt()
                     && !cue.group().startsWith("빼놓을")) {
@@ -80,15 +90,27 @@ final class ConstraintEvidence {
         }
     }
 
-    /** 짧은 인용문도 원문에서 양쪽을 확인하고, 같은 문구가 반복되면 현재 카드에 해당하는 위치를 찾는다. */
-    static boolean appliesToCard(Input card, String span, Collection<Input> cards) {
-        String text = card.nameDesc();
-        for (int at = text.indexOf(span); at >= 0 && !span.isEmpty(); at = text.indexOf(span, at + 1)) {
-            if (appliesToCard(card, cards, at, at + span.length())) {
-                return true;
+    static final List<WeatherCue> WEATHER = List.of(
+            new WeatherCue("RAIN", Pattern.compile("(?<![가-힣])비가?\\s*(?:오면|내리면|오는\\s*날|올\\s*때)")),
+            new WeatherCue("CLEAR", Pattern.compile("맑(?:으면|은\\s*날|을\\s*때)")));
+
+    record WeatherCue(String weather, Pattern pattern) {
+        /** 인용한 날씨 표현의 위치에서 대상과 부정을 확인한다. */
+        String find(Input card, String span, Collection<Input> cards) {
+            String text = card.nameDesc();
+            var cue = pattern.matcher(text);
+            while (cue.find()) {
+                if (covers(text, span, cue.start(), cue.end()) && appliesToCard(card, cards, cue.start(), cue.end())) {
+                    return cue.group();
+                }
             }
+            return null;
         }
-        return false;
+    }
+
+    static boolean matchesWeather(Input card, Condition item, Collection<Input> cards) {
+        return WEATHER.stream().anyMatch(cue -> cue.weather().equals(item.params().get("weather"))
+                && cue.find(card, item.sourceSpan(), cards) != null);
     }
 
     static boolean appliesToCard(Input card, Collection<Input> cards, int start, int end) {

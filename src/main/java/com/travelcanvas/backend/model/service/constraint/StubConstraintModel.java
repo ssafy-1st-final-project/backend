@@ -12,10 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 개발용 예문을 해석한다. 실제 모델과 같은 응답 경로에서 원문과 범위를 다시 검사한다. */
 @RequiredArgsConstructor
 final class StubConstraintModel implements ConstraintModel {
-    private static final List<Rule> RULES = List.of(
-            new Rule("WEATHER", "비가?\\s*오면", Map.of("weather", "RAIN")),
-            new Rule("WEATHER", "맑으면", Map.of("weather", "CLEAR")),
-            new Rule("UNSUPPORTED", "분위기\\s*좋(?:은\\s*데로?|을\\s*때)|알아서\\s*추천", Map.of()));
+    private static final Pattern UNSUPPORTED = Pattern.compile("분위기\\s*좋(?:은\\s*데로?|을\\s*때)|알아서\\s*추천");
     private final JsonMapper json;
 
     @Override
@@ -39,7 +36,16 @@ final class StubConstraintModel implements ConstraintModel {
                     result.add(new Condition(preference.name(), id, Map.of(), span));
                 }
             }
-            RULES.forEach(rule -> rule.match(text, id, result));
+            for (var cue : ConstraintEvidence.WEATHER) {
+                String span = cue.find(card, text, cards);
+                if (span != null) {
+                    result.add(new Condition("WEATHER", id, Map.of("weather", cue.weather()), span));
+                }
+            }
+            var unsupported = UNSUPPORTED.matcher(text);
+            if (unsupported.find()) {
+                result.add(new Condition("UNSUPPORTED", id, Map.of(), unsupported.group()));
+            }
             TimeExpression.find(card).forEach(expression -> result.add(expression.value()));
             for (var target : cards) {
                 String span = ConstraintEvidence.orderSpan(card, target, cards, text);
@@ -49,18 +55,5 @@ final class StubConstraintModel implements ConstraintModel {
             }
         }
         return new Answer(json.writeValueAsString(Map.of("constraints", result)), 0, 0);
-    }
-
-    private record Rule(String type, Pattern pattern, Map<String, Object> params) {
-        Rule(String type, String regex, Map<String, Object> params) {
-            this(type, Pattern.compile(regex), params);
-        }
-
-        void match(String text, long cardId, List<Condition> result) {
-            var match = pattern.matcher(text);
-            if (match.find()) {
-                result.add(new Condition(type, cardId, params, match.group()));
-            }
-        }
     }
 }

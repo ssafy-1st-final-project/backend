@@ -57,17 +57,23 @@ public final class VisitRules {
         var trip = input.trip();
         var byCard = input.rules().stream().collect(Collectors.groupingBy(VisitRule::cardId));
         var visits = new LinkedHashMap<Long, Visit>();
+        var explicit = new ArrayList<Timing>();
         for (var card : trip.candidates()) {
             if (card.placeId() == null) {
                 continue;
             }
             var items = byCard.getOrDefault(card.cardId(), List.of());
-            visits.put(card.cardId(), visit(trip, card, items, input.weather()));
+            var window = intersect(items);
+            if (window.stay() != null) {
+                explicit.add(window);
+            }
+            visits.put(card.cardId(), visit(trip, card, items, window, input.weather()));
         }
         var orders = input.rules().stream().filter(Order.class::isInstance).map(Order.class::cast)
                 .filter(rule -> visits.containsKey(rule.cardId()) && visits.containsKey(rule.afterCardId()))
                 .toList();
         VisitOrder.verify(orders, byCard, trip.dayCount());
+        VisitCapacity.verify(explicit, trip.dayCount());
         return new VisitRules(Map.copyOf(visits), orders);
     }
 
@@ -86,9 +92,8 @@ public final class VisitRules {
         return previous;
     }
 
-    private static Visit visit(Trip trip, Candidate card, List<VisitRule> items,
+    private static Visit visit(Trip trip, Candidate card, List<VisitRule> items, Timing window,
                                Map<LocalDate, Weather> weather) {
-        var window = intersect(items);
         int duration = window.stay() == null ? card.duration() : window.stay().minutes();
         var forecast = unique(items, WeatherRequirement.class, WeatherRequirement::weather);
         var preferences = items.stream().filter(Priority.class::isInstance).map(Priority.class::cast)
@@ -139,7 +144,14 @@ public final class VisitRules {
         return new Visit(duration, Map.copyOf(slots), required, weight, excluded);
     }
 
-    record Timing(DayPin pin, Stay stay, int start, int end) {
+    record Timing(DayPin pin, Stay stay, Timed lower, Timed upper) {
+        int start() {
+            return lower == null ? 0 : lower.window().startMinute();
+        }
+
+        int end() {
+            return upper == null ? 1440 : upper.window().endMinute();
+        }
     }
 
     /** 시간대 자체의 모순은 422, 영업시간이나 활동시간과 겹치지 않는 후보는 일반 제외다. */
@@ -156,11 +168,12 @@ public final class VisitRules {
                 if (stay != null && window.startMinute() + stay.minutes() > window.endMinute()) {
                     throw new PlanConflictException(List.of(rule.constraintId(), stay.constraintId()));
                 }
-                if (window.startMinute() >= start) {
+                // 같은 경계에서는 좁은 시간대를 골라 충돌과 무관한 넓은 시간대 ID를 빼 둔다.
+                if (window.startMinute() > start || window.startMinute() == start && window.endMinute() <= end) {
                     start = window.startMinute();
                     latest = rule;
                 }
-                if (window.endMinute() <= end) {
+                if (window.endMinute() < end || window.endMinute() == end && window.startMinute() >= start) {
                     end = window.endMinute();
                     earliest = rule;
                 }
@@ -173,7 +186,7 @@ public final class VisitRules {
             throw new PlanConflictException(List.of(
                     latest.constraintId(), earliest.constraintId(), stay.constraintId()));
         }
-        return new Timing(pin, stay, start, end);
+        return new Timing(pin, stay, latest, earliest);
     }
 
     boolean canInsert(long cardId, int position, Map<Long, Integer> positions) {

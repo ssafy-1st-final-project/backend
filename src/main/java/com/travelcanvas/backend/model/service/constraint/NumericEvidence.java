@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.model.service.constraint;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.MatchResult;
@@ -11,11 +12,14 @@ import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 final class NumericEvidence {
     private static final Pattern DAY = Pattern.compile("(?<!\\d)(\\d{1,3})\\s*일\\s*차|(?:첫|둘째|셋째|마지막)\\s*날");
     private static final Pattern DURATION = Pattern.compile(
-            "(?<!\\d)(?:(\\d{1,2})\\s*시간(?:\\s*(\\d{1,2})\\s*분)?|(\\d{1,4})\\s*분)");
+            "(?<![\\d.])(?:(?<hours>\\d{1,2}(?:\\.\\d+)?)\\s*시간"
+                    + "(?:\\s*(?:(?<extra>\\d{1,2})\\s*분|(?<half>반)"
+                    + "(?=$|[^가-힣]|[이은을도만에쯤씩]|으로|짜리|정도|가량|동안)))?"
+                    + "|(?<minutes>\\d{1,4})\\s*분)");
     private static final String NON_VISIT = "(?:대기|웨이팅|이동|운전|도보|차로|걸어서)";
     private static final Pattern BEFORE = Pattern.compile(
-            "(?:\\d\\s*시|" + NON_VISIT + "(?:\\s*시간)?[은는이]?\\s*[:：]?)\\s*$");
-    private static final Pattern AFTER = Pattern.compile("\\s*" + NON_VISIT);
+            "(?:\\d\\s*시|" + NON_VISIT + "(?:\\s*시간)?(?:에|로)?[은는이가도]?(?:\\s*[:：])?(?:\\s*(?:약|대략|평균))?)\\s*$");
+    private static final Pattern AFTER = Pattern.compile("\\s*(?:(?:정도|가량|쯤)\\s*)?" + NON_VISIT);
 
     private NumericEvidence() {
     }
@@ -31,9 +35,11 @@ final class NumericEvidence {
             if (!visitDuration(card.nameDesc(), duration)) {
                 continue;
             }
-            var value = new Condition("DURATION", card.cardId(),
-                    Map.of("minutes", minutes(duration)), duration.group());
-            result.add(new TimeExpression(duration.start(), duration.end(), value));
+            int minutes = minutes(duration);
+            if (minutes > 0) {
+                var value = new Condition("DURATION", card.cardId(), Map.of("minutes", minutes), duration.group());
+                result.add(new TimeExpression(duration.start(), duration.end(), value));
+            }
         }
     }
 
@@ -60,11 +66,16 @@ final class NumericEvidence {
         return match.group().startsWith("둘") ? 2 : 3;
     }
 
+    /** 시간 단위의 소수를 분으로 정확히 환산할 수 없으면 반올림하지 않는다. */
     private static int minutes(MatchResult match) {
-        if (match.group(1) == null) {
-            return Integer.parseInt(match.group(3));
+        if (match.group("hours") == null) {
+            return Integer.parseInt(match.group("minutes"));
         }
-        int hours = Integer.parseInt(match.group(1));
-        return hours * 60 + (match.group(2) == null ? 0 : Integer.parseInt(match.group(2)));
+        var minutes = new BigDecimal(match.group("hours")).multiply(BigDecimal.valueOf(60)).stripTrailingZeros();
+        if (minutes.scale() > 0) {
+            return 0;
+        }
+        int extra = match.group("extra") == null ? 0 : Integer.parseInt(match.group("extra"));
+        return minutes.intValueExact() + (match.group("half") == null ? extra : 30);
     }
 }

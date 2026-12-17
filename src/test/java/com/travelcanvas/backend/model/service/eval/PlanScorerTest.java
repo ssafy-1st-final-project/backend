@@ -141,6 +141,28 @@ class PlanScorerTest {
     }
 
     @Test
+    void conflictingDurationsFailInEitherOrderEvenWhenTheCardWasExcluded() {
+        var trip = PlannerFixtures.singleVisit(20);
+        var stop = new Stop(101, LocalTime.of(9, 10), LocalTime.of(10, 10), 10);
+        var visited = new Itinerary(List.of(new Day(trip.startDate(), List.of(stop), 20)),
+                List.of(), new Score(0, 0, 0));
+        var excluded = new Itinerary(List.of(new Day(trip.startDate(), List.of(), 0)),
+                List.of(new Exclusion(101, Reason.NO_TIME)), new Score(0, 0, 0));
+        List<VisitRule> rules = List.of(new VisitRule.Stay(1, 101, 60), new VisitRule.Stay(2, 101, 90));
+        for (var order : List.of(rules, rules.reversed())) {
+            var input = new PlanningInput(trip, order, Map.of());
+            for (var result : List.of(visited, excluded)) {
+                var grade = scorer.evaluate(input, result);
+                assertThat(scorer.feasible(input, result)).isFalse();
+                assertThat(grade.findings()).extracting(Finding::violation).containsExactly(Violation.DURATION);
+                assertThat(grade.correctReasons()).isZero();
+            }
+        }
+        var duplicate = new PlanningInput(trip, List.of(rules.getFirst(), new VisitRule.Stay(3, 101, 60)), Map.of());
+        assertThat(scorer.feasible(duplicate, visited)).isTrue();
+    }
+
+    @Test
     void distinguishesIncorrectReasonsFromInfeasibleTimelines() {
         var trip = PlannerFixtures.singleVisit(21);
         var day = new Day(trip.startDate(), List.of(), 0);

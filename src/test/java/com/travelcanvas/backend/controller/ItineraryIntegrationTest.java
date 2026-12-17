@@ -181,6 +181,16 @@ class ItineraryIntegrationTest {
     }
 
     @Test
+    void rejectsTwoFullVisitsInOneHourWithoutAnOrderAndDoesNotSaveADraft() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 1001, end_date = start_date WHERE board_id = 911");
+        jdbc.update("UPDATE card SET place_id = 1001, name_desc = '09:00~10:00, 체류 1시간' WHERE card_id IN (2001, 2002)");
+        long set = select(2);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        assertPlanConflict(set, 4);
+        verifyNoInteractions(routing);
+    }
+
+    @Test
     void rejectsReversedDatesAcrossAnUnpinnedStopWithBothOrderIds() throws Exception {
         long set = select(3);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
@@ -219,13 +229,17 @@ class ItineraryIntegrationTest {
 
     private void assertOrderConflict(long set, Item... conditions) throws Exception {
         constraints.insertConditions(set, List.of(conditions));
+        assertPlanConflict(set, conditions.length);
+    }
+
+    private void assertPlanConflict(long set, int count) throws Exception {
         var conflict = constraints.conditions(set).stream().filter(item -> "LLM".equals(item.origin()))
                 .map(Item::constraintId).toList();
 
         var response = submit(member, post(PLAN, set)).andExpect(status().is(422))
                 .andExpect(jsonPath("$.code").value("ERR_NO_FEASIBLE_PLAN")).andReturn().getResponse();
         var error = json.readValue(response.getContentAsByteArray(), PlanConflictResponse.class);
-        assertThat(error.constraintIds()).hasSize(conditions.length).containsExactlyElementsOf(conflict);
+        assertThat(error.constraintIds()).hasSize(count).containsExactlyElementsOf(conflict);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
                 Long.class, set)).isZero();
     }

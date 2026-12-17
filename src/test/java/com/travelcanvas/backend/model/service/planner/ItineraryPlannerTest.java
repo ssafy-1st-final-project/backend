@@ -154,6 +154,55 @@ class ItineraryPlannerTest {
     }
 
     @Test
+    void checksBothOrdersForUnlinkedVisitsOnTheSameDay() {
+        var trip = trip(2, 1, "09:00", "13:00");
+        List<VisitRule> rules = List.of(hours(1, 1, "09:00", "13:00"), new Stay(2, 1, 180),
+                hours(3, 2, "10:00", "11:00"), new Stay(4, 2, 15),
+                new Priority(5, 2, Preference.MUST_VISIT), hours(6, 1, "09:00", "14:00"));
+        conflict(trip, rules, 1L, 2L, 3L, 4L);
+
+        var touching = new ArrayList<>(rules);
+        touching.set(2, hours(3, 2, "09:45", "10:00"));
+        assertThat(checked(trip, touching, Map.of()).days().getFirst().stops()).containsExactly(
+                stop(2, "09:45", "10:00"), stop(1, "10:00", "13:00"));
+    }
+
+    @Test
+    void checksCombinedDemandWithinOverlappingWindowsWithoutCountingOtherVisits() {
+        conflict(trip(4, 1, "09:00", "18:00"), List.of(
+                hours(1, 1, "09:00", "10:00"), new Stay(2, 1, 30),
+                hours(3, 2, "09:10", "10:10"), new Stay(4, 2, 30),
+                hours(5, 3, "09:15", "10:15"), new Stay(6, 3, 30),
+                hours(7, 4, "15:00", "17:00"), new Stay(8, 4, 45)), 1L, 2L, 3L, 4L, 5L, 6L);
+    }
+
+    @Test
+    void distinguishesPinnedDatesFromWindowsThatRepeatAcrossTheTrip() {
+        var twoDays = trip(2, 2, "09:00", "18:00");
+        List<VisitRule> rules = List.of(hours(1, 1, "09:00", "10:00"), new Stay(2, 1, 60),
+                hours(3, 2, "09:00", "10:00"), new Stay(4, 2, 60), new DayPin(5, 1, 1));
+        assertThat(checked(twoDays, rules, Map.of()).days()).allSatisfy(day -> assertThat(day.stops()).hasSize(1));
+
+        var pinned = new ArrayList<>(rules);
+        pinned.add(new DayPin(6, 2, 1));
+        conflict(twoDays, pinned, 1L, 2L, 3L, 4L, 5L, 6L);
+
+        var thirdVisit = new ArrayList<>(rules);
+        thirdVisit.add(hours(7, 3, "09:00", "10:00"));
+        thirdVisit.add(new Stay(8, 3, 60));
+        conflict(trip(3, 2, "09:00", "18:00"), thirdVisit, 1L, 2L, 3L, 4L, 7L, 8L);
+    }
+
+    @Test
+    void leavesInsufficientActivityTimeAndDefaultDurationsAsExclusions() {
+        var trip = trip(2, 1, "09:00", "10:00");
+        var limited = checked(trip, List.of(new Stay(1, 1, 60), new Stay(2, 2, 60)), Map.of());
+        assertThat(limited.exclusions()).extracting(Exclusion::reasonCode).containsExactly(Reason.NO_TIME);
+        var defaults = checked(trip, List.of(hours(1, 1, "09:00", "10:00"), hours(2, 2, "09:00", "10:00")), Map.of());
+        assertThat(defaults.exclusions()).extracting(Exclusion::reasonCode).containsExactly(Reason.NO_TIME);
+    }
+
+    @Test
     void checksMealWindowsAcrossAnOrderChainAndOnlyCountsExplicitDurations() {
         conflict(trip(3, 1, "07:00", "21:00"), List.of(new MealSlot(1, 1, Meal.DINNER),
                 new MealSlot(2, 3, Meal.LUNCH), new Order(3, 1, 2), new Order(4, 2, 3)), 1L, 2L, 3L, 4L);

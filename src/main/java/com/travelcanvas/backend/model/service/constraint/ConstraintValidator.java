@@ -46,11 +46,13 @@ public class ConstraintValidator {
                 continue;
             }
             var proposal = new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan());
-            // 같은 시간대의 인용 범위만 달라졌다면 사용자가 한 번에 수정할 수 있도록 한 건만 저장한다.
-            if (type != ConstraintType.TIME_WINDOW || accepted.stream().noneMatch(
-                    existing -> existing.sameSubject(proposal) && existing.params().equals(proposal.params()))) {
-                accepted.add(proposal);
+            // 시간대와 체류시간은 표현이 달라도 같은 값이면 한 번의 수정으로 제어한다.
+            if ((type == ConstraintType.TIME_WINDOW || type == ConstraintType.DURATION)
+                    && accepted.stream().anyMatch(existing -> existing.sameSubject(proposal)
+                    && existing.params().equals(proposal.params()))) {
+                continue;
             }
+            accepted.add(proposal);
         }
         return List.copyOf(accepted);
     }

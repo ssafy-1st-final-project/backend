@@ -9,9 +9,14 @@ import java.util.regex.Pattern;
 
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
-/** 인용에 꼭 필요한 구간과 조사를 포함한 원문을 구분한다. '저녁에'는 '저녁'만 인용해도 된다. */
-record TimeExpression(int start, int requiredEnd, Condition value) {
+/** 구절을 연결할 때는 오전·오후와 조사를 포함하고, 인용 검증은 의미가 확정되는 범위만 요구한다. */
+record TimeExpression(int start, int requiredStart, int requiredEnd, Condition value) {
     private static final Pattern OR = Pattern.compile("에?\\s*(?:또는|혹은|아니면|이?나)\\s*");
+    private static final Pattern DAY_SUFFIX = Pattern.compile("\\s*에?[은는도]?\\s*");
+
+    TimeExpression(int start, int requiredEnd, Condition value) {
+        this(start, start, requiredEnd, value);
+    }
 
     static List<TimeExpression> find(Input card) {
         var result = new ArrayList<TimeExpression>();
@@ -22,12 +27,12 @@ record TimeExpression(int start, int requiredEnd, Condition value) {
     }
 
     private int end() {
-        return start + value.sourceSpan().length();
+        return requiredStart + value.sourceSpan().length();
     }
 
     boolean quotedBy(Input card, Condition item) {
         return value.sameSubject(item) && ConstraintEvidence.covers(card.nameDesc(), item.sourceSpan(),
-                start, requiredEnd);
+                requiredStart, requiredEnd);
     }
 
     /** 같은 위치에서 수치와 대상, 부정, 선택지를 확인한다. 날짜·시간대 수정은 원래 근거만 확인한다. */
@@ -37,8 +42,13 @@ record TimeExpression(int start, int requiredEnd, Condition value) {
         Condition match = null;
         for (int i = 0; i < expressions.size(); i++) {
             var current = expressions.get(i);
-            if (!current.quotedBy(card, item)
-                    || !ConstraintEvidence.appliesToCard(card, cards, current.start(), current.end())) {
+            if (!current.quotedBy(card, item)) {
+                continue;
+            }
+            // '첫날 오전 말고'처럼 시간대 뒤의 부정은 함께 쓴 날짜에도 적용한다.
+            var last = i + 1 < expressions.size() && current.pairsWithTime(text, expressions.get(i + 1))
+                    ? expressions.get(i + 1) : current;
+            if (!ConstraintEvidence.appliesToCard(card, cards, current.start(), last.end())) {
                 continue;
             }
             String span = alternatives(text, expressions, i);
@@ -51,7 +61,7 @@ record TimeExpression(int start, int requiredEnd, Condition value) {
             }
             match = current.value();
         }
-        boolean editable = userEdit && ("TIME_WINDOW".equals(item.type()) || "DAY_PIN".equals(item.type()));
+        boolean editable = userEdit && ConstraintType.valueOf(item.type()).editableParams();
         return match != null && (editable || match.params().equals(item.params())) ? item : null;
     }
 
@@ -73,11 +83,13 @@ record TimeExpression(int start, int requiredEnd, Condition value) {
     }
 
     private boolean joins(String text, TimeExpression next) {
-        if (end() > next.start()) {
-            return false;
-        }
-        String between = text.substring(end(), next.start());
-        return OR.matcher(between).matches() || "DAY_PIN".equals(value.type()) && between.isBlank()
-                && ("TIME_WINDOW".equals(next.value().type()) || "MEAL_SLOT".equals(next.value().type()));
+        return pairsWithTime(text, next)
+                || end() <= next.start() && OR.matcher(text).region(end(), next.start()).matches();
+    }
+
+    private boolean pairsWithTime(String text, TimeExpression next) {
+        return "DAY_PIN".equals(value.type()) && end() <= next.start()
+                && ("TIME_WINDOW".equals(next.value().type()) || "MEAL_SLOT".equals(next.value().type()))
+                && DAY_SUFFIX.matcher(text).region(end(), next.start()).matches();
     }
 }

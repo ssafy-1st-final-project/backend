@@ -7,6 +7,8 @@ import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -449,12 +451,14 @@ class ConstraintIntegrationTest {
         assertRetired(id, false);
     }
 
-    @Test
-    void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"시장 구경 2시간", "시장 구경 2시간(120분)"})
+    void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled(String description) throws Exception {
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
-        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
+        jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", description);
         long setId = select();
-        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].sourceSpan", contains("2시간")));
         long id = durationId(setId);
         assertMarketVisit(setId, "11:00");
 
@@ -468,6 +472,36 @@ class ConstraintIntegrationTest {
 
         submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isOk());
         assertMarketVisit(setId, "11:00");
+    }
+
+    @Test
+    void reinterpretingLegacyDuplicatesKeepsTheOldestDisabledEditAndRetiresTheOthers() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long first = durationId(setId);
+        submit(member, patch(EDIT, first).content("{\"enabled\":true}")).andExpect(status().isOk());
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간(120분)' WHERE card_id = 842");
+        for (var span : List.of("120분", "2시간")) {
+            jdbc.update("""
+                    INSERT INTO constraint_item
+                        (candidate_set_id, card_id, type, params_json, source_span, origin, enabled)
+                    SELECT candidate_set_id, card_id, type, params_json, ?, origin, FALSE
+                    FROM constraint_item WHERE constraint_id = ?
+                    """, span, first);
+        }
+        var ids = jdbc.queryForList("""
+                SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ? AND card_id = 842
+                ORDER BY constraint_id
+                """, Long.class, setId);
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(false)))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].sourceSpan", contains("120분")));
+        assertThat(durationId(setId)).isEqualTo(ids.get(1));
+        assertRetired(first, true);
+        assertRetired(ids.getLast(), false);
+        assertMarketVisit(setId, "09:45");
     }
 
     private void assertMarketVisit(long setId, String departure) throws Exception {

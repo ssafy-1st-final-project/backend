@@ -81,6 +81,10 @@ enum ConstraintType {
         return shape.test(params);
     }
 
+    boolean editableParams() {
+        return this == TIME_WINDOW || this == DAY_PIN;
+    }
+
     /** 열거값과 빈 매개변수는 스키마 검사가 허용 범위 검사까지 포함한다. */
     boolean inRange(Map<String, Object> params, int tripDays) {
         return hasShape(params);
@@ -91,7 +95,7 @@ enum ConstraintType {
         return switch (this) {
             case DAY_PIN, TIME_WINDOW, MEAL_SLOT, DURATION ->
                     TimeExpression.resolve(card, cards.values(), item, userEdit);
-            case WEATHER -> ConstraintEvidence.appliesToCard(card, item.sourceSpan(), cards.values()) ? item : null;
+            case WEATHER -> ConstraintEvidence.matchesWeather(card, item, cards.values()) ? item : null;
             case MUST_VISIT, NICE_TO_HAVE, AVOID ->
                     preference.find(card, item.sourceSpan(), cards.values()) != null ? item : null;
             case ORDER -> {

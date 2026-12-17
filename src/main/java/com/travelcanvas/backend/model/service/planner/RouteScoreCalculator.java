@@ -11,6 +11,7 @@ import com.travelcanvas.backend.model.service.planner.RoutePlan.Route;
 
 public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan, HardMediumSoftScore> {
 
+    /** 양쪽 모두 배정된 방문의 순서와 시간 위반, 필수 방문 누락, 이동·선호 벌점 순으로 최소화한다. */
     @Override
     public HardMediumSoftScore calculateScore(RoutePlan plan) {
         long violations = 0;

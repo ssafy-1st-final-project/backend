@@ -2,10 +2,11 @@ package com.travelcanvas.backend.model.service.constraint;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.travelcanvas.backend.exception.ConstraintException;
 import com.travelcanvas.backend.exception.ConstraintException.Reason;
@@ -61,7 +62,7 @@ public class ConstraintService {
             ids.add(id.asLong());
         }
         var cards = mapper.selectedCards(boardId, ids);
-        if (cards.size() != ids.size() || cards.stream().anyMatch(ConstraintService::ineligible)) {
+        if (cards.size() != ids.size() || cards.stream().anyMatch(CategoryRules::ineligible)) {
             throw new ConstraintException(Reason.INVALID_CANDIDATE);
         }
         var set = new ConstraintMapper.NewSet(boardId, userId);
@@ -98,15 +99,28 @@ public class ConstraintService {
         inputs.forEach(card -> cards.put(card.cardId(), card));
         var retired = new ArrayList<Long>();
         var proposals = new ArrayList<>(generated);
-        for (var row : mapper.conditions(setId)) {
+        // 예전 중복 수정은 끈 조건을 우선하고, 상태가 같으면 가장 작은 ID를 유지한다.
+        record DurationKey(long cardId, long minutes) {
+        }
+        var durations = new HashSet<DurationKey>();
+        var edits = mapper.conditions(setId).stream()
+                .sorted(Comparator.comparing(Item::enabled).thenComparing(Item::constraintId)).toList();
+        for (var row : edits) {
             var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
                     row.sourceSpan());
-            if (canKeep(edit, cards, tripDays, generated)) {
-                var type = ConstraintType.valueOf(edit.type());
-                proposals.removeIf(p -> edit.sameSubject(p) && type.sameProposal(edit, p, cards.get(edit.cardId())));
-            } else {
+            if (!canKeep(edit, cards, tripDays, generated)) {
                 retired.add(row.constraintId());
+                continue;
             }
+            var type = ConstraintType.valueOf(edit.type());
+            if (type == ConstraintType.DURATION) {
+                var key = new DurationKey(edit.cardId(), ConstraintType.number(edit.params(), "minutes"));
+                if (!durations.add(key)) {
+                    retired.add(row.constraintId());
+                    continue;
+                }
+            }
+            proposals.removeIf(p -> edit.sameSubject(p) && type.sameProposal(edit, p, cards.get(edit.cardId())));
         }
         if (!retired.isEmpty()) {
             mapper.retireEdits(setId, retired);
@@ -154,7 +168,7 @@ public class ConstraintService {
     }
 
     private Item edit(Item item, UpdateConstraintRequest request, int tripDays) {
-        if ("DURATION".equals(item.type()) && item.sourceSpan() == null) {
+        if (item.isCategoryDuration()) {
             throw new ConstraintException(Reason.VALIDATION, "카테고리 기본 체류시간은 변경할 수 없습니다.");
         }
         var enabled = request.enabled();
@@ -165,7 +179,7 @@ public class ConstraintService {
         }
         String values = item.paramsJson();
         if (params != null) {
-            if (!params.isObject() || !Set.of("TIME_WINDOW", "DAY_PIN").contains(item.type())) {
+            if (!params.isObject() || !ConstraintType.valueOf(item.type()).editableParams()) {
                 throw new ConstraintException(Reason.VALIDATION);
             }
             try {
@@ -186,7 +200,7 @@ public class ConstraintService {
             throw new ConstraintException(Reason.NOT_FOUND);
         }
         var cards = mapper.candidates(setId);
-        if (cards.isEmpty() || cards.stream().anyMatch(ConstraintService::ineligible)) {
+        if (cards.isEmpty() || cards.stream().anyMatch(CategoryRules::ineligible)) {
             throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
         }
         return new Snapshot(selection, cards);
@@ -204,10 +218,6 @@ public class ConstraintService {
             throw new ConstraintException(Reason.NOT_FOUND);
         }
         return id;
-    }
-
-    private static boolean ineligible(Candidate card) {
-        return card.inactive() || "숙소".equals(card.category());
     }
 
     private static List<Long> missingLocations(List<Candidate> cards) {

@@ -15,6 +15,7 @@ import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Selection;
 import com.travelcanvas.backend.model.dao.ItineraryMapper.Forecast;
 import com.travelcanvas.backend.model.dao.ItineraryMapper.Place;
+import com.travelcanvas.backend.model.service.constraint.CategoryRules;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider.Matrix;
 import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import com.travelcanvas.backend.model.service.planner.Trip;
@@ -33,7 +34,7 @@ record ItineraryInput(Selection selection, LocalTime dayStart, LocalTime dayEnd,
 
     void validate() {
         if (!selection.hasCurrentConditions() || cards.isEmpty()
-                || cards.stream().anyMatch(c -> c.inactive() || "숙소".equals(c.category()))) {
+                || cards.stream().anyMatch(CategoryRules::ineligible)) {
             throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
         }
         // 숙소 미지정 시 출발지인 공항은 장소 조회 결과에 포함되지 않는다.
@@ -51,7 +52,7 @@ record ItineraryInput(Selection selection, LocalTime dayStart, LocalTime dayEnd,
     Prepared prepare(JsonMapper json, Matrix travel) {
         // 카테고리 기본 체류시간은 Candidate.duration()에서 적용한다. 원문에 지정한 체류만 충돌 조건이다.
         var rules = conditions.stream().filter(item -> item.enabled() && !"UNSUPPORTED".equals(item.type()))
-                .filter(item -> !"DURATION".equals(item.type()) || item.sourceSpan() != null)
+                .filter(item -> !item.isCategoryDuration())
                 .map(item -> rule(json, item)).toList();
         var weather = forecasts.stream().collect(Collectors.toUnmodifiableMap(Forecast::date,
                 forecast -> Weather.valueOf(forecast.weather())));

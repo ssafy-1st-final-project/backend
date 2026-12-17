@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -161,8 +162,15 @@ public final class PlanScorer {
             }
         }
         for (var card : trip.candidates()) {
-            if (!visited.containsKey(card.cardId()) && !reasons.containsKey(card.cardId())) {
-                findings.add(new Finding(Violation.MISSING_CARD, null, card.cardId()));
+            long id = card.cardId();
+            if (visited.containsKey(id)) {
+                continue;
+            }
+            if (!reasons.containsKey(id)) {
+                findings.add(new Finding(Violation.MISSING_CARD, null, id));
+            }
+            if (card.placeId() != null && duration(card, byCard.getOrDefault(id, List.of())).isEmpty()) {
+                findings.add(new Finding(Violation.DURATION, null, id));
             }
         }
         var timeline = new ExclusionCheck(trip, weather, orders, gaps, visited);
@@ -174,7 +182,8 @@ public final class PlanScorer {
         long id = card.cardId();
         var arrival = stop.arriveAt();
         var departure = stop.departAt();
-        if (!Duration.between(arrival, departure).equals(Duration.ofMinutes(duration(card, items)))) {
+        var stay = duration(card, items);
+        if (stay.isEmpty() || !Duration.between(arrival, departure).equals(Duration.ofMinutes(stay.getAsInt()))) {
             findings.add(new Finding(Violation.DURATION, date, id));
         }
         for (var item : items) {
@@ -225,9 +234,18 @@ public final class PlanScorer {
                 && priority.preference() == preference);
     }
 
-    private static int duration(Candidate card, List<VisitRule> items) {
-        return items.stream().filter(Stay.class::isInstance).map(Stay.class::cast)
-                .mapToInt(Stay::minutes).findFirst().orElse(card.duration());
+    /** 명시값이 서로 다르면 방문을 제외해도 해소되지 않는 충돌이다. 명시값이 없을 때만 기본값을 쓴다. */
+    private static OptionalInt duration(Candidate card, List<VisitRule> items) {
+        Integer minutes = null;
+        for (var item : items) {
+            if (item instanceof Stay stay) {
+                if (minutes != null && minutes != stay.minutes()) {
+                    return OptionalInt.empty();
+                }
+                minutes = stay.minutes();
+            }
+        }
+        return OptionalInt.of(minutes == null ? card.duration() : minutes);
     }
 
     /** 제출된 시각을 고정한 채, 원본 행렬의 왕복·경유 이동과 순서를 지켜 추가 방문할 수 있는지 본다. */
@@ -237,11 +255,15 @@ public final class PlanScorer {
             if (card.placeId() == null) {
                 return Reason.NO_LOCATION;
             }
+            var duration = duration(card, items);
+            if (duration.isEmpty()) {
+                return null;
+            }
             var dates = trip.startDate().datesUntil(trip.startDate().plusDays(trip.dayCount())).toList();
             if (dates.stream().allMatch(date -> card.hours().get(date).isEmpty())) {
                 return Reason.CLOSED;
             }
-            int stay = duration(card, items);
+            int stay = duration.getAsInt();
             var possible = dates.stream()
                     .filter(date -> fits(card, items, date, stay, 0, 1440)).toList();
             if (possible.isEmpty()) {

@@ -2,6 +2,7 @@ package com.travelcanvas.backend.model.service.itinerary;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -125,28 +126,34 @@ public class ItineraryService {
             }
         }
         try (var step = trace.step("explain")) {
-            var snapshots = new HashMap<Long, CardSnapshot>();
-            for (var card : input.cards()) {
-                var name = card.nameDesc() == null || card.nameDesc().isBlank() ? card.placeName() : card.nameDesc();
-                snapshots.put(card.cardId(), CardSnapshot.builder().displayName(name == null ? card.category() : name)
-                        .category(card.category()).placeName(card.placeName()).build());
-            }
-            var days = new ArrayList<Day>();
-            for (var day : plan.days()) {
-                var stops = day.stops().stream().map(stop -> Stop.builder().cardId(stop.cardId())
-                        .cardSnapshot(snapshots.get(stop.cardId())).arriveAt(stop.arriveAt())
-                        .departAt(stop.departAt()).travelMin(stop.travelMin()).build()).toList();
-                days.add(Day.builder().dayNo(days.size() + 1).date(day.date()).stops(stops)
-                        .returnTravelMin(day.returnTravelMin()).build());
-            }
-            var exclusions = plan.exclusions().stream().map(e -> Exclusion.builder().cardId(e.cardId())
-                    .cardSnapshot(snapshots.get(e.cardId())).reasonCode(e.reasonCode().name())
-                    .text(e.reasonCode().text()).build()).toList();
-            var score = Score.builder().hard(plan.score().hard()).medium(plan.score().medium())
-                    .soft(plan.score().soft()).build();
-            return ItineraryResponse.builder().status("DRAFT").days(days).exclusions(exclusions).score(score)
-                    .approximateTravel(matrix.approximate()).unverifiedHoursCardIds(prepared.unverified()).build();
+            return response(input, plan, matrix.approximate(), prepared.unverified());
         }
+    }
+
+    /** 계산 시점의 카드 표시 정보와 사유 문구를 초안에 담는다. */
+    private static ItineraryResponse response(ItineraryInput input, Itinerary plan, boolean approximate,
+                                              List<Long> unverified) {
+        var snapshots = new HashMap<Long, CardSnapshot>();
+        for (var card : input.cards()) {
+            var name = card.nameDesc() == null || card.nameDesc().isBlank() ? card.placeName() : card.nameDesc();
+            snapshots.put(card.cardId(), CardSnapshot.builder().displayName(name == null ? card.category() : name)
+                    .category(card.category()).placeName(card.placeName()).build());
+        }
+        var days = new ArrayList<Day>();
+        for (var day : plan.days()) {
+            var stops = day.stops().stream().map(stop -> Stop.builder().cardId(stop.cardId())
+                    .cardSnapshot(snapshots.get(stop.cardId())).arriveAt(stop.arriveAt())
+                    .departAt(stop.departAt()).travelMin(stop.travelMin()).build()).toList();
+            days.add(Day.builder().dayNo(days.size() + 1).date(day.date()).stops(stops)
+                    .returnTravelMin(day.returnTravelMin()).build());
+        }
+        var exclusions = plan.exclusions().stream().map(e -> Exclusion.builder().cardId(e.cardId())
+                .cardSnapshot(snapshots.get(e.cardId())).reasonCode(e.reasonCode().name())
+                .text(e.reasonCode().text()).build()).toList();
+        var score = Score.builder().hard(plan.score().hard()).medium(plan.score().medium())
+                .soft(plan.score().soft()).build();
+        return ItineraryResponse.builder().status("DRAFT").days(days).exclusions(exclusions).score(score)
+                .approximateTravel(approximate).unverifiedHoursCardIds(unverified).build();
     }
 
     /** 방문·제외 모두 원본 카드가 바뀌어도 계산 당시 정보를 표시할 수 있게 저장한다. */

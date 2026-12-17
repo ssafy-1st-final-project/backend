@@ -92,7 +92,7 @@ final class TimeWindows {
             int from = digital ? first.start("hour") : first.start();
             int to = text.startsWith("까지", last.end()) ? last.end() + 2 : last.end();
             var value = window(card, text.substring(from, to), start, end);
-            result.add(new TimeExpression(from, last.end(), value));
+            result.add(new TimeExpression(first.start(), from, last.end(), value));
         }
     }
 
