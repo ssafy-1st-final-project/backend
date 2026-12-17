@@ -18,6 +18,17 @@ public interface BoardMapper {
 
     void insertCreator(@Param("boardId") long boardId, @Param("userId") long userId);
 
+    Invitation findInvitation(@Param("inviteToken") String inviteToken);
+
+    /** 유효한 초대의 보드를 잠가 입장 요청을 직렬화한다. */
+    Long lockInvitedBoard(@Param("inviteToken") String inviteToken);
+
+    Membership findMembership(@Param("boardId") long boardId, @Param("userId") long userId);
+
+    int nextAliasNumber(@Param("boardId") long boardId);
+
+    int insertMember(@Param("boardId") long boardId, @Param("userId") long userId, @Param("alias") String alias);
+
     /** 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
     CardAuthor findCardAuthor(@Param("boardId") long boardId, @Param("userId") long userId);
 
@@ -54,6 +65,12 @@ public interface BoardMapper {
     }
 
     record Member(long memberId, String nickname, String role) {
+    }
+
+    record Invitation(long boardId, String title, LocalDate startDate, LocalDate endDate, String creatorNickname) {
+    }
+
+    record Membership(long memberId, String role) {
     }
 
     record CardAuthor(long boardId, Long memberId) {

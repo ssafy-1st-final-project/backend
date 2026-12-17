@@ -1,0 +1,6 @@
+ALTER TABLE board ADD COLUMN invite_expires_at DATETIME NULL;
+
+UPDATE board SET invite_expires_at = created_at + INTERVAL '5' MINUTE;
+
+ALTER TABLE board MODIFY COLUMN invite_expires_at DATETIME NOT NULL
+    DEFAULT (CURRENT_TIMESTAMP + INTERVAL '5' MINUTE);

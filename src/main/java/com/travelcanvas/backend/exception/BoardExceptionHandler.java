@@ -21,7 +21,8 @@ class BoardExceptionHandler {
         var status = switch (ex.getReason()) {
             case INVALID_TRIP -> HttpStatus.BAD_REQUEST;
             case BOARD_FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case NOT_FOUND, INVITE_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
         };
         var error = ApiError.builder()
                 .code("ERR_" + ex.getReason().name())

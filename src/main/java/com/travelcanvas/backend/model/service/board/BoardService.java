@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.travelcanvas.backend.exception.BoardException;
 import com.travelcanvas.backend.exception.BoardException.Reason;
@@ -17,15 +18,18 @@ import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
+import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
 import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.dto.card.UpdateCardRequest;
 import com.travelcanvas.backend.model.service.ImageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -36,6 +40,7 @@ public class BoardService {
     private static final int MAX_CARD_DESCRIPTION_LENGTH = 500;
     private static final Set<String> CARD_CATEGORIES = Set.of("관광지", "음식·카페", "체험", "쇼핑", "숙소", "기타");
     private static final int INVITE_TOKEN_BYTES = 16;
+    private static final Pattern INVITE_TOKEN = Pattern.compile("[0-9a-f]{32}");
     private static final int MIN_MYSQL_YEAR = 1000;
     private static final int MAX_MYSQL_YEAR = 9999;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -56,6 +61,58 @@ public class BoardService {
         boards.insertBoard(board);
         boards.insertCreator(board.getId(), userId);
         return CreateBoardResponse.builder().boardId(board.getId()).inviteToken(board.getInviteToken()).build();
+    }
+
+    /** 초대 화면에 필요한 보드 정보와 현재 계정의 참여 여부를 반환한다. */
+    @Transactional(readOnly = true)
+    public BoardInviteResponse getInvitation(String inviteToken, Long userId) {
+        var invite = boards.findInvitation(requireInviteToken(inviteToken));
+        if (invite == null) {
+            throw invitationNotFound();
+        }
+        return BoardInviteResponse.builder()
+                .boardId(invite.boardId()).title(invite.title())
+                .startDate(invite.startDate()).endDate(invite.endDate())
+                .creatorNickname(invite.creatorNickname())
+                .alreadyMember(userId != null && isMember(invite.boardId(), userId))
+                .build();
+    }
+
+    /** 보드를 잠가 동시 입장을 순서대로 처리하고 기존 멤버 정보를 재사용한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public JoinResult joinByInvite(String inviteToken, long userId) {
+        Long boardId = boards.lockInvitedBoard(requireInviteToken(inviteToken));
+        if (boardId == null) {
+            throw invitationNotFound();
+        }
+        var membership = boards.findMembership(boardId, userId);
+        boolean created = membership == null;
+        if (created) {
+            // 탈퇴한 멤버의 별칭도 보존하므로 모든 멤버를 기준으로 다음 별칭을 정한다.
+            String alias = "M" + boards.nextAliasNumber(boardId);
+            if (boards.insertMember(boardId, userId, alias) == 0) {
+                throw new BoardException(Reason.UNAUTHENTICATED, "로그인이 필요합니다.");
+            }
+            membership = boards.findMembership(boardId, userId);
+        }
+        var response = JoinBoardResponse.builder()
+                .boardId(boardId).memberId(membership.memberId()).role(membership.role())
+                .build();
+        return new JoinResult(response, created);
+    }
+
+    private static String requireInviteToken(String token) {
+        if (token == null || !INVITE_TOKEN.matcher(token).matches()) {
+            throw invitationNotFound();
+        }
+        return token;
+    }
+
+    private static BoardException invitationNotFound() {
+        return new BoardException(Reason.INVITE_NOT_FOUND, "이 초대 링크는 쓸 수 없습니다.");
+    }
+
+    public record JoinResult(JoinBoardResponse membership, boolean created) {
     }
 
     /** 요청자의 보드 멤버 ID로 카드를 저장하고 보드의 최근 수정 시각을 갱신한다. */

@@ -22,6 +22,8 @@ import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.dto.auth.RegisterRequest;
 import com.travelcanvas.backend.model.dto.auth.WithdrawRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
+import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
+import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
 import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.service.AuthService;
 import com.travelcanvas.backend.model.service.board.BoardService;
@@ -108,17 +110,33 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
-    void deliversSavedCardChangesToCreatorAndMemberOnTheSameBoard() throws Exception {
+    void deliversSavedCardChangesToCreatorAndMemberWhoJoinedByInvite() throws Exception {
         long ownerId = register("socket_owner");
         long memberId = register("socket_member");
-        long boardId = createBoard(ownerId);
-        long otherBoardId = createBoard(memberId);
-        jdbc.update("INSERT INTO member (board_id, user_id, alias) VALUES (?, ?, 'M2')", boardId, memberId);
+        var board = createBoard(ownerId);
+        long boardId = board.boardId();
+        long otherBoardId = createBoard(memberId).boardId();
         var destination = topic(boardId);
 
         try (var owner = browser(); var member = browser()) {
             login(owner, "socket_owner");
             login(member, "socket_member");
+            assertThat(get(member, "/boards/" + boardId).statusCode()).isEqualTo(403);
+            expectSubscriptionDenied(member, destination);
+
+            var joinPath = "/invites/" + board.inviteToken() + "/members";
+            var createdMembership = change(member, "POST", joinPath, "application/json", "");
+            var repeatedMembership = change(member, "POST", joinPath, "application/json", "");
+            assertThat(createdMembership.statusCode()).isEqualTo(201);
+            assertThat(createdMembership.headers().firstValue("Location")).contains("/api/v1/boards/" + boardId);
+            assertThat(repeatedMembership.statusCode()).isEqualTo(200);
+            assertThat(repeatedMembership.body()).isEqualTo(createdMembership.body());
+            var joined = json.readValue(createdMembership.body(), JoinBoardResponse.class);
+            var memberBoard = get(member, "/boards/" + boardId);
+            assertThat(memberBoard.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(memberBoard.body()).at("/members/1/memberId").asLong())
+                    .isEqualTo(joined.memberId());
+
             try (var first = connect(owner); var second = connect(member)) {
                 first.subscribe("owner-board", destination);
                 second.subscribe("member-board", destination);
@@ -164,9 +182,35 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
+    void concurrentInviteRequestsReturnOneMembership() throws Exception {
+        var board = createBoard(register("socket_inviter"));
+        long userId = register("socket_invitee");
+        var path = "/invites/" + board.inviteToken() + "/members";
+        try (var first = browser(); var second = browser()) {
+            login(first, "socket_invitee");
+            login(second, "socket_invitee");
+            var firstRequest = changeRequest(first, "POST", path, "application/json", "");
+            var secondRequest = changeRequest(second, "POST", path, "application/json", "");
+            var firstJoin = first.sendAsync(firstRequest, HttpResponse.BodyHandlers.ofString());
+            var secondJoin = second.sendAsync(secondRequest, HttpResponse.BodyHandlers.ofString());
+            var firstResponse = firstJoin.get(5, TimeUnit.SECONDS);
+            var secondResponse = secondJoin.get(5, TimeUnit.SECONDS);
+            assertThat(List.of(firstResponse.statusCode(), secondResponse.statusCode()))
+                    .containsExactlyInAnyOrder(200, 201);
+            assertThat(firstResponse.body()).isEqualTo(secondResponse.body());
+            var joined = json.readValue(firstResponse.body(), JoinBoardResponse.class);
+            assertThat(joined.boardId()).isEqualTo(board.boardId());
+            assertThat(joined.role()).isEqualTo("MEMBER");
+            assertThat(jdbc.queryForList("""
+                    SELECT member_id FROM member WHERE board_id = ? AND user_id = ?
+                    """, Long.class, board.boardId(), userId)).containsExactly(joined.memberId());
+        }
+    }
+
+    @Test
     void skipsEventsWhenCardSaveRollsBack() throws Exception {
         long userId = register("socket_rollback");
-        long boardId = createBoard(userId);
+        long boardId = createBoard(userId).boardId();
         try (var client = browser()) {
             login(client, "socket_rollback");
             try (var socket = connect(client)) {
@@ -188,7 +232,7 @@ class AccountSocketIntegrationTest {
     void deniesNonMembersAndDestinationsOutsideTheBoardSubscriptionContract() throws Exception {
         long ownerId = register("socket_restrict");
         register("socket_outsider");
-        long boardId = createBoard(ownerId);
+        long boardId = createBoard(ownerId).boardId();
         try (var owner = browser(); var outsider = browser()) {
             login(owner, "socket_restrict");
             login(outsider, "socket_outsider");
@@ -204,7 +248,7 @@ class AccountSocketIntegrationTest {
     @Test
     void checksAccountStateAgainWhenSubscribingAndRejectsClientSend() throws Exception {
         long userId = register("socket_recheck");
-        long boardId = createBoard(userId);
+        long boardId = createBoard(userId).boardId();
         try (var client = browser()) {
             login(client, "socket_recheck");
             try (var socket = connect(client)) {
@@ -227,12 +271,12 @@ class AccountSocketIntegrationTest {
         return jdbc.queryForObject("SELECT user_id FROM user_account WHERE login_id = ?", Long.class, loginId);
     }
 
-    private long createBoard(long userId) {
+    private CreateBoardResponse createBoard(long userId) {
         return boards.create(userId, CreateBoardRequest.builder()
                 .title("제주 여행 보드")
                 .startDate(LocalDate.of(2027, 1, 15)).endDate(LocalDate.of(2027, 1, 16))
                 .dayStart(LocalTime.of(9, 0)).dayEnd(LocalTime.of(18, 0))
-                .build()).boardId();
+                .build());
     }
 
     private static String topic(long boardId) {
@@ -296,11 +340,15 @@ class AccountSocketIntegrationTest {
 
     private HttpResponse<String> change(HttpClient client, String method, String path, String type, String body)
             throws Exception {
+        return client.send(changeRequest(client, method, path, type, body), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest changeRequest(HttpClient client, String method, String path, String type, String body)
+            throws Exception {
         var token = csrf(client);
-        var request = HttpRequest.newBuilder(api(path)).timeout(Duration.ofSeconds(5))
+        return HttpRequest.newBuilder(api(path)).timeout(Duration.ofSeconds(5))
                 .header(token.headerName(), token.token()).header("Content-Type", type)
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private CsrfResponse csrf(HttpClient client) throws Exception {

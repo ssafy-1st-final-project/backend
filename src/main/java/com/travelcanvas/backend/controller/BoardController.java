@@ -4,15 +4,18 @@ import java.net.URI;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
+import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
 import com.travelcanvas.backend.model.service.board.BoardService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,6 +41,29 @@ public class BoardController {
                                                @RequestBody CreateBoardRequest request) {
         var created = boards.create(account.userId(), request);
         return ResponseEntity.created(URI.create("/api/v1/boards/" + created.boardId())).body(created);
+    }
+
+    @GetMapping("/invites/{inviteToken}")
+    @Operation(summary = "초대 정보 조회",
+            description = "발급 후 5분 이내의 코드로 보드 제목, 기간, 만든 사람과 현재 계정의 참여 여부를 조회합니다.")
+    ResponseEntity<BoardInviteResponse> invitation(@PathVariable String inviteToken,
+                                                  @AuthenticationPrincipal AccountPrincipal account) {
+        var invitation = boards.getInvitation(inviteToken, account == null ? null : account.userId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitation);
+    }
+
+    @PostMapping("/invites/{inviteToken}/members")
+    @Operation(summary = "초대 링크로 보드 입장",
+            description = "발급 후 5분 이내의 코드로 멤버에 등록하거나 기존 멤버 정보를 반환합니다.")
+    @ApiResponse(responseCode = "200", description = "이미 참여한 멤버", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "201", description = "새로 등록된 멤버", useReturnTypeSchema = true)
+    ResponseEntity<JoinBoardResponse> join(@PathVariable String inviteToken,
+                                           @AuthenticationPrincipal AccountPrincipal account) {
+        var result = boards.joinByInvite(inviteToken, account.userId());
+        return result.created()
+                ? ResponseEntity.created(URI.create("/api/v1/boards/" + result.membership().boardId()))
+                        .body(result.membership())
+                : ResponseEntity.ok(result.membership());
     }
 
     @GetMapping("/me/boards")

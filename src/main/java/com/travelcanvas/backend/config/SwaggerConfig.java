@@ -85,6 +85,15 @@ class SwaggerConfig {
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩과 CSRF 토큰을 확인해 주세요."));
 
+            api.getPaths().get("/api/v1/invites/{inviteToken}").getGet().getResponses()
+                    .addApiResponse("404", apiError("유효한 초대 링크가 필요합니다. (ERR_INVITE_NOT_FOUND)"));
+            var joinBoard = api.getPaths().get("/api/v1/invites/{inviteToken}/members").getPost();
+            joinBoard.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            joinBoard.getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("온보딩과 CSRF 토큰을 확인해 주세요."))
+                    .addApiResponse("404", apiError("유효한 초대 링크가 필요합니다. (ERR_INVITE_NOT_FOUND)"));
+
             api.getPaths().get("/api/v1/me/boards").getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩을 완료해 주세요."));

@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.controller;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
@@ -40,6 +41,8 @@ class BoardIntegrationTest {
     private static final String BOARDS = "/api/v1/boards";
     private static final String DETAIL = "/api/v1/boards/{boardId}";
     private static final String MY_BOARDS = "/api/v1/me/boards";
+    private static final String INVITE = "/api/v1/invites/{inviteToken}";
+    private static final String JOIN = INVITE + "/members";
     private static final String PLACES = "/api/v1/places";
     private static final String TRIP = """
             {
@@ -218,6 +221,65 @@ class BoardIntegrationTest {
     }
 
     @Test
+    void readsOnlyInviteDetailsWithoutLoginAndReportsExistingMembership() throws Exception {
+        var response = create(session(601), TRIP).andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
+        var expiresAt = jdbc.queryForObject("""
+                SELECT invite_expires_at FROM board WHERE board_id = ?
+                """, LocalDateTime.class, created.boardId());
+        var issuedAt = jdbc.queryForObject("SELECT created_at FROM board WHERE board_id = ?",
+                LocalDateTime.class, created.boardId());
+        assertThat(expiresAt).isEqualTo(issuedAt.plusMinutes(5));
+
+        mvc.perform(get(INVITE, created.inviteToken()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.boardId").value(created.boardId()))
+                .andExpect(jsonPath("$.title").value("우리 셋 제주"))
+                .andExpect(jsonPath("$.startDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.endDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.creatorNickname").value("생성자"))
+                .andExpect(jsonPath("$.alreadyMember").value(false))
+                .andExpect(jsonPath("$.inviteToken").doesNotExist())
+                .andExpect(jsonPath("$.members").doesNotExist())
+                .andExpect(jsonPath("$.cards").doesNotExist());
+        mvc.perform(get(INVITE, created.inviteToken()).session(session(601)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.alreadyMember").value(true));
+        join(session(601), created.inviteToken()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("CREATOR"));
+        mvc.perform(get(INVITE, "invalid-invite")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+    }
+
+    @Test
+    void rejectsExpiredAndUnknownInvitesAndRequiresAuthenticatedOnboardedSessionWithCsrfToJoin() throws Exception {
+        var response = create(session(601), TRIP).andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
+        var token = created.inviteToken();
+
+        join(new MockHttpSession(), token).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("ERR_UNAUTHENTICATED"));
+        join(session(603), token).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        mvc.perform(post(JOIN, token).session(session(602))).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+        String unknownToken = (token.startsWith("0") ? "1" : "0") + token.substring(1);
+        join(session(602), unknownToken).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+
+        jdbc.update("""
+                UPDATE board SET invite_expires_at = CURRENT_TIMESTAMP - INTERVAL '1' SECOND WHERE board_id = ?
+                """, created.boardId());
+        mvc.perform(get(INVITE, token)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+        join(session(602), token).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+        mvc.perform(get(DETAIL, created.boardId()).session(session(601))).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE board_id = ?", Long.class, created.boardId()))
+                .isOne();
+    }
+
+    @Test
     void rejectsInvalidTripFieldsAndMalformedDatesWithoutSaving() throws Exception {
         var creator = session(601);
         invalid(creator, TRIP.replace("  우리 셋 제주  ", "  "), "title");
@@ -253,11 +315,20 @@ class BoardIntegrationTest {
     }
 
     private ResultActions create(MockHttpSession session, String body) throws Exception {
-        var response = mvc.perform(get("/api/v1/auth/csrf").session(session))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        var csrf = json.readValue(response.getContentAsByteArray(), CsrfResponse.class);
+        var csrf = csrf(session);
         return mvc.perform(post(BOARDS).session(session).header(csrf.headerName(), csrf.token())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions join(MockHttpSession session, String inviteToken) throws Exception {
+        var csrf = csrf(session);
+        return mvc.perform(post(JOIN, inviteToken).session(session).header(csrf.headerName(), csrf.token()));
+    }
+
+    private CsrfResponse csrf(MockHttpSession session) throws Exception {
+        var response = mvc.perform(get("/api/v1/auth/csrf").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return json.readValue(response.getContentAsByteArray(), CsrfResponse.class);
     }
 
     private static MockHttpSession session(long userId) {
