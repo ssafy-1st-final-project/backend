@@ -18,6 +18,6 @@ public final class BoardException extends RuntimeException {
     }
 
     public enum Reason {
-        INVALID_TRIP, BOARD_FORBIDDEN, NOT_FOUND
+        INVALID_TRIP, BOARD_FORBIDDEN, NOT_FOUND, INVITE_NOT_FOUND, UNAUTHENTICATED
     }
 }

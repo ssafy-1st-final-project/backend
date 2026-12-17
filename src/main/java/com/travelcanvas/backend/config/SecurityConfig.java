@@ -49,7 +49,8 @@ class SecurityConfig {
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(auth -> {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                            .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/auth/csrf").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/auth/csrf",
+                                    "/api/v1/invites/{inviteToken}").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login")
                             .permitAll();
                     if (environment.matchesProfiles(SwaggerConfig.PROFILE)) {
