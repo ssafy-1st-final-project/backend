@@ -127,19 +127,23 @@
     </select>
 
     <sql id="cardColumns">
-        card_id, board_id, author_member_id, category, name_desc, image_path AS image_id, place_id, pos_x, pos_y, version
+        c.card_id, c.board_id, c.author_member_id, c.category, c.name_desc, c.image_path AS image_id, c.place_id,
+        p.name AS place_name, p.address AS place_address, c.pos_x, c.pos_y, c.version
     </sql>
 
     <select id="findActiveCards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">
         SELECT <include refid="cardColumns"/>
-        FROM card
-        WHERE board_id = #{boardId} AND deactivated_at IS NULL
-        ORDER BY card_id
+        FROM card c
+        LEFT JOIN place p ON p.place_id = c.place_id
+        WHERE c.board_id = #{boardId} AND c.deactivated_at IS NULL
+        ORDER BY c.card_id
     </select>
 
-    <select id="findActiveCard" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">
+    <select id="findActiveCard" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card"
+            flushCache="true" useCache="false">
         SELECT <include refid="cardColumns"/>
-        FROM card
-        WHERE card_id = #{cardId} AND deactivated_at IS NULL
+        FROM card c
+        LEFT JOIN place p ON p.place_id = c.place_id
+        WHERE c.card_id = #{cardId} AND c.deactivated_at IS NULL
     </select>
 </mapper>

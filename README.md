@@ -173,6 +173,7 @@ Flyway V8은 V7으로 지정한 고정 만료 시각과 DB 기본값을 해제�
 `nameDesc`, `imageId`, `placeId`는 `null`을 보내 지울 수 있습니다.
 
 성공하면 `200`과 버전이 1 증가한 카드를 반환합니다. 같은 값은 보드 상세에서도 조회됩니다.
+장소를 연결한 카드는 생성·수정·보드 상세 응답에서 `placeId`, `placeName`, `placeAddress`를 함께 반환합니다.
 버전이 다르면 `409 ERR_CARD_VERSION`이 반환되므로 최신 카드를 조회한 뒤 다시 요청합니다.
 다른 보드의 카드에는 `403 ERR_BOARD_FORBIDDEN`, 없거나 비활성화된 카드에는 `404 ERR_NOT_FOUND`를 반환합니다.
 카테고리 오류에는 `400 ERR_CATEGORY_REQUIRED`, 다른 입력 오류에는 `400 ERR_INVALID_CARD`를 반환합니다.

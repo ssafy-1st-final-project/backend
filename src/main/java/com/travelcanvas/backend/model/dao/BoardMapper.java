@@ -46,10 +46,11 @@ public interface BoardMapper {
 
     List<Card> findActiveCards(@Param("boardId") long boardId);
 
+    /** 저장 응답과 편집 검증에 사용할 현재 활성 카드를 읽는다. */
     Card findActiveCard(@Param("cardId") long cardId);
 
     /** 조회한 버전과 일치하는 활성 카드만 갱신하고 버전을 올린다. */
-    int updateCard(Card card);
+    int updateCard(CardUpdate card);
 
     Long lockBoard(@Param("boardId") long boardId);
 
@@ -77,7 +78,11 @@ public interface BoardMapper {
     }
 
     record Card(long cardId, long boardId, long authorMemberId, String category, String nameDesc, String imageId,
-                Long placeId, int posX, int posY, int version) {
+                Long placeId, String placeName, String placeAddress, int posX, int posY, int version) {
+    }
+
+    record CardUpdate(long cardId, long boardId, String category, String nameDesc, String imageId,
+                      Long placeId, int posX, int posY, int version) {
     }
 
     @Getter

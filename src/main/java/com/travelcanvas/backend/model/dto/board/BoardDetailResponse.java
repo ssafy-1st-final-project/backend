@@ -19,6 +19,6 @@ public record BoardDetailResponse(long boardId, String title, String region, Loc
 
     @Builder
     public record Card(long cardId, long authorMemberId, String category, String nameDesc, String imageUrl,
-                       Long placeId, int posX, int posY, int version) {
+                       Long placeId, String placeName, String placeAddress, int posX, int posY, int version) {
     }
 }
