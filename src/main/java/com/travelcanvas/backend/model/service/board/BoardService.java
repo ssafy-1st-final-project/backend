@@ -149,9 +149,7 @@ public class BoardService {
                 request.posY() == null ? 0 : request.posY());
         boards.insertCard(card);
         boards.updateModifiedAt(boardId);
-        var savedCard = toCardResponse(new BoardMapper.Card(card.getId(), boardId, card.getAuthorMemberId(),
-                card.getCategory(), card.getNameDesc(), card.getImageId(), card.getPlaceId(),
-                card.getPosX(), card.getPosY(), 0));
+        var savedCard = toCardResponse(boards.findActiveCard(card.getId()));
         events.publishEvent(new BoardCardEvent(Type.CARD_CREATED, boardId, savedCard));
         return savedCard;
     }
@@ -273,7 +271,7 @@ public class BoardService {
         return date != null && date.getYear() >= MIN_MYSQL_YEAR && date.getYear() <= MAX_MYSQL_YEAR;
     }
 
-    private BoardMapper.Card applyCardChanges(BoardMapper.Card current, UpdateCardRequest request) {
+    private BoardMapper.CardUpdate applyCardChanges(BoardMapper.Card current, UpdateCardRequest request) {
         String category = current.category();
         if (request.category() != null) {
             category = readText(request.category(), "category");
@@ -296,8 +294,8 @@ public class BoardService {
         }
         int posX = request.posX() == null ? current.posX() : readInteger(request.posX(), "posX");
         int posY = request.posY() == null ? current.posY() : readInteger(request.posY(), "posY");
-        return new BoardMapper.Card(current.cardId(), current.boardId(), current.authorMemberId(),
-                category, nameDesc, imageId, placeId, posX, posY, current.version());
+        return new BoardMapper.CardUpdate(current.cardId(), current.boardId(), category, nameDesc, imageId,
+                placeId, posX, posY, current.version());
     }
 
     private static String readText(JsonNode value, String field) {
@@ -390,6 +388,8 @@ public class BoardService {
                 .nameDesc(card.nameDesc())
                 .imageUrl(card.imageId() == null ? null : "/api/v1/images/" + card.imageId())
                 .placeId(card.placeId())
+                .placeName(card.placeName())
+                .placeAddress(card.placeAddress())
                 .posX(card.posX())
                 .posY(card.posY())
                 .version(card.version())

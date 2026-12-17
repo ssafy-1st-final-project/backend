@@ -85,9 +85,9 @@ class CardIntegrationTest {
                 VALUES (721, 711, 701, 'M1', TRUE), (722, 711, 702, 'M2', FALSE), (723, 712, 703, 'M1', TRUE)
                 """);
         jdbc.update("""
-                INSERT INTO place (place_id, external_id, name, lat, lng, deactivated_at)
-                VALUES (731, 'card-place-731', '제주 관광지', 33.5, 126.5, NULL),
-                       (732, 'card-place-732', '이전 관광지', 33.5, 126.5, CURRENT_TIMESTAMP)
+                INSERT INTO place (place_id, external_id, name, address, lat, lng, deactivated_at)
+                VALUES (731, 'card-place-731', '제주 관광지', '제주시 애월읍', 33.5, 126.5, NULL),
+                       (732, 'card-place-732', '이전 관광지', NULL, 33.5, 126.5, CURRENT_TIMESTAMP)
                 """);
     }
 
@@ -134,12 +134,16 @@ class CardIntegrationTest {
         create(711, creator, json.writeValueAsString(request))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.placeId").value(731))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.imageUrl").value("/api/v1/images/" + request.imageId()));
         mvc.perform(get(DETAIL, 711).session(creator))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cards.length()").value(1))
                 .andExpect(jsonPath("$.cards[0].category").value("숙소"))
                 .andExpect(jsonPath("$.cards[0].nameDesc").value(request.nameDesc()))
+                .andExpect(jsonPath("$.cards[0].placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.cards[0].placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.cards[0].posX").value(-40))
                 .andExpect(jsonPath("$.cards[0].posY").value(75));
     }
@@ -187,6 +191,8 @@ class CardIntegrationTest {
                 """.formatted(imageId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.authorMemberId").value(721));
 
         var moved = update(cardId, creator, """
@@ -198,6 +204,8 @@ class CardIntegrationTest {
                 .andExpect(jsonPath("$.nameDesc").value("성산 카페"))
                 .andExpect(jsonPath("$.imageUrl").value("/api/v1/images/" + imageId))
                 .andExpect(jsonPath("$.placeId").value(731))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.posX").value(-120))
                 .andExpect(jsonPath("$.posY").value(75));
         assertThat(readCards(member)).containsExactly(readCard(moved));
@@ -222,6 +230,8 @@ class CardIntegrationTest {
         assertThat(card.nameDesc()).isNull();
         assertThat(card.imageUrl()).isNull();
         assertThat(card.placeId()).isNull();
+        assertThat(card.placeName()).isNull();
+        assertThat(card.placeAddress()).isNull();
         assertThat(card.posX()).isEqualTo(-20);
         assertThat(card.posY()).isEqualTo(75);
         assertThat(card.version()).isOne();
