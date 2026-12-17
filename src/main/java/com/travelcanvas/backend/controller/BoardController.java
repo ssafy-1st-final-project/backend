@@ -45,7 +45,7 @@ public class BoardController {
 
     @GetMapping("/invites/{inviteToken}")
     @Operation(summary = "초대 정보 조회",
-            description = "발급 후 5분 이내의 코드로 보드 제목, 기간, 만든 사람과 현재 계정의 참여 여부를 조회합니다.")
+            description = "유효한 초대 코드로 보드 제목, 기간, 만든 사람과 현재 계정의 참여 여부를 조회합니다.")
     ResponseEntity<BoardInviteResponse> invitation(@PathVariable String inviteToken,
                                                   @AuthenticationPrincipal AccountPrincipal account) {
         var invitation = boards.getInvitation(inviteToken, account == null ? null : account.userId());
@@ -54,7 +54,7 @@ public class BoardController {
 
     @PostMapping("/invites/{inviteToken}/members")
     @Operation(summary = "초대 링크로 보드 입장",
-            description = "발급 후 5분 이내의 코드로 멤버에 등록하거나 기존 멤버 정보를 반환합니다.")
+            description = "유효한 초대 코드로 멤버에 등록하거나 기존 멤버 정보를 반환합니다.")
     @ApiResponse(responseCode = "200", description = "이미 참여한 멤버", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "201", description = "새로 등록된 멤버", useReturnTypeSchema = true)
     ResponseEntity<JoinBoardResponse> join(@PathVariable String inviteToken,

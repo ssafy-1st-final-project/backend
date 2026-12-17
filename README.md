@@ -138,8 +138,9 @@ Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다.
 | `GET /api/v1/invites/{inviteToken}` | 로그인 없이 조회할 수 있습니다. `200`과 `boardId`, `title`, `startDate`, `endDate`, `creatorNickname`, `alreadyMember`를 반환합니다. 참여 여부는 현재 세션으로 확인합니다. |
 | `POST /api/v1/invites/{inviteToken}/members` | 온보딩을 마친 계정이 CSRF 헤더와 함께 본문 없이 요청합니다. `boardId`, `memberId`, `role`을 반환합니다. 처음 입장하면 `201`과 보드 상세의 `Location` 헤더를 받고 이미 참여했다면 같은 멤버십으로 `200`을 받습니다. |
 
-모든 초대 코드는 발급 후 5분에 만료됩니다. 형식이 잘못됐거나 존재하지 않거나 만료된 초대는
-`404 ERR_INVITE_NOT_FOUND`입니다. Flyway V7은 기존 코드의 만료 시각을 원래 발급 시각부터 5분으로 계산합니다.
+초대 코드는 기본 만료 시각 없이 발급됩니다. 만료 시각이 설정된 링크는 그 시각부터 거부합니다.
+형식이 잘못됐거나 존재하지 않거나 만료된 초대는 `404 ERR_INVITE_NOT_FOUND`입니다.
+Flyway V8은 V7으로 지정한 고정 만료 시각과 DB 기본값을 해제합니다.
 입장한 멤버는 같은 세션으로 보드 상세를 열고 해당 보드의 WebSocket 주제를 구독할 수 있습니다.
 
 ## 보드 카드 생성 API

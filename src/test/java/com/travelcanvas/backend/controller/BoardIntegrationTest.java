@@ -1,6 +1,5 @@
 package com.travelcanvas.backend.controller;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
@@ -221,15 +220,14 @@ class BoardIntegrationTest {
     }
 
     @Test
-    void readsOnlyInviteDetailsWithoutLoginAndReportsExistingMembership() throws Exception {
+    void readsAndJoinsInvitesWithoutConfiguredExpiryAfterFiveMinutes() throws Exception {
         var response = create(session(601), TRIP).andExpect(status().isCreated()).andReturn().getResponse();
         var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
-        var expiresAt = jdbc.queryForObject("""
-                SELECT invite_expires_at FROM board WHERE board_id = ?
-                """, LocalDateTime.class, created.boardId());
-        var issuedAt = jdbc.queryForObject("SELECT created_at FROM board WHERE board_id = ?",
-                LocalDateTime.class, created.boardId());
-        assertThat(expiresAt).isEqualTo(issuedAt.plusMinutes(5));
+        assertThat(jdbc.queryForObject("SELECT invite_expires_at IS NULL FROM board WHERE board_id = ?",
+                Boolean.class, created.boardId())).isTrue();
+        jdbc.update("""
+                UPDATE board SET created_at = CURRENT_TIMESTAMP - INTERVAL '10' MINUTE WHERE board_id = ?
+                """, created.boardId());
 
         mvc.perform(get(INVITE, created.inviteToken()))
                 .andExpect(status().isOk())
@@ -247,6 +245,8 @@ class BoardIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.alreadyMember").value(true));
         join(session(601), created.inviteToken()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("CREATOR"));
+        join(session(602), created.inviteToken()).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("MEMBER"));
         mvc.perform(get(INVITE, "invalid-invite")).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
     }
