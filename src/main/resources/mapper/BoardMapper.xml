@@ -18,7 +18,7 @@
     <sql id="validInvite">
         b.invite_token = #{inviteToken}
         AND b.created_by_user_id IS NOT NULL
-        AND b.invite_expires_at &gt; CURRENT_TIMESTAMP
+        AND (b.invite_expires_at IS NULL OR b.invite_expires_at &gt; CURRENT_TIMESTAMP)
     </sql>
 
     <select id="findInvitation" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Invitation">
