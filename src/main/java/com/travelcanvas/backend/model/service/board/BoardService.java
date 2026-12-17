@@ -18,8 +18,10 @@ import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteLinkResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
+import com.travelcanvas.backend.model.dto.board.BoardMemberEvent;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
 import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
@@ -78,6 +80,17 @@ public class BoardService {
                 .build();
     }
 
+    /** 보드 멤버에게 현재 사용할 수 있는 초대 코드만 반환한다. */
+    @Transactional(readOnly = true)
+    public BoardInviteLinkResponse getInviteLink(long boardId, long userId) {
+        requireBoardMembership(boardId, userId);
+        String inviteToken = boards.findShareableInviteToken(boardId);
+        if (inviteToken == null) {
+            throw invitationNotFound();
+        }
+        return BoardInviteLinkResponse.builder().inviteToken(inviteToken).build();
+    }
+
     /** 보드를 잠가 동시 입장을 순서대로 처리하고 기존 멤버 정보를 재사용한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JoinResult joinByInvite(String inviteToken, long userId) {
@@ -94,6 +107,7 @@ public class BoardService {
                 throw new BoardException(Reason.UNAUTHENTICATED, "로그인이 필요합니다.");
             }
             membership = boards.findMembership(boardId, userId);
+            events.publishEvent(new BoardMemberEvent(boardId, toMemberResponse(membership)));
         }
         var response = JoinBoardResponse.builder()
                 .boardId(boardId).memberId(membership.memberId()).role(membership.role())
@@ -196,16 +210,13 @@ public class BoardService {
     /** 요청자가 보드 멤버일 때만 캔버스를 여는 데 필요한 정보를 반환한다. */
     @Transactional(readOnly = true)
     public BoardDetailResponse getDetail(long boardId, long userId) {
-        Boolean member = members.isMember(boardId, userId);
-        if (member == null) {
-            throw new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
-        }
-        if (!member) {
-            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
-        }
-
+        requireBoardMembership(boardId, userId);
         var board = boards.findBoard(boardId);
-        var boardMembers = boards.findMembers(boardId).stream().map(BoardService::toMemberResponse).toList();
+        var boardMembers = boards.findMembers(boardId);
+        long myMemberId = boardMembers.stream()
+                .filter(member -> Objects.equals(member.userId(), userId))
+                .mapToLong(BoardMapper.Member::memberId)
+                .findFirst().orElseThrow();
         var cards = boards.findActiveCards(boardId).stream().map(BoardService::toCardResponse).toList();
         return BoardDetailResponse.builder()
                 .boardId(board.boardId())
@@ -219,9 +230,20 @@ public class BoardService {
                 .lodgingName(board.lodgingName())
                 .createdAt(board.createdAt())
                 .updatedAt(board.updatedAt())
-                .members(boardMembers)
+                .myMemberId(myMemberId)
+                .members(boardMembers.stream().map(BoardService::toMemberResponse).toList())
                 .cards(cards)
                 .build();
+    }
+
+    private void requireBoardMembership(long boardId, long userId) {
+        Boolean member = members.isMember(boardId, userId);
+        if (member == null) {
+            throw new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+        }
+        if (!member) {
+            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
+        }
     }
 
     private String validate(CreateBoardRequest request) {
