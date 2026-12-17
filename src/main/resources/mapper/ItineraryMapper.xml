@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.ItineraryMapper">
+    <select id="settings" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Settings">
+        SELECT b.day_start, b.day_end, b.lodging_place_id AS lodging_id,
+               s.trace_id, s.span_id
+        FROM candidate_set s JOIN board b ON b.board_id = s.board_id
+        WHERE s.candidate_set_id = #{setId}
+    </select>
+    <select id="places" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Place">
+        SELECT place_id, lat, lng, opening_hours_json AS hours_json
+        FROM place
+        WHERE place_id = #{lodgingId} OR place_id IN (
+            SELECT c.place_id FROM candidate_item i
+            JOIN card c ON i.card_id = c.card_id
+            WHERE i.candidate_set_id = #{setId}
+        )
+        ORDER BY place_id
+    </select>
+    <select id="forecasts" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Forecast">
+        SELECT forecast_date, weather FROM board_forecast WHERE board_id = #{boardId} ORDER BY forecast_date
+    </select>
+
+    <insert id="insertDraft" useGeneratedKeys="true" keyProperty="id" keyColumn="itinerary_id">
+        INSERT INTO itinerary (candidate_set_id, status, hard_score, medium_score, soft_score,
+                               approximate_travel, unverified_hours_json)
+        VALUES (#{setId}, 'DRAFT', #{hard}, #{medium}, #{soft}, #{approximate},
+                #{unverifiedHours}<include refid="jsonFormat"/>)
+    </insert>
+    <sql id="jsonFormat"><if test="_databaseId == 'H2'"> FORMAT JSON</if></sql>
+    <insert id="insertDays">
+        INSERT INTO itinerary_day (itinerary_id, day_no, visit_date, return_travel_min)
+        VALUES
+        <foreach collection="days" item="day" separator=",">
+            (#{id}, #{day.dayNo}, #{day.date}, #{day.returnTravelMin})
+        </foreach>
+    </insert>
+    <insert id="insertStops">
+        INSERT INTO itinerary_stop (itinerary_id, day_no, seq, card_id, card_snapshot_json, arrive_at, depart_at, travel_min)
+        VALUES
+        <foreach collection="rows" item="r" separator=",">
+            (#{id}, #{r.dayNo}, #{r.seq}, #{r.cardId}, #{r.snapshot}<include refid="jsonFormat"/>,
+             #{r.arrival}, #{r.departure}, #{r.travel})
+        </foreach>
+    </insert>
+    <insert id="insertExclusions">
+        INSERT INTO itinerary_exclusion (itinerary_id, card_id, card_snapshot_json, reason_code, template_text)
+        VALUES
+        <foreach collection="rows" item="r" separator=",">
+            (#{id}, #{r.cardId}, #{r.snapshot}<include refid="jsonFormat"/>, #{r.reason}, #{r.text})
+        </foreach>
+    </insert>
+</mapper>

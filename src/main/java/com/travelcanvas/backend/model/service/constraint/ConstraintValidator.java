@@ -24,20 +24,33 @@ public class ConstraintValidator {
         inputs.forEach(card -> cards.put(card.cardId(), card));
         var accepted = new LinkedHashSet<Condition>();
         for (var row : rows(raw)) {
-            var condition = parse(row);
-            var type = requireType(condition.type(), "INVALID_SCHEMA");
-            var params = condition.params();
-            if (!type.hasShape(params)) {
+            var rawCondition = parse(row);
+            var type = requireType(rawCondition.type(), "INVALID_SCHEMA");
+            if (!type.hasShape(rawCondition.params())) {
                 throw new IllegalArgumentException("INVALID_SCHEMA");
             }
+            var condition = resolve(type, rawCondition, cards, false);
+            if (condition == null) {
+                continue;
+            }
+            if ("UNSUPPORTED".equals(condition.type())) {
+                accepted.add(condition);
+                continue;
+            }
+            var params = condition.params();
             // 외부에는 여행 기간을 보내지 않고 마지막 날을 서버에서 확정한다.
             if (type == ConstraintType.DAY_PIN && ConstraintType.number(params, "day") == -1) {
                 params = Map.of("day", tripDays);
             }
-            if (!type.inRange(params, tripDays) || !hasEvidence(type, condition, cards, false)) {
+            if (!type.inRange(params, tripDays)) {
                 continue;
             }
-            accepted.add(new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan()));
+            var proposal = new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan());
+            // 같은 시간대의 인용 범위만 달라졌다면 사용자가 한 번에 수정할 수 있도록 한 건만 저장한다.
+            if (type != ConstraintType.TIME_WINDOW || accepted.stream().noneMatch(
+                    existing -> existing.sameSubject(proposal) && existing.params().equals(proposal.params()))) {
+                accepted.add(proposal);
+            }
         }
         return List.copyOf(accepted);
     }
@@ -86,11 +99,13 @@ public class ConstraintValidator {
     }
 
     /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
-    boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
+    Condition resolve(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
-        return card != null && card.nameDesc() != null && span != null && !span.isBlank()
-                && span.codePointCount(0, span.length()) <= 100 && card.nameDesc().contains(span)
-                && type.supports(condition, cards, userEdit);
+        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
+                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
+            return null;
+        }
+        return type.resolve(condition, cards, userEdit);
     }
 }

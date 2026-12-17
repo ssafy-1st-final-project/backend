@@ -19,28 +19,16 @@ enum ConstraintType {
         }
 
         @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            var windows = TimeWindows.find(cards.get(item.cardId()), item.sourceSpan());
-            return windows.size() == 1 && (userEdit || windows.getFirst().params().equals(item.params()));
-        }
-
-        @Override
         boolean sameProposal(Condition edit, Condition proposal, Input card) {
             // PATCH 이후의 시각은 원문과 다를 수 있으므로 인용한 구절의 원래 시간대를 비교한다.
-            return TimeWindows.find(card, edit.sourceSpan()).stream()
-                    .anyMatch(window -> window.params().equals(proposal.params()));
+            return TimeExpression.find(card).stream().anyMatch(expression -> expression.quotedBy(card, edit)
+                    && expression.value().params().equals(proposal.params()));
         }
     },
     DAY_PIN(integer("day")) {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
             return number(params, "day") >= 1 && number(params, "day") <= tripDays;
-        }
-
-        @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            return NumericEvidence.supportsDay(cards.get(item.cardId()).nameDesc(), item.sourceSpan(),
-                    number(item.params(), "day"), userEdit);
         }
 
         @Override
@@ -56,12 +44,6 @@ enum ConstraintType {
         }
 
         @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            return NumericEvidence.supportsDuration(cards.get(item.cardId()).nameDesc(), item.sourceSpan(),
-                    number(item.params(), "minutes"));
-        }
-
-        @Override
         boolean sameProposal(Condition edit, Condition proposal, Input card) {
             // 규칙 모드의 기본값은 기존에 편집한 명시적 체류시간을 대체하지 않는다.
             return proposal.sourceSpan() == null
@@ -72,13 +54,6 @@ enum ConstraintType {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
             return number(params, "afterCardId") > 0;
-        }
-
-        @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            var target = cards.get(number(item.params(), "afterCardId"));
-            return ConstraintEvidence.orderSpan(cards.get(item.cardId()), target,
-                    cards.values(), item.sourceSpan()) != null;
         }
 
         @Override
@@ -111,9 +86,21 @@ enum ConstraintType {
         return hasShape(params);
     }
 
-    boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-        return preference == null
-                || preference.find(cards.get(item.cardId()), item.sourceSpan(), cards.values()) != null;
+    Condition resolve(Condition item, Map<Long, Input> cards, boolean userEdit) {
+        var card = cards.get(item.cardId());
+        return switch (this) {
+            case DAY_PIN, TIME_WINDOW, MEAL_SLOT, DURATION ->
+                    TimeExpression.resolve(card, cards.values(), item, userEdit);
+            case WEATHER -> ConstraintEvidence.appliesToCard(card, item.sourceSpan(), cards.values()) ? item : null;
+            case MUST_VISIT, NICE_TO_HAVE, AVOID ->
+                    preference.find(card, item.sourceSpan(), cards.values()) != null ? item : null;
+            case ORDER -> {
+                var target = cards.get(number(item.params(), "afterCardId"));
+                var span = ConstraintEvidence.orderSpan(card, target, cards.values(), item.sourceSpan());
+                yield span == null ? null : item;
+            }
+            case UNSUPPORTED -> item;
+        };
     }
 
     boolean sameProposal(Condition edit, Condition proposal, Input card) {

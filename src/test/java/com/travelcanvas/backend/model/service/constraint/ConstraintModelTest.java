@@ -81,6 +81,26 @@ class ConstraintModelTest {
     }
 
     @Test
+    void keepsEachDateWithItsOwnTimeInAnAlternative() {
+        String alternatives = "1일차 오전 또는 2일차 오후에";
+        var card = new Input(1, "관광지", alternatives + " 30분", null);
+        assertThat(interpret(List.of(card))).containsExactlyInAnyOrder(
+                new Condition("UNSUPPORTED", 1, Map.of(), alternatives),
+                new Condition("DURATION", 1, Map.of("minutes", 30), "30분"));
+    }
+
+    @Test
+    void distinguishesTimeSpentVisitingFromWaitingTravellingAndClockMinutes() {
+        var candidates = List.of(
+                new Input(1, "관광지", "대기 2시간, 관람 30분", null),
+                new Input(2, "관광지", "오후 2시 30분부터 4시 10분까지", null),
+                new Input(3, "관광지", "이동시간 50분, 체류 1시간", null));
+        assertThat(interpret(candidates)).filteredOn(c -> c.type().equals("DURATION")).containsExactly(
+                new Condition("DURATION", 1, Map.of("minutes", 30), "30분"),
+                new Condition("DURATION", 3, Map.of("minutes", 60), "1시간"));
+    }
+
+    @Test
     void keepsExplicitTimeAndDurationValues() {
         var cards = List.of(new Input(1, "관광지", "2일차 오전 10:00~11:00, 30분", null),
                 new Input(2, "관광지", "2시간은 있어야 해", null));

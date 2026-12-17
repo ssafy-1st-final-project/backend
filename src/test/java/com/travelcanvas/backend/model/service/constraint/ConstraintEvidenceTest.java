@@ -7,6 +7,7 @@ import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +76,10 @@ class ConstraintEvidenceTest {
             "예약 필수, 필수",
             "사전 예약은 필수, 필수",
             "여긴 꼭 예약해야 해, 꼭",
+            "예약은 미리 꼭 해야 해, 꼭",
+            "주차권 필수, 필수",
             "우도는 꼭 가자, 꼭",
+            "꼭 우도에 가자, 꼭",
             "여기 꼭 갈 필요는 없어, 꼭",
             "무조건 갈 필요가 없어, 무조건"
     })
@@ -83,6 +87,31 @@ class ConstraintEvidenceTest {
         var inputs = cards(text);
         assertThat(stubRows(inputs)).extracting(Condition::type).doesNotContain("MUST_VISIT");
         assertThat(validate(inputs, mustVisit(text), mustVisit(quote))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"여긴 무조건", "섭지코지는 필수", "방문 필수", "꼭 섭지코지에 가자", "꼭 들르자"})
+    void keepsExplicitVisitsAndShortPreferences(String text) {
+        var inputs = cards(text);
+        assertThat(stubRows(inputs)).extracting(Condition::type).containsExactly("MUST_VISIT");
+        assertThat(validate(inputs, mustVisit(text))).containsExactly(mustVisit(text));
+    }
+
+    @Test
+    void checksBothSidesOfTheQuoteInItsOwnClause() {
+        var inputs = cards("우도는 첫날 오전. 여긴 둘째 날 오후. 저녁에 성산일출봉");
+        var current = inputs.getFirst();
+        assertThat(ConstraintEvidence.appliesToCard(current, "오전", inputs)).isFalse();
+        assertThat(ConstraintEvidence.appliesToCard(current, "둘째 날 오후", inputs)).isTrue();
+        assertThat(ConstraintEvidence.appliesToCard(current, "저녁에", inputs)).isFalse();
+    }
+
+    @Test
+    void onlyKeepsTheOccurrenceThatBelongsToTheCurrentCard() {
+        var inputs = cards("시간 되면 우도에 가자. 여긴 시간 되면");
+        var other = new Condition("NICE_TO_HAVE", 1, Map.of(), "시간 되면 우도에 가자");
+        var current = new Condition("NICE_TO_HAVE", 1, Map.of(), "여긴 시간 되면");
+        assertThat(validate(inputs, other, current)).containsExactly(current);
     }
 
     @Test

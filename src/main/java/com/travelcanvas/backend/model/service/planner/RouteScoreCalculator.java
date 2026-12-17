@@ -1,14 +1,13 @@
 package com.travelcanvas.backend.model.service.planner;
 
-import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 
 import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.calculator.EasyScoreCalculator;
 import com.travelcanvas.backend.model.service.planner.Itinerary.Stop;
 import com.travelcanvas.backend.model.service.planner.RoutePlan.Route;
-import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 
 public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan, HardMediumSoftScore> {
 
@@ -16,15 +15,34 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
     public HardMediumSoftScore calculateScore(RoutePlan plan) {
         long violations = 0;
         long travel = 0;
-        int skipped = plan.candidates.size();
+        var positions = new HashMap<Long, Integer>();
         for (var route : plan.routes) {
-            var totals = simulate(plan.trip, route, null);
+            var totals = simulate(plan, route, null);
             violations += totals.violations();
             travel += totals.travel();
-            skipped -= route.visits.size();
+            for (var card : route.visits) {
+                positions.put(card.cardId(), positions.size());
+            }
         }
-        // A0에는 해석된 필수 조건이 없다. 같은 방문 수에서만 이동시간이 순위를 가른다.
-        return HardMediumSoftScore.of(-violations, 0, -travel - skipped * skipPenalty(plan.trip));
+        for (var order : plan.rules.orders()) {
+            var before = positions.get(order.cardId());
+            var after = positions.get(order.afterCardId());
+            if (before != null && after != null && before >= after) {
+                violations++;
+            }
+        }
+        long missingRequired = 0;
+        long penalty = 0;
+        for (var card : plan.candidates) {
+            var visit = plan.rules.get(card);
+            if (positions.containsKey(card.cardId())) {
+                penalty += Math.max(0, -visit.weight());
+            } else {
+                missingRequired += visit.required() ? 1 : 0;
+                penalty += Math.max(0, visit.weight());
+            }
+        }
+        return HardMediumSoftScore.of(-violations, -missingRequired, -travel - penalty * skipPenalty(plan.trip));
     }
 
     /** 실행 가능한 여행의 총 이동시간 상한보다 1분 큰 미배정 벌점. */
@@ -33,7 +51,8 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
     }
 
     /** 각 방문이 한 운영 구간 안에 들어갈 때까지 대기한다. 최종 경로에서만 시각을 수집한다. */
-    static Totals simulate(Trip trip, Route route, List<Stop> stops) {
+    static Totals simulate(RoutePlan plan, Route route, List<Stop> stops) {
+        var trip = plan.trip;
         long previous = trip.lodgingId();
         int time = trip.activity().startMinute();
         int travel = 0;
@@ -42,8 +61,9 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
             int leg = trip.travel(previous, card.placeId());
             travel += leg;
             time += leg;
-            int duration = card.duration();
-            int earliest = earliestStart(card, route.date, time);
+            var visit = plan.rules.get(card);
+            int duration = visit.duration();
+            int earliest = visit.earliestStart(route.date, time);
             if (earliest == Integer.MAX_VALUE) {
                 violations++;
             } else {
@@ -60,17 +80,6 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
             violations++;
         }
         return new Totals(violations, travel + back, back);
-    }
-
-    static int earliestStart(Candidate card, LocalDate date, int arrival) {
-        int earliest = Integer.MAX_VALUE;
-        for (var window : card.hours().get(date)) {
-            int start = Math.max(arrival, window.startMinute());
-            if (start + card.duration() <= window.endMinute()) {
-                earliest = Math.min(earliest, start);
-            }
-        }
-        return earliest;
     }
 
     static LocalTime clock(int minute) {

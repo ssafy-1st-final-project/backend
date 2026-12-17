@@ -76,6 +76,13 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/constraints']"
                         + ".post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.responses['400']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/itineraries']"
+                        + ".post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/itineraries']"
+                        + ".post.responses['422'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/PlanConflictResponse"))
+                .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/itineraries']"
+                        + ".post.responses['503'].description").value("ERR_ROUTING_UNAVAILABLE"))
                 .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.security[0].csrfToken")
                         .isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/arrangements'].post.security[0].csrfToken")

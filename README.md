@@ -216,10 +216,26 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 예를 들어 음식·카페 카드에 ‘성산 흑돼지, 저녁에’를 입력하면 스텁이 ‘저녁에’를 근거로 17~21시 시간대를 제안합니다. 체류시간을 지정하지 않아 카테고리 기본값 60분도 함께 반환합니다. [조건 유형과 출력 예시](src/main/resources/prompts/interpret-v1.txt)를 참고하세요.
 
 - 모델이 반환한 조건은 해당 후보의 원문에 있는 근거와 유효한 값을 요구합니다. 잘못된 참조와 근거는 버립니다. `UNSUPPORTED`는 비활성 상태로 표시합니다. 사용자는 시간대와 날짜 값을 변경하거나 적용할 조건을 끌 수 있습니다.
+- 스텁과 모델 응답 검증은 날짜·시간대·식사·체류시간의 근거를 원문에서 같은 방식으로 찾습니다. ‘첫날 또는 둘째 날, 관람 30분’에서는 날짜 선택지만 `UNSUPPORTED`로 표시하고 관람 30분은 적용합니다. 한 카드에서 같은 시간대가 여러 번 제안되면 한 번만 저장합니다.
 - `RULE_ONLY`의 `reason`은 설명 없음(`NO_TEXT`), 비용 한도(`BUDGET_BLOCKED`), 모델 실패(`MODEL_FAILED`), 스키마 오류로 한 번 재시도한 뒤에도 실패(`INVALID_OUTPUT`)를 구분합니다. 기본 체류시간은 `CATEGORY_RULE`로 남습니다.
 - 모델 호출 중에는 보드 잠금을 해제합니다. 저장할 때 보드 멤버십, 후보와 버전을 다시 확인합니다. 카드의 카테고리·설명·장소를 바꾸면 해석을 갱신해야 합니다. `409 ERR_CANDIDATE_SET_STALE`이면 후보 상태를 다시 확인하세요.
 - 재해석하면 자동 조건만 교체합니다. 사용자가 끄거나 수정한 조건은 규칙 모드에서도 기존 ID·값·활성 여부를 유지합니다. 근거·참조·값이 유효하지 않은 수정은 `retired_at`을 기록해 현재 조건에서 제외합니다. 현재 조건을 읽을 때는 `conditions_revision = revision`이고 `retired_at IS NULL`인 행만 사용합니다.
 - 선호 조건은 원문에서 선호를 드러내는 표현과 부정 여부를 확인합니다. 방문 순서는 원문 속 장소명 전체를 대조합니다. 예를 들어 ‘갔다가 성산일출봉’에서 ‘성산’을 별도 목적지로 추가하지 않습니다.
+
+## 일정 초안 계산 (F12)
+
+보드 멤버가 조건을 확인한 뒤 CSRF 헤더와 함께 `POST /api/v1/candidate-sets/{candidateSetId}/itineraries`를 본문 없이 호출합니다. 해석이 끝난 후보의 최신 활성 조건을 사용하며 모델을 다시 호출하지 않습니다. 성공하면 `201`과 새 초안, 날짜별 방문·복귀 시간, 제외된 카드의 사유 코드와 설명을 반환합니다.
+
+- 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 입력이 바뀌면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
+- [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소 ID와 중복을 제거한 후보 장소 ID를 받아 출발지 ID, 방향별 이동시간(분), 근사 여부를 제공합니다. 숙소 ID가 `null`이면 출발지는 제주공항입니다. 현재 경로 모듈의 구현 빈은 연결 전입니다. 이동 구간이 필요한데 행렬을 받지 못하거나 구간이 빠졌다면 초안을 저장하지 않고 `503 ERR_ROUTING_UNAVAILABLE`을 반환합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.
+- [V9](src/main/resources/db/migration/V9__create_itineraries.sql)는 시나리오별 예보와 초안 저장 테이블을 추가합니다. `board_forecast`에 예보가 없으면 날씨 조건을 확인하지 못한 후보에 `WEATHER_UNKNOWN`을 표시합니다.
+- 독립 채점기는 초안 저장 전에 시간·순서 위반과 카드 누락·중복을 확인합니다. 점수와 제외 사유의 일치 여부는 평가 시에만 계산합니다. 필수 방문 미배정은 중간 점수에서 1점, 선호 미방문은 기본 미배정 벌점의 두 배, 회피 희망 방문은 기본 미배정 벌점만큼 차감합니다. 가중치는 팀 검토 전 개발용입니다.
+
+JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리를 검증할 수 있습니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=Itinerary*Test,OpeningHoursTest,ConstraintConcurrencyIntegrationTest,PlanScorerTest" test
+```
 
 ## AI 단계 추적과 비용 기록
 

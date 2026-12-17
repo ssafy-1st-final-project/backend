@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import com.travelcanvas.backend.exception.RoutingUnavailableException;
 import com.travelcanvas.backend.model.service.constraint.CategoryRules;
 
 /** A0 입력에는 이름·설명과 해석 결과를 받지 않는다. 이동시간은 장소 ID 간 방향별 분 단위다. */
@@ -42,7 +43,7 @@ public record Trip(LocalDate startDate, int dayCount, Window activity, long lodg
             var row = Map.copyOf(travelMinutes.getOrDefault(from, Map.of()));
             for (long to : places) {
                 if (from != to && (row.getOrDefault(to, -1) < 0 || row.get(to) > 1440)) {
-                    throw new IllegalArgumentException("숙소와 후보 사이의 방향별 이동시간을 확인하세요.");
+                    throw new RoutingUnavailableException();
                 }
             }
             matrix.put(from, row);
@@ -66,9 +67,10 @@ public record Trip(LocalDate startDate, int dayCount, Window activity, long lodg
         }
     }
 
+    /** 초 단위 활동시간을 분 단위로 좁히면 시작과 종료가 같은 빈 구간이 될 수 있다. */
     public record Window(LocalTime start, LocalTime end) {
         public Window {
-            if (!start.isBefore(end) || start.getSecond() != 0 || end.getSecond() != 0
+            if (start.isAfter(end) || start.getSecond() != 0 || end.getSecond() != 0
                     || start.getNano() != 0 || end.getNano() != 0) {
                 throw new IllegalArgumentException("같은 날의 분 단위 시작·종료 시각을 지정하세요.");
             }

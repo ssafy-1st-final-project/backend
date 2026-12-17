@@ -15,9 +15,12 @@ import com.travelcanvas.backend.model.service.planner.Itinerary.Reason;
 import com.travelcanvas.backend.model.service.planner.Itinerary.Score;
 import com.travelcanvas.backend.model.service.planner.Itinerary.Stop;
 import com.travelcanvas.backend.model.service.planner.PlannerFixtures;
+import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.Trip.Window;
+import com.travelcanvas.backend.model.service.planner.VisitRule;
+import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -113,12 +116,39 @@ class PlanScorerTest {
     }
 
     @Test
+    void independentScorerRejectsIncorrectTimesDatesWeatherAndOrderEvenWithPerfectReportedScore() {
+        var date = LocalDate.of(2027, 1, 15);
+        var activity = new Window(LocalTime.of(9, 0), LocalTime.of(21, 0));
+        var hours = Map.of(date, List.of(activity), date.plusDays(1), List.of(activity));
+        var cards = List.of(new Candidate(1, "관광지", 1L, hours), new Candidate(2, "관광지", 1L, hours));
+        var trip = new Trip(date, 2, activity, 1, cards, Map.of());
+        var input = new PlanningInput(trip, List.of(new VisitRule.DayPin(1, 1, 2),
+                new VisitRule.TimeWindow(2, 1, new Window(LocalTime.of(10, 0), LocalTime.NOON)),
+                new VisitRule.WeatherRequirement(3, 1, Weather.RAIN), new VisitRule.Order(4, 2, 1),
+                new VisitRule.Stay(5, 2, 120), new VisitRule.MealSlot(6, 2, VisitRule.Meal.DINNER)),
+                Map.of(date, Weather.CLEAR));
+        var first = new Stop(1, LocalTime.of(9, 0), LocalTime.of(10, 0), 0);
+        var second = new Stop(2, LocalTime.of(10, 0), LocalTime.of(11, 0), 0);
+        var submitted = new Itinerary(List.of(new Day(date, List.of(first, second), 0),
+                new Day(date.plusDays(1), List.of(), 0)), List.of(), new Score(0, 0, 0));
+
+        var grade = scorer.evaluate(input, submitted);
+        assertThat(scorer.feasible(input, submitted)).isFalse();
+        assertThat(grade.feasible()).isFalse();
+        assertThat(grade.findings()).extracting(Finding::violation).containsExactlyInAnyOrder(
+                Violation.DAY_PIN, Violation.TIME_WINDOW, Violation.WEATHER,
+                Violation.DURATION, Violation.MEAL_SLOT, Violation.ORDER);
+    }
+
+    @Test
     void distinguishesIncorrectReasonsFromInfeasibleTimelines() {
         var trip = PlannerFixtures.singleVisit(21);
         var day = new Day(trip.startDate(), List.of(), 0);
         var exclusions = List.of(new Exclusion(101, Reason.CLOSED));
-        var grade = scorer.evaluate(trip, new Itinerary(List.of(day), exclusions, new Score(0, 0, 0)));
+        var submitted = new Itinerary(List.of(day), exclusions, new Score(0, 0, 0));
+        var grade = scorer.evaluate(trip, submitted);
 
+        assertThat(scorer.feasible(PlanningInput.baseline(trip), submitted)).isTrue();
         assertThat(grade.feasible()).isTrue();
         assertThat(grade.excluded()).isOne();
         assertThat(grade.correctReasons()).isZero();

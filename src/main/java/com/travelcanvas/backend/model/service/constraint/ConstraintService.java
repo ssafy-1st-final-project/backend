@@ -136,7 +136,7 @@ public class ConstraintService {
                 .noneMatch(proposal -> type.sameProposal(edit, proposal, card))) {
             return false;
         }
-        return validator.hasEvidence(type, edit, cards, true);
+        return edit.equals(validator.resolve(type, edit, cards, true));
     }
 
     /** 근거와 소속 카드는 서버의 원본을 사용하고 사용자가 수정한 값과 출처만 갱신한다. */

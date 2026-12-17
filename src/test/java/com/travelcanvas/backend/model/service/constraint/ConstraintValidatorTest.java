@@ -153,6 +153,38 @@ class ConstraintValidatorTest {
     }
 
     @Test
+    void requiresNumericEvidenceFromTheVisitItself() {
+        var card = new Input(1, "체험", "둘째 날, 대기 2시간, 체험 1시간 30분", null);
+        var valid = new Condition("DURATION", 1, Map.of("minutes", 90), "체험 1시간 30분");
+        assertThat(validate(List.of(valid,
+                new Condition("DURATION", 1, Map.of("minutes", 30), "체험"),
+                new Condition("DURATION", 1, Map.of("minutes", 120), "2시간"),
+                new Condition("DAY_PIN", 1, Map.of("day", 2), "체험")), List.of(card))).containsExactly(valid);
+    }
+
+    @Test
+    void checksTheMeaningAtOneOccurrenceRegardlessOfQuoteLength() {
+        var input = List.of(new Input(1, "관광지", "첫날 말고 둘째 날 또는 셋째 날에 가자", null));
+        var choice = new Condition("UNSUPPORTED", 1, Map.of(), "둘째 날 또는 셋째 날");
+        assertThat(validate(List.of(new Condition("DAY_PIN", 1, Map.of("day", 1), "첫날 말고"),
+                new Condition("DAY_PIN", 1, Map.of("day", 3), "셋째 날에 가자")), input)).containsExactly(choice);
+        var cards = List.of(new Input(1, "관광지", "우도는 30분. 여긴 대기 30분", "섭지코지"),
+                new Input(2, "관광지", null, "우도"));
+        assertThat(validate(List.of(new Condition("DURATION", 1, Map.of("minutes", 30), "30분")), cards))
+                .isEmpty();
+    }
+
+    @Test
+    void attributesOnlyConditionsAboutTheCurrentCard() {
+        var source = new Input(1, "관광지", "우도는 첫날 오전. 여긴 둘째 날 오후", "섭지코지");
+        var input = List.of(source, new Input(2, "관광지", null, "우도"));
+        var secondDay = new Condition("DAY_PIN", 1, Map.of("day", 2), "둘째 날");
+        var afternoon = new Condition("TIME_WINDOW", 1, Map.of("start", "12:00", "end", "17:00"), "오후");
+        var raw = ConstraintModel.stub(json).call("", json.writeValueAsString(input));
+        assertThat(validator.validate(raw.json(), input, 3)).containsExactlyInAnyOrder(secondDay, afternoon);
+    }
+
+    @Test
     void rejectsUntrustedParamsWithoutCoercionOrOverflow() {
         validator.validateParams("DAY_PIN", Map.of("day", 3), 3);
         validator.validateParams("TIME_WINDOW", Map.of("start", "00:00", "end", "23:59"), 3);

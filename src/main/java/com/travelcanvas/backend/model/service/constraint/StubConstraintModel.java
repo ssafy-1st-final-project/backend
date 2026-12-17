@@ -15,9 +15,6 @@ final class StubConstraintModel implements ConstraintModel {
     private static final List<Rule> RULES = List.of(
             new Rule("WEATHER", "비가?\\s*오면", Map.of("weather", "RAIN")),
             new Rule("WEATHER", "맑으면", Map.of("weather", "CLEAR")),
-            new Rule("MEAL_SLOT", "아침(?:은|식사)", Map.of("slot", "BREAKFAST")),
-            new Rule("MEAL_SLOT", "점심(?:은|에|식사)?", Map.of("slot", "LUNCH")),
-            new Rule("MEAL_SLOT", "저녁(?:은|식사)", Map.of("slot", "DINNER")),
             new Rule("UNSUPPORTED", "분위기\\s*좋(?:은\\s*데로?|을\\s*때)|알아서\\s*추천", Map.of()));
     private final JsonMapper json;
 
@@ -43,8 +40,7 @@ final class StubConstraintModel implements ConstraintModel {
                 }
             }
             RULES.forEach(rule -> rule.match(text, id, result));
-            NumericEvidence.addDayAndDuration(card, result);
-            result.addAll(TimeWindows.find(card, text));
+            TimeExpression.find(card).forEach(expression -> result.add(expression.value()));
             for (var target : cards) {
                 String span = ConstraintEvidence.orderSpan(card, target, cards, text);
                 if (span != null) {
