@@ -128,10 +128,6 @@ public class ConstraintService {
         if (card == null) {
             return false;
         }
-        // 기본 체류시간에 대한 수정은 같은 기본값이 다시 제안된 경우에만 유효하다.
-        if (edit.sourceSpan() == null) {
-            return type == ConstraintType.DURATION && generated.contains(edit);
-        }
         if (type == ConstraintType.DURATION && generated.stream().filter(edit::sameSubject)
                 .noneMatch(proposal -> type.sameProposal(edit, proposal, card))) {
             return false;
@@ -158,6 +154,9 @@ public class ConstraintService {
     }
 
     private Item edit(Item item, UpdateConstraintRequest request, int tripDays) {
+        if ("DURATION".equals(item.type()) && item.sourceSpan() == null) {
+            throw new ConstraintException(Reason.VALIDATION, "카테고리 기본 체류시간은 변경할 수 없습니다.");
+        }
         var enabled = request.enabled();
         var params = request.params();
         if ("UNSUPPORTED".equals(item.type()) || (enabled == null && params == null)

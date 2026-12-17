@@ -1,7 +1,6 @@
 package com.travelcanvas.backend.controller;
 
 import java.util.List;
-import java.util.Map;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
@@ -249,6 +248,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void preservesUserWindowAndDisabledDurationThroughRetriesAndBudgetBlock() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 1시간 30분' WHERE card_id = 842");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long window = constraintId(setId, "TIME_WINDOW");
@@ -272,6 +272,7 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints.length()").value(3))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("18:00")))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].origin", contains("USER")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)))
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(false)));
         assertThat(jdbc.queryForList("""
                 SELECT constraint_id FROM constraint_item
@@ -298,6 +299,8 @@ class ConstraintIntegrationTest {
 
     @Test
     void keepsOnlyUserConditionsWhenEverythingIsEditedAndTraceIsMissing() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '저녁에 30분' WHERE card_id = 841");
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 1시간' WHERE card_id = 842");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         jdbc.update("UPDATE candidate_set SET trace_id = NULL, span_id = NULL WHERE candidate_set_id = ?", setId);
@@ -418,46 +421,78 @@ class ConstraintIntegrationTest {
     }
 
     @Test
-    void keepsADisabledExplicitStayWhenTheModelFails() throws Exception {
-        jdbc.update("UPDATE card SET name_desc = '체험 1시간 30분' WHERE card_id = 842");
+    void categoryDurationIsReadOnlyAndRejectedEditsDoNotChangeTheRevision() throws Exception {
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
-        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
-
-        doReturn(new ConstraintModel.Answer("{}", 0, 0)).when(model).call(anyString(), anyString());
-        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reason").value("INVALID_OUTPUT"))
-                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("USER")))
-                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)))
-                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(false)));
-        assertThat(durationId(setId)).isEqualTo(id);
+        long revision = revision(setId);
+        for (String body : List.of("{\"enabled\":false}", "{\"enabled\":true}", "{\"params\":{\"minutes\":20}}")) {
+            submit(member, patch(EDIT, id).content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ERR_VALIDATION"));
+        }
+        assertThat(revision(setId)).isEqualTo(revision);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ? AND origin = 'CATEGORY_RULE'
+                AND enabled = TRUE AND source_span IS NULL
+                """, Long.class, id)).isOne();
     }
 
     @Test
-    void explicitDurationReplacesADisabledCategoryDefault() throws Exception {
-        assertNewDuration(45, "2시간은 있어야 해", 120);
+    void reinterpretingRetiresAnOldDisabledDefaultAndRestoresTheCategoryRule() throws Exception {
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = durationId(setId);
+        jdbc.update("UPDATE constraint_item SET origin = 'USER', enabled = FALSE WHERE constraint_id = ?", id);
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("CATEGORY_RULE")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(true)));
+        assertRetired(id, false);
+    }
+
+    @Test
+    void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = durationId(setId);
+        assertMarketVisit(setId, "11:00");
+
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.origin").value("USER"))
+                .andExpect(jsonPath("$.params.minutes").value(120));
+        assertMarketVisit(setId, "09:45");
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(false)));
+        assertMarketVisit(setId, "09:45");
+
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isOk());
+        assertMarketVisit(setId, "11:00");
+    }
+
+    private void assertMarketVisit(long setId, String departure) throws Exception {
+        submit(member, post("/api/v1/candidate-sets/{setId}/itineraries", setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.days[*].stops[*].cardId", contains(842)))
+                .andExpect(jsonPath("$.days[*].stops[*].arriveAt", contains("09:00")))
+                .andExpect(jsonPath("$.days[*].stops[*].departAt", contains(departure)));
     }
 
     @Test
     void minutesInsideALongerDurationDoNotKeepAnObsoleteEdit() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '체험 30분' WHERE card_id = 842");
-        assertNewDuration(30, "체험 1시간 30분", 90);
-    }
-
-    private void assertNewDuration(int previous, String description, int minutes) throws Exception {
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(previous)));
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(30)));
         long id = durationId(setId);
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/842").content(json.writeValueAsString(
-                Map.of("version", 0, "nameDesc", description)))).andExpect(status().isOk());
+        submit(member, patch("/api/v1/cards/842").content("""
+                {"version":0,"nameDesc":"체험 1시간 30분"}
+                """)).andExpect(status().isOk());
 
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("LLM")))
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(true)))
-                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(minutes)));
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)));
         assertRetired(id, false);
     }
 
