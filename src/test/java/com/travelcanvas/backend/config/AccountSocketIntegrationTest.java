@@ -182,28 +182,45 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
-    void concurrentInviteRequestsReturnOneMembership() throws Exception {
-        var board = createBoard(register("socket_inviter"));
+    void concurrentInviteRequestsReturnOneMembershipAndNotifyTheBoardOnce() throws Exception {
+        long ownerId = register("socket_inviter");
+        var board = createBoard(ownerId);
+        var otherBoard = createBoard(ownerId);
         long userId = register("socket_invitee");
         var path = "/invites/" + board.inviteToken() + "/members";
-        try (var first = browser(); var second = browser()) {
+        try (var owner = browser(); var first = browser(); var second = browser()) {
+            login(owner, "socket_inviter");
             login(first, "socket_invitee");
             login(second, "socket_invitee");
-            var firstRequest = changeRequest(first, "POST", path, "application/json", "");
-            var secondRequest = changeRequest(second, "POST", path, "application/json", "");
-            var firstJoin = first.sendAsync(firstRequest, HttpResponse.BodyHandlers.ofString());
-            var secondJoin = second.sendAsync(secondRequest, HttpResponse.BodyHandlers.ofString());
-            var firstResponse = firstJoin.get(5, TimeUnit.SECONDS);
-            var secondResponse = secondJoin.get(5, TimeUnit.SECONDS);
-            assertThat(List.of(firstResponse.statusCode(), secondResponse.statusCode()))
-                    .containsExactlyInAnyOrder(200, 201);
-            assertThat(firstResponse.body()).isEqualTo(secondResponse.body());
-            var joined = json.readValue(firstResponse.body(), JoinBoardResponse.class);
-            assertThat(joined.boardId()).isEqualTo(board.boardId());
-            assertThat(joined.role()).isEqualTo("MEMBER");
-            assertThat(jdbc.queryForList("""
-                    SELECT member_id FROM member WHERE board_id = ? AND user_id = ?
-                    """, Long.class, board.boardId(), userId)).containsExactly(joined.memberId());
+            try (var socket = connect(owner)) {
+                socket.subscribe("join-board", topic(board.boardId()));
+                socket.subscribe("unrelated-board", topic(otherBoard.boardId()));
+                awaitSubscriptions(topic(board.boardId()), "join-board");
+                awaitSubscriptions(topic(otherBoard.boardId()), "unrelated-board");
+
+                var firstRequest = changeRequest(first, "POST", path, "application/json", "");
+                var secondRequest = changeRequest(second, "POST", path, "application/json", "");
+                var firstJoin = first.sendAsync(firstRequest, HttpResponse.BodyHandlers.ofString());
+                var secondJoin = second.sendAsync(secondRequest, HttpResponse.BodyHandlers.ofString());
+                var firstResponse = firstJoin.get(5, TimeUnit.SECONDS);
+                var secondResponse = secondJoin.get(5, TimeUnit.SECONDS);
+                assertThat(List.of(firstResponse.statusCode(), secondResponse.statusCode()))
+                        .containsExactlyInAnyOrder(200, 201);
+                assertThat(firstResponse.body()).isEqualTo(secondResponse.body());
+                var joined = json.readValue(firstResponse.body(), JoinBoardResponse.class);
+                assertThat(joined.boardId()).isEqualTo(board.boardId());
+                assertThat(joined.role()).isEqualTo("MEMBER");
+                assertThat(jdbc.queryForList("""
+                        SELECT member_id FROM member WHERE board_id = ? AND user_id = ?
+                        """, Long.class, board.boardId(), userId)).containsExactly(joined.memberId());
+
+                var event = receiveBoardEvent(socket, board.boardId(), "MEMBER_JOINED");
+                var detail = json.readTree(get(first, "/boards/" + board.boardId()).body());
+                assertThat(detail.get("myMemberId").asLong()).isEqualTo(joined.memberId());
+                assertThat(event.get("member")).isEqualTo(detail.at("/members/1"));
+                assertThat(event.get("member").get("nickname").asText()).isEqualTo("socket_invitee");
+                socket.expectNoMessage();
+            }
         }
     }
 
@@ -294,12 +311,16 @@ class AccountSocketIntegrationTest {
     }
 
     private void assertCardEvent(StompSocket socket, long boardId, String type, JsonNode card) throws Exception {
+        assertThat(receiveBoardEvent(socket, boardId, type).get("card")).isEqualTo(card);
+    }
+
+    private JsonNode receiveBoardEvent(StompSocket socket, long boardId, String type) throws Exception {
         var frame = socket.receive();
         assertThat(frame).startsWith("MESSAGE\n").contains("\ndestination:" + topic(boardId) + "\n");
         var event = json.readTree(frame.substring(frame.indexOf("\n\n") + 2, frame.lastIndexOf('\0')));
         assertThat(event.get("type").asText()).isEqualTo(type);
         assertThat(event.get("boardId").asLong()).isEqualTo(boardId);
-        assertThat(event.get("card")).isEqualTo(card);
+        return event;
     }
 
     private void expectSubscriptionDenied(HttpClient client, String destination) throws Exception {

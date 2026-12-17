@@ -15,9 +15,8 @@
         VALUES (#{boardId}, #{userId}, 'M1', TRUE)
     </insert>
 
-    <sql id="validInvite">
-        b.invite_token = #{inviteToken}
-        AND b.created_by_user_id IS NOT NULL
+    <sql id="availableInvite">
+        b.created_by_user_id IS NOT NULL
         AND (b.invite_expires_at IS NULL OR b.invite_expires_at &gt; CURRENT_TIMESTAMP)
     </sql>
 
@@ -26,19 +25,23 @@
                CASE WHEN u.deleted_at IS NOT NULL THEN '탈퇴한 사용자' ELSE u.nickname END AS creator_nickname
         FROM board b
         JOIN user_account u ON u.user_id = b.created_by_user_id
-        WHERE <include refid="validInvite"/>
+        WHERE b.invite_token = #{inviteToken} AND <include refid="availableInvite"/>
+    </select>
+
+    <select id="findShareableInviteToken" resultType="string">
+        SELECT b.invite_token FROM board b
+        WHERE b.board_id = #{boardId} AND <include refid="availableInvite"/>
     </select>
 
     <select id="lockInvitedBoard" resultType="java.lang.Long" flushCache="true" useCache="false">
         SELECT b.board_id FROM board b
-        WHERE <include refid="validInvite"/>
+        WHERE b.invite_token = #{inviteToken} AND <include refid="availableInvite"/>
         FOR UPDATE
     </select>
 
-    <select id="findMembership" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Membership">
-        SELECT member_id, CASE WHEN is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`
-        FROM member
-        WHERE board_id = #{boardId} AND user_id = #{userId}
+    <select id="findMembership" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Member">
+        <include refid="memberDetails"/>
+        WHERE m.board_id = #{boardId} AND m.user_id = #{userId}
     </select>
 
     <select id="nextAliasNumber" resultType="int">
@@ -94,12 +97,16 @@
         )
     </select>
 
-    <select id="findMembers" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Member">
-        SELECT m.member_id,
+    <sql id="memberDetails">
+        SELECT m.member_id, m.user_id,
                CASE WHEN u.deleted_at IS NOT NULL THEN '탈퇴한 사용자' ELSE COALESCE(u.nickname, m.alias) END AS nickname,
                CASE WHEN m.is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`
         FROM member m
         LEFT JOIN user_account u ON u.user_id = m.user_id
+    </sql>
+
+    <select id="findMembers" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Member">
+        <include refid="memberDetails"/>
         WHERE m.board_id = #{boardId}
         ORDER BY m.member_id
     </select>

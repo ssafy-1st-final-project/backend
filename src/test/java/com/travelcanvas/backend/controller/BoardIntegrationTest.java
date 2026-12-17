@@ -143,11 +143,40 @@ class BoardIntegrationTest {
                 .andExpect(jsonPath("$.region").value("JEJU"))
                 .andExpect(jsonPath("$.startDate").value("2027-01-15"))
                 .andExpect(jsonPath("$.endDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.myMemberId").isNumber())
                 .andExpect(jsonPath("$.members[0].nickname").value("생성자"))
                 .andExpect(jsonPath("$.members[0].role").value("CREATOR"))
                 .andExpect(jsonPath("$.cards").isEmpty());
         create(creator, TRIP).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.inviteToken").value(not(created.inviteToken())));
+    }
+
+    @Test
+    void sharesTheExistingInviteOnlyWithBoardMembers() throws Exception {
+        var creator = session(601);
+        var invitee = session(602);
+        var response = create(creator, TRIP).andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
+        var sharePath = DETAIL + "/invite";
+        long boardId = created.boardId();
+
+        mvc.perform(get(sharePath, boardId)).andExpect(status().isUnauthorized());
+        mvc.perform(get(sharePath, boardId).session(invitee))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        mvc.perform(get(sharePath, boardId).session(creator))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.inviteToken").value(created.inviteToken()));
+
+        join(invitee, created.inviteToken()).andExpect(status().isCreated());
+        mvc.perform(get(sharePath, boardId).session(invitee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteToken").value(created.inviteToken()));
+        mvc.perform(get(DETAIL, boardId).session(invitee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteToken").doesNotExist())
+                .andExpect(jsonPath("$.members[1].userId").doesNotExist());
     }
 
     @Test
@@ -271,6 +300,9 @@ class BoardIntegrationTest {
                 UPDATE board SET invite_expires_at = CURRENT_TIMESTAMP - INTERVAL '1' SECOND WHERE board_id = ?
                 """, created.boardId());
         mvc.perform(get(INVITE, token)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+        mvc.perform(get(DETAIL + "/invite", created.boardId()).session(session(601)))
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
         join(session(602), token).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));

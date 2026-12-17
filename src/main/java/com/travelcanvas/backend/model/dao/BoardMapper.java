@@ -20,10 +20,12 @@ public interface BoardMapper {
 
     Invitation findInvitation(@Param("inviteToken") String inviteToken);
 
+    String findShareableInviteToken(@Param("boardId") long boardId);
+
     /** 유효한 초대의 보드를 잠가 입장 요청을 직렬화한다. */
     Long lockInvitedBoard(@Param("inviteToken") String inviteToken);
 
-    Membership findMembership(@Param("boardId") long boardId, @Param("userId") long userId);
+    Member findMembership(@Param("boardId") long boardId, @Param("userId") long userId);
 
     int nextAliasNumber(@Param("boardId") long boardId);
 
@@ -64,13 +66,10 @@ public interface BoardMapper {
                  LocalDateTime updatedAt) {
     }
 
-    record Member(long memberId, String nickname, String role) {
+    record Member(long memberId, Long userId, String nickname, String role) {
     }
 
     record Invitation(long boardId, String title, LocalDate startDate, LocalDate endDate, String creatorNickname) {
-    }
-
-    record Membership(long memberId, String role) {
     }
 
     record CardAuthor(long boardId, Long memberId) {

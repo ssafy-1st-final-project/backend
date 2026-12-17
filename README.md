@@ -106,6 +106,9 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 `card`는 HTTP 저장 응답과 같은 형식입니다. 수신한 카드의 버전이 현재 버전보다 높을 때 반영하고,
 연결이 끊겼다가 돌아오면 보드 상세를 다시 조회합니다.
 
+새 멤버 입장이 커밋되면 같은 주제로 `{type: "MEMBER_JOINED", boardId, member}`를 보냅니다.
+`member`에는 보드 상세와 같은 `memberId`, `nickname`, `role`이 들어갑니다. 이미 참여한 멤버의 입장 요청에는 이벤트를 보내지 않습니다.
+
 ## 여행 보드 API
 
 온보딩을 마친 계정이 서버 세션으로 요청합니다. 생성 요청에는 로그인 후 발급받은 CSRF 토큰을 사용합니다.
@@ -114,7 +117,7 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 | --- | --- |
 | `POST /api/v1/boards` | `title`, `startDate`, `endDate`, `dayStart`, `dayEnd`를 보내면 `201`로 `boardId`, `inviteToken`을 반환합니다. 생성자를 첫 멤버로 함께 등록하고 상세 조회 주소를 `Location`에 넣습니다. |
 | `GET /api/v1/me/boards` | 참여한 보드를 최근 수정순으로 반환합니다. 응답의 `items`에는 `boardId`, `title`, `startDate`, `endDate`, `role`(`CREATOR` 또는 `MEMBER`), `memberCount`, `confirmed`, `updatedAt`이 들어갑니다. 참여한 보드가 없으면 빈 배열을 반환합니다. |
-| `GET /api/v1/boards/{boardId}` | 보드 정보, 멤버의 표시 이름과 역할, 활성 카드의 내용·위치·버전을 반환합니다. 이미지가 있는 카드에는 조회용 `imageUrl`이 포함됩니다. |
+| `GET /api/v1/boards/{boardId}` | 보드 정보, 현재 요청자의 `myMemberId`, 멤버의 표시 이름과 역할, 활성 카드의 내용·위치·버전을 반환합니다. 이미지가 있는 카드에는 조회용 `imageUrl`이 포함됩니다. |
 
 ```json
 {
@@ -136,6 +139,7 @@ Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다.
 | 요청 | 입력과 결과 |
 | --- | --- |
 | `GET /api/v1/invites/{inviteToken}` | 로그인 없이 조회할 수 있습니다. `200`과 `boardId`, `title`, `startDate`, `endDate`, `creatorNickname`, `alreadyMember`를 반환합니다. 참여 여부는 현재 세션으로 확인합니다. |
+| `GET /api/v1/boards/{boardId}/invite` | 보드 멤버에게 현재 공유할 수 있는 `inviteToken`을 반환합니다. 비멤버는 `403 ERR_BOARD_FORBIDDEN`을 받습니다. |
 | `POST /api/v1/invites/{inviteToken}/members` | 온보딩을 마친 계정이 CSRF 헤더와 함께 본문 없이 요청합니다. `boardId`, `memberId`, `role`을 반환합니다. 처음 입장하면 `201`과 보드 상세의 `Location` 헤더를 받고 이미 참여했다면 같은 멤버십으로 `200`을 받습니다. |
 
 초대 코드는 기본 만료 시각 없이 발급됩니다. 만료 시각이 설정된 링크는 그 시각부터 거부합니다.

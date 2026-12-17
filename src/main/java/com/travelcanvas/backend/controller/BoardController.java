@@ -4,6 +4,7 @@ import java.net.URI;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteLinkResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
@@ -50,6 +51,14 @@ public class BoardController {
                                                   @AuthenticationPrincipal AccountPrincipal account) {
         var invitation = boards.getInvitation(inviteToken, account == null ? null : account.userId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitation);
+    }
+
+    @GetMapping("/boards/{boardId}/invite")
+    @Operation(summary = "보드 초대 링크 조회", description = "보드 멤버에게 현재 공유할 수 있는 초대 코드를 반환합니다.")
+    ResponseEntity<BoardInviteLinkResponse> inviteLink(@PathVariable long boardId,
+                                                       @AuthenticationPrincipal AccountPrincipal account) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(boards.getInviteLink(boardId, account.userId()));
     }
 
     @PostMapping("/invites/{inviteToken}/members")
