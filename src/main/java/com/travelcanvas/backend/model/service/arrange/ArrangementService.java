@@ -7,6 +7,7 @@ import com.travelcanvas.backend.exception.ArrangementException.Reason;
 import com.travelcanvas.backend.model.dao.ArrangementMapper;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Preview;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.PreviewRow;
+import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
 import com.travelcanvas.backend.model.service.board.BoardLayout;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class ArrangementService {
+    private final BoardMapper boards;
     private final BoardMemberMapper members;
     private final ArrangementMapper arrangements;
     private final ArrangementClassifier classifier;
@@ -40,7 +42,10 @@ public class ArrangementService {
         var layout = boardLayout.preview(axis, keys, cards, result.labels());
         var preview = new Preview(boardId, userId, axis, result.mode(), result.model(), result.hash());
         transactions.executeWithoutResult(status -> {
-            // 모델 응답을 기다리던 중 멤버십이 바뀌었으면 내용을 돌려주지 않는다.
+            // 모델 응답을 기다리던 중 보드가 삭제됐는지 확인하고 저장이 끝날 때까지 보드를 잠근다.
+            if (boards.lockBoard(boardId) == null) {
+                throw new ArrangementException(Reason.NOT_FOUND);
+            }
             requireMember(boardId, userId);
             arrangements.insertPreview(preview);
             arrangements.insertItems(preview.getId(), layout.rows());

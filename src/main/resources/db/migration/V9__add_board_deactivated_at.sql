@@ -1,0 +1,1 @@
+ALTER TABLE board ADD COLUMN deactivated_at DATETIME NULL;

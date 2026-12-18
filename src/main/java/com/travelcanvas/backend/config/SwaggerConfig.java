@@ -97,10 +97,17 @@ class SwaggerConfig {
             api.getPaths().get("/api/v1/me/boards").getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩을 완료해 주세요."));
-            api.getPaths().get("/api/v1/boards/{boardId}").getGet().getResponses()
+            var boardDetail = api.getPaths().get("/api/v1/boards/{boardId}");
+            boardDetail.getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩과 보드 참여 여부를 확인해 주세요."))
                     .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
+            var deleteBoard = boardDetail.getDelete();
+            deleteBoard.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            deleteBoard.getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("보드 생성자 권한, 온보딩과 CSRF 토큰을 확인해 주세요."))
+                    .addApiResponse("404", apiError("보드가 없거나 이미 삭제되었습니다. (ERR_NOT_FOUND)"));
 
             api.getPaths().get("/api/v1/places").getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))

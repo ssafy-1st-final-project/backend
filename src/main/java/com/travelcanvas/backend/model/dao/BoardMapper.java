@@ -31,7 +31,7 @@ public interface BoardMapper {
 
     int insertMember(@Param("boardId") long boardId, @Param("userId") long userId, @Param("alias") String alias);
 
-    /** 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
+    /** 활성 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
     CardAuthor findCardAuthor(@Param("boardId") long boardId, @Param("userId") long userId);
 
     void insertCard(NewCard card);
@@ -57,7 +57,13 @@ public interface BoardMapper {
     /** 활성 카드를 비활성화하고 버전을 올린다. */
     int deactivateCard(@Param("boardId") long boardId, @Param("cardId") long cardId);
 
+    /** 활성 보드를 잠그고 없거나 비활성화된 보드는 null을 반환한다. */
     Long lockBoard(@Param("boardId") long boardId);
+
+    int deactivateBoard(@Param("boardId") long boardId, @Param("userId") long userId);
+
+    /** 아직 활성인 소속 카드에 보드의 비활성화 시각을 기록한다. */
+    void deactivateBoardCards(@Param("boardId") long boardId);
 
     void invalidateInterpretations(@Param("cardId") long cardId);
 

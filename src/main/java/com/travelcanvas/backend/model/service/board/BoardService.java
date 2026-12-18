@@ -133,6 +133,10 @@ public class BoardService {
     /** 요청자의 보드 멤버 ID로 카드를 저장하고 보드의 최근 수정 시각을 갱신한다. */
     @Transactional
     public BoardDetailResponse.Card addCard(long boardId, long userId, CreateCardRequest request) {
+        // 보드 삭제와 같은 잠금을 잡아 비활성 보드에 새 카드가 저장되지 않게 한다.
+        if (boards.lockBoard(boardId) == null) {
+            throw new CardException(CardException.Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+        }
         var author = boards.findCardAuthor(boardId, userId);
         if (author == null) {
             throw new CardException(CardException.Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
@@ -175,7 +179,9 @@ public class BoardService {
 
         var updated = applyCardChanges(current, request);
         // 조건 저장과 동일하게 보드부터 잠근다. 좌표·이미지만 바뀌면 해석을 유지한다.
-        boards.lockBoard(current.boardId());
+        if (boards.lockBoard(current.boardId()) == null) {
+            throw cardNotFound();
+        }
         // 읽은 뒤 저장할 때까지 다른 요청이 카드를 수정한 경우에도 덮어쓰지 않는다.
         if (boards.updateCard(updated) == 0) {
             throw cardVersionConflict();
@@ -200,8 +206,7 @@ public class BoardService {
         }
 
         // 후보 등록과 카드 수정에 쓰는 보드 잠금을 공유해 저장 순서를 맞춘다.
-        boards.lockBoard(boardId);
-        if (boards.deactivateCard(boardId, cardId) == 0) {
+        if (boards.lockBoard(boardId) == null || boards.deactivateCard(boardId, cardId) == 0) {
             throw cardNotFound();
         }
         // 후보 행이 남아 있을 때 묶음의 버전을 올리고, 삭제 시 해당 후보의 조건도 함께 정리한다.
@@ -209,6 +214,18 @@ public class BoardService {
         boards.removeCardFromCandidateSets(cardId);
         boards.updateModifiedAt(boardId);
         events.publishEvent(new BoardCardDeletedEvent(boardId, cardId));
+    }
+
+    /** 생성자가 보드와 소속 활성 카드를 비활성화하고 일정 관련 기록은 보존한다. */
+    @Transactional
+    public void deleteBoard(long boardId, long userId) {
+        if (boards.lockBoard(boardId) == null) {
+            throw boardNotFound();
+        }
+        if (boards.deactivateBoard(boardId, userId) == 0) {
+            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 생성자만 보드를 삭제할 수 있습니다.");
+        }
+        boards.deactivateBoardCards(boardId);
     }
 
     private BoardMapper.Card requireActiveCard(long cardId) {
@@ -236,6 +253,9 @@ public class BoardService {
     public BoardDetailResponse getDetail(long boardId, long userId) {
         requireBoardMembership(boardId, userId);
         var board = boards.findBoard(boardId);
+        if (board == null) {
+            throw boardNotFound();
+        }
         var boardMembers = boards.findMembers(boardId);
         long myMemberId = boardMembers.stream()
                 .filter(member -> Objects.equals(member.userId(), userId))
@@ -263,11 +283,15 @@ public class BoardService {
     private void requireBoardMembership(long boardId, long userId) {
         Boolean member = members.isMember(boardId, userId);
         if (member == null) {
-            throw new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+            throw boardNotFound();
         }
         if (!member) {
             throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
         }
+    }
+
+    private static BoardException boardNotFound() {
+        return new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
     }
 
     private String validate(CreateBoardRequest request) {
