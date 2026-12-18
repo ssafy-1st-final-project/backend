@@ -176,6 +176,14 @@ class AccountSocketIntegrationTest {
                         {"version":1,"posX":0}
                         """);
                 assertThat(conflict.statusCode()).isEqualTo(409);
+
+                var deleted = change(member, "DELETE", cardPath, "application/json", "");
+                assertThat(deleted.statusCode()).isEqualTo(204);
+                var deletion = receiveBoardEvent(first, boardId, "CARD_DELETED");
+                assertThat(deletion.get("cardId").asLong()).isEqualTo(created.get("cardId").asLong());
+                assertThat(receiveBoardEvent(second, boardId, "CARD_DELETED")).isEqualTo(deletion);
+                assertThat(json.readTree(get(owner, "/boards/" + boardId).body()).get("cards").isEmpty()).isTrue();
+                assertThat(change(owner, "DELETE", cardPath, "application/json", "").statusCode()).isEqualTo(404);
                 second.expectNoMessage();
             }
         }
@@ -225,9 +233,10 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
-    void skipsEventsWhenCardSaveRollsBack() throws Exception {
+    void skipsEventsWhenCardSaveOrDeletionRollsBack() throws Exception {
         long userId = register("socket_rollback");
         long boardId = createBoard(userId).boardId();
+        var saved = boards.addCard(boardId, userId, CreateCardRequest.builder().category("관광지").build());
         try (var client = browser()) {
             login(client, "socket_rollback");
             try (var socket = connect(client)) {
@@ -236,10 +245,11 @@ class AccountSocketIntegrationTest {
 
                 transactions.executeWithoutResult(status -> {
                     boards.addCard(boardId, userId, CreateCardRequest.builder().category("기타").build());
+                    boards.deleteCard(saved.cardId(), userId);
                     status.setRollbackOnly();
                 });
 
-                assertThat(boards.getDetail(boardId, userId).cards()).isEmpty();
+                assertThat(boards.getDetail(boardId, userId).cards()).containsExactly(saved);
                 socket.expectNoMessage();
             }
         }
