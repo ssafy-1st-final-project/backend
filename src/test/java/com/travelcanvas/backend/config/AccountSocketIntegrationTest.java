@@ -256,6 +256,23 @@ class AccountSocketIntegrationTest {
     }
 
     @Test
+    void deniesNewSubscriptionsToADeletedBoard() throws Exception {
+        long ownerId = register("socket_deleted_board");
+        long boardId = createBoard(ownerId).boardId();
+        var destination = topic(boardId);
+        try (var owner = browser()) {
+            login(owner, "socket_deleted_board");
+            try (var socket = connect(owner)) {
+                socket.subscribe("active-board", destination);
+                awaitSubscriptions(destination, "active-board");
+            }
+            assertThat(change(owner, "DELETE", "/boards/" + boardId, "application/json", "").statusCode())
+                    .isEqualTo(204);
+            expectSubscriptionDenied(owner, destination);
+        }
+    }
+
+    @Test
     void deniesNonMembersAndDestinationsOutsideTheBoardSubscriptionContract() throws Exception {
         long ownerId = register("socket_restrict");
         register("socket_outsider");

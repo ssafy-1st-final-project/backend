@@ -10,6 +10,6 @@
             WHERE m.board_id = b.board_id AND m.user_id = #{userId}
         )
         FROM board b
-        WHERE b.board_id = #{boardId}
+        WHERE b.board_id = #{boardId} AND b.deactivated_at IS NULL
     </select>
 </mapper>

@@ -20,6 +20,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -85,5 +86,13 @@ public class BoardController {
     @Operation(summary = "여행 보드 상세 조회", description = "보드 멤버에게 보드 정보, 멤버와 활성 카드를 반환합니다.")
     BoardDetailResponse detail(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account) {
         return boards.getDetail(boardId, account.userId());
+    }
+
+    @DeleteMapping("/boards/{boardId}")
+    @Operation(summary = "여행 보드 삭제", description = "보드 생성자가 보드와 소속 활성 카드를 함께 비활성화합니다.")
+    @ApiResponse(responseCode = "204", description = "보드와 소속 카드 비활성화 완료")
+    ResponseEntity<Void> delete(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account) {
+        boards.deleteBoard(boardId, account.userId());
+        return ResponseEntity.noContent().build();
     }
 }

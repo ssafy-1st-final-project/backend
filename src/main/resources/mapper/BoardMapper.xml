@@ -16,7 +16,7 @@
     </insert>
 
     <sql id="availableInvite">
-        b.created_by_user_id IS NOT NULL
+        b.deactivated_at IS NULL AND b.created_by_user_id IS NOT NULL
         AND (b.invite_expires_at IS NULL OR b.invite_expires_at &gt; CURRENT_TIMESTAMP)
     </sql>
 
@@ -61,7 +61,7 @@
         SELECT b.board_id, m.member_id
         FROM board b
         LEFT JOIN member m ON m.board_id = b.board_id AND m.user_id = #{userId}
-        WHERE b.board_id = #{boardId}
+        WHERE b.board_id = #{boardId} AND b.deactivated_at IS NULL
     </select>
 
     <insert id="insertCard" useGeneratedKeys="true" keyProperty="id" keyColumn="card_id">
@@ -69,9 +69,22 @@
         VALUES (#{boardId}, #{authorMemberId}, #{category}, #{nameDesc}, #{imageId}, #{placeId}, #{posX}, #{posY})
     </insert>
 
-    <select id="lockBoard" resultType="java.lang.Long">
-        SELECT board_id FROM board WHERE board_id = #{boardId} FOR UPDATE
+    <select id="lockBoard" resultType="java.lang.Long" flushCache="true" useCache="false">
+        SELECT board_id FROM board WHERE board_id = #{boardId} AND deactivated_at IS NULL FOR UPDATE
     </select>
+
+    <update id="deactivateBoard">
+        UPDATE board SET deactivated_at = CURRENT_TIMESTAMP
+        WHERE board_id = #{boardId} AND created_by_user_id = #{userId} AND deactivated_at IS NULL
+    </update>
+
+    <update id="deactivateBoardCards">
+        UPDATE card
+        SET deactivated_at = (SELECT deactivated_at FROM board WHERE board_id = #{boardId}),
+            version = version + 1
+        WHERE board_id = #{boardId} AND deactivated_at IS NULL
+    </update>
+
     <update id="invalidateInterpretations">
         UPDATE candidate_set SET revision = revision + 1
         WHERE candidate_set_id IN (SELECT candidate_set_id FROM candidate_item WHERE card_id = #{cardId})
@@ -130,7 +143,7 @@
                b.updated_at
         FROM member mine
         JOIN board b ON b.board_id = mine.board_id
-        WHERE mine.user_id = #{userId}
+        WHERE mine.user_id = #{userId} AND b.deactivated_at IS NULL
         ORDER BY b.updated_at DESC, b.board_id DESC
     </select>
 
@@ -139,7 +152,7 @@
                b.lodging_place_id, p.name AS lodging_name, b.created_at, b.updated_at
         FROM board b
         LEFT JOIN place p ON p.place_id = b.lodging_place_id
-        WHERE b.board_id = #{boardId}
+        WHERE b.board_id = #{boardId} AND b.deactivated_at IS NULL
     </select>
 
     <sql id="cardColumns">
