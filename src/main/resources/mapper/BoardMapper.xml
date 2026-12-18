@@ -77,12 +77,21 @@
         WHERE candidate_set_id IN (SELECT candidate_set_id FROM candidate_item WHERE card_id = #{cardId})
     </update>
 
+    <delete id="removeCardFromCandidateSets">
+        DELETE FROM candidate_item WHERE card_id = #{cardId}
+    </delete>
+
     <update id="updateCard">
         UPDATE card
         SET category = #{category}, name_desc = #{nameDesc}, image_path = #{imageId}, place_id = #{placeId},
             pos_x = #{posX}, pos_y = #{posY}, version = version + 1
         WHERE card_id = #{cardId} AND board_id = #{boardId}
           AND deactivated_at IS NULL AND version = #{version}
+    </update>
+
+    <update id="deactivateCard">
+        UPDATE card SET deactivated_at = CURRENT_TIMESTAMP, version = version + 1
+        WHERE board_id = #{boardId} AND card_id = #{cardId} AND deactivated_at IS NULL
     </update>
 
     <update id="updateModifiedAt">

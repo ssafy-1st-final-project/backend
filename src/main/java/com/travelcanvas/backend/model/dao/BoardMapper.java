@@ -54,9 +54,14 @@ public interface BoardMapper {
     /** 조회한 버전과 일치하는 활성 카드만 갱신하고 버전을 올린다. */
     int updateCard(CardUpdate card);
 
+    /** 활성 카드를 비활성화하고 버전을 올린다. */
+    int deactivateCard(@Param("boardId") long boardId, @Param("cardId") long cardId);
+
     Long lockBoard(@Param("boardId") long boardId);
 
     void invalidateInterpretations(@Param("cardId") long cardId);
+
+    void removeCardFromCandidateSets(@Param("cardId") long cardId);
 
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,
                         long memberCount, LocalDateTime updatedAt) {

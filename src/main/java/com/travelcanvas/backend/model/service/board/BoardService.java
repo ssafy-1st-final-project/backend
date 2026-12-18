@@ -157,10 +157,7 @@ public class BoardService {
     /** 보드 멤버가 현재 버전의 카드 정보나 좌표를 수정하고 새 버전을 받는다. */
     @Transactional
     public BoardDetailResponse.Card updateCard(long cardId, long userId, UpdateCardRequest request) {
-        var current = boards.findActiveCard(cardId);
-        if (current == null) {
-            throw new CardException(CardException.Reason.NOT_FOUND, "카드를 찾을 수 없습니다.");
-        }
+        var current = requireActiveCard(cardId);
         if (!Boolean.TRUE.equals(members.isMember(current.boardId(), userId))) {
             throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 수정할 수 있습니다.");
         }
@@ -191,6 +188,33 @@ public class BoardService {
         var eventType = request.hasContentChanges() ? Type.CARD_UPDATED : Type.CARD_MOVED;
         events.publishEvent(new BoardCardEvent(eventType, current.boardId(), savedCard));
         return savedCard;
+    }
+
+    /** 보드 멤버가 카드를 비활성화하고 영향을 받는 후보와 조건을 정리한다. */
+    @Transactional
+    public void deleteCard(long cardId, long userId) {
+        long boardId = requireActiveCard(cardId).boardId();
+        if (!isMember(boardId, userId)) {
+            throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 삭제할 수 있습니다.");
+        }
+
+        // 후보 등록과 카드 수정에 쓰는 보드 잠금을 공유해 저장 순서를 맞춘다.
+        boards.lockBoard(boardId);
+        if (boards.deactivateCard(boardId, cardId) == 0) {
+            throw cardNotFound();
+        }
+        // 후보 행이 남아 있을 때 묶음의 버전을 올리고, 삭제 시 해당 후보의 조건도 함께 정리한다.
+        boards.invalidateInterpretations(cardId);
+        boards.removeCardFromCandidateSets(cardId);
+        boards.updateModifiedAt(boardId);
+    }
+
+    private BoardMapper.Card requireActiveCard(long cardId) {
+        var card = boards.findActiveCard(cardId);
+        if (card == null) {
+            throw cardNotFound();
+        }
+        return card;
     }
 
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
@@ -328,6 +352,10 @@ public class BoardService {
     private static CardException cardVersionConflict() {
         return new CardException(CardException.Reason.CARD_VERSION,
                 "카드가 먼저 수정되었어요. 최신 정보를 불러온 뒤 다시 시도해 주세요.", "version");
+    }
+
+    private static CardException cardNotFound() {
+        return new CardException(CardException.Reason.NOT_FOUND, "카드를 찾을 수 없습니다.");
     }
 
     private static void validateCategory(String category) {
