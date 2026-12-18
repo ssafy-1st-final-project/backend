@@ -182,6 +182,7 @@ class SwaggerConfig {
                         저장이 커밋되면 {type, boardId, card}를 발행합니다.
                         type은 CARD_CREATED, CARD_UPDATED, CARD_MOVED 중 하나입니다.
                         card는 보드 상세의 카드와 같은 형식입니다.
+                        카드 삭제가 커밋되면 {type: CARD_DELETED, boardId, cardId}를 발행합니다.
                         새 멤버 입장이 커밋되면 {type: MEMBER_JOINED, boardId, member}를 발행합니다.
                         member는 보드 상세의 멤버와 같은 형식입니다.
                         """)

@@ -15,6 +15,7 @@ import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewBoard;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewCard;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dto.board.BoardCardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
@@ -207,6 +208,7 @@ public class BoardService {
         boards.invalidateInterpretations(cardId);
         boards.removeCardFromCandidateSets(cardId);
         boards.updateModifiedAt(boardId);
+        events.publishEvent(new BoardCardDeletedEvent(boardId, cardId));
     }
 
     private BoardMapper.Card requireActiveCard(long cardId) {
