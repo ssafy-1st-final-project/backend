@@ -46,6 +46,9 @@ public interface BoardMapper {
 
     List<Member> findMembers(@Param("boardId") long boardId);
 
+    /** 비활성화된 보드에 기록된 활성 계정의 ID를 알림 전송에 사용한다. */
+    List<Long> findDeletionRecipientIds(@Param("boardId") long boardId);
+
     List<Card> findActiveCards(@Param("boardId") long boardId);
 
     /** 저장 응답과 편집 검증에 사용할 현재 활성 카드를 읽는다. */
