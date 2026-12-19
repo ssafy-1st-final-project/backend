@@ -43,6 +43,38 @@ try {
 
 MySQL 8을 쓰려면 애플리케이션용 빈 DB를 만들고 `SPRING_PROFILES_ACTIVE=mysql`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 환경 변수로 설정합니다. Flyway가 기동 시 스키마를 적용합니다. HTTPS 배포에서는 `SESSION_COOKIE_SECURE=true`를 설정합니다.
 
+## TourAPI 제주 장소 적재
+
+[한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)에서 발급받은 인증키를
+`TOURAPI_SERVICE_KEY` 환경 변수 또는 Git에서 제외된 `Backend/.env`에 설정합니다.
+평소 서버 기동 시에는 호출하지 않습니다. `Backend/`에서 다음 명령을 실행하면 현재 연결된 DB에
+제주 숙박·음식점·관광지를 유형당 3곳 적재합니다.
+
+```bash
+./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true'
+```
+
+필요하면 같은 실행 인자에 `--travel-canvas.tour-api.places-per-type=10`을 추가합니다(1~50).
+같은 TourAPI 콘텐츠 ID를 다시 가져오면 기존 장소를 갱신하고, 보드와 카드가 참조하는 장소 ID를 유지합니다.
+운영시간과 휴무는 소개정보의 원문을 저장합니다. 기존에 검수한 운영시간 JSON은 적재로 덮어쓰지 않습니다.
+
+### 평가용 제주 장소 150곳
+
+[고정 장소 목록](eval/datasets/jeju-places.json)은 2026-12-19 TourAPI 국문 관광정보에서 수집한 관광지·음식점·카페
+각 50곳입니다. `externalId`는 TourAPI `contentId`이며, 주소·좌표·신분류 코드·운영시간 및 휴무 원문을 함께 보관합니다.
+음식점과 카페는 관광 타입 39에서 신분류로 나눴습니다. `FD030100`과 `FD05` 계열은 카페·디저트,
+그 외 `FD01`~`FD04` 계열은 음식점입니다.
+
+관광지는 제주시 도심·공항, 동부, 서부, 남부, 중산간·한라산에 10곳씩 선정했습니다.
+음식점과 카페는 제주시 도심·공항과 남부에서 각각 13곳, 동부와 서부에서 각각 12곳을 골랐습니다. 추자면은 제외했습니다.
+운영시간 항목에는 별도로 검수할 원문을 담았습니다.
+
+```bash
+./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true --travel-canvas.tour-api.dataset-file=eval/datasets/jeju-places.json'
+```
+
+`Backend/`에서 위 명령을 실행합니다. 저장된 장소 목록을 사용하므로 재실행에는 TourAPI 키가 필요하지 않습니다.
+
 ## Swagger UI
 
 Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실행 줄을 아래 명령으로 바꿉니다. `local,swagger` 프로필도 위와 같은 MySQL에 연결합니다.

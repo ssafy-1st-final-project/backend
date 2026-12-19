@@ -17,4 +17,18 @@
         ORDER BY name, place_id
         LIMIT #{limit}
     </select>
+
+    <insert id="upsertTourPlace">
+        INSERT INTO place (source, external_id, name, address, lcls_code, content_type_id, lat, lng, opening_hours_raw)
+        VALUES ('TOURAPI', #{externalId}, #{name}, #{address}, #{classification}, #{contentTypeId},
+                #{latitude}, #{longitude}, #{openingHoursRaw}) AS incoming
+        ON DUPLICATE KEY UPDATE
+            name = incoming.name,
+            address = incoming.address,
+            lcls_code = incoming.lcls_code,
+            content_type_id = incoming.content_type_id,
+            lat = incoming.lat,
+            lng = incoming.lng,
+            opening_hours_raw = incoming.opening_hours_raw
+    </insert>
 </mapper>

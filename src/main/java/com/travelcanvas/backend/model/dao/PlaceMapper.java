@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.model.dao;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -11,6 +12,12 @@ public interface PlaceMapper {
     List<Place> searchActive(@Param("keyword") String keyword, @Param("contentTypeId") String contentTypeId,
                              @Param("limit") int limit);
 
+    void upsertTourPlace(TourPlace place);
+
     record Place(long placeId, String name, String address) {
+    }
+
+    record TourPlace(String externalId, String name, String address, String classification, String contentTypeId,
+                     BigDecimal latitude, BigDecimal longitude, String openingHoursRaw) {
     }
 }
