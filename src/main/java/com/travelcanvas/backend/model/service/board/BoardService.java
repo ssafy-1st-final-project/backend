@@ -18,6 +18,7 @@ import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.board.BoardCardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
+import com.travelcanvas.backend.model.dto.board.BoardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteLinkResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
@@ -226,6 +227,7 @@ public class BoardService {
             throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 생성자만 보드를 삭제할 수 있습니다.");
         }
         boards.deactivateBoardCards(boardId);
+        events.publishEvent(new BoardDeletedEvent(boardId, boards.findDeletionRecipientIds(boardId)));
     }
 
     private BoardMapper.Card requireActiveCard(long cardId) {

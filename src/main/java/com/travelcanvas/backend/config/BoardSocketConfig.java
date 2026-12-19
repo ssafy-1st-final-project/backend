@@ -29,7 +29,10 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     static final String BOARD_TOPIC_PREFIX = "/topic/boards";
+    static final String BOARD_LIST_TOPIC_PREFIX = "/topic/users";
+    static final String BOARD_LIST_TOPIC_SUFFIX = "/boards";
     private static final String BOARD_TOPIC = BOARD_TOPIC_PREFIX + "/{boardId}";
+    private static final String BOARD_LIST_TOPIC = BOARD_LIST_TOPIC_PREFIX + "/{userId}" + BOARD_LIST_TOPIC_SUFFIX;
     private static final Pattern BOARD_ID = Pattern.compile("[1-9][0-9]{0,18}");
 
     private final AccountSocketConfig accountSockets;
@@ -43,7 +46,7 @@ class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        registry.enableSimpleBroker(BOARD_TOPIC_PREFIX);
+        registry.enableSimpleBroker(BOARD_TOPIC_PREFIX, BOARD_LIST_TOPIC_PREFIX);
     }
 
     /** 로그인 세션으로 연결하고 해당 보드 멤버에게만 구독을 허용한다. */
@@ -54,12 +57,21 @@ class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .permitAll()
                 .simpTypeMatchers(SimpMessageType.CONNECT)
                 .access((sender, message) -> new AuthorizationDecision(canConnect(sender.get())))
+                .simpSubscribeDestMatchers(BOARD_LIST_TOPIC)
+                .access((sender, message) -> new AuthorizationDecision(
+                        canSubscribeToBoardList(sender.get(), message.getVariables().get("userId"))))
                 .simpSubscribeDestMatchers(BOARD_TOPIC)
                 .access((sender, message) -> new AuthorizationDecision(
                         canSubscribe(sender.get(), message.getVariables().get("boardId"))))
                 // 보드 메시지는 서버에서 발행한다. 클라이언트의 SEND와 기타 구독은 차단한다.
                 .anyMessage().denyAll()
                 .build();
+    }
+
+    private boolean canSubscribeToBoardList(Authentication authentication, String userId) {
+        var account = principal(authentication);
+        return account != null && Long.toString(account.userId()).equals(userId)
+                && auth.checkAccountAccess(account.userId()) == AccountAccess.ALLOWED;
     }
 
     private boolean canConnect(Authentication authentication) {
