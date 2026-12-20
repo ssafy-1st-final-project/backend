@@ -164,7 +164,8 @@
 
     <sql id="cardColumns">
         c.card_id, c.board_id, c.author_member_id, c.category, c.name_desc, c.image_path AS image_id, c.place_id,
-        p.name AS place_name, p.address AS place_address, c.pos_x, c.pos_y, c.version
+        p.name AS place_name, p.address AS place_address, p.opening_hours_raw, p.opening_hours_json,
+        c.pos_x, c.pos_y, c.version
     </sql>
 
     <select id="findActiveCards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Card">

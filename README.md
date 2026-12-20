@@ -56,7 +56,7 @@ MySQL 8을 쓰려면 애플리케이션용 빈 DB를 만들고 `SPRING_PROFILES_
 
 필요하면 같은 실행 인자에 `--travel-canvas.tour-api.places-per-type=10`을 추가합니다(1~50).
 같은 TourAPI 콘텐츠 ID를 다시 가져오면 기존 장소를 갱신하고, 보드와 카드가 참조하는 장소 ID를 유지합니다.
-운영시간과 휴무는 소개정보의 원문을 저장합니다. 기존에 검수한 운영시간 JSON은 적재로 덮어쓰지 않습니다.
+표본을 조회할 때는 소개정보의 운영시간·휴무 원문을 저장하고, 이미 적재한 운영시간 JSON은 유지합니다.
 
 ### 평가용 제주 장소 150곳
 
@@ -67,13 +67,19 @@ MySQL 8을 쓰려면 애플리케이션용 빈 DB를 만들고 `SPRING_PROFILES_
 
 관광지는 제주시 도심·공항, 동부, 서부, 남부, 중산간·한라산에 10곳씩 선정했습니다.
 음식점과 카페는 제주시 도심·공항과 남부에서 각각 13곳, 동부와 서부에서 각각 12곳을 골랐습니다. 추자면은 제외했습니다.
-운영시간 항목에는 별도로 검수할 원문을 담았습니다.
+운영시간 원문을 대조해 121곳에 요일별 운영 구간을 기록했습니다. 요일의 빈 배열은 확인된 휴무이며,
+준비시간은 영업 구간을 나눠 반영합니다. 자정까지 개방하는 구간은 당일 분 단위 입력의 마지막 시각인
+`23:59`로 저장합니다. 입장 마감·마지막 주문 안내는 원문에 보관합니다.
+원문에서 주간 운영시간을 확정하기 어려운 29곳은 빈 객체로 기록했습니다. 시설별·계절별 시간, 월별·명절 휴무,
+출입 통제나 문의만 안내된 경우, 시간 오기와 휴무 정보 누락이 여기에 해당합니다.
 
 ```bash
 ./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true --travel-canvas.tour-api.dataset-file=eval/datasets/jeju-places.json'
 ```
 
 `Backend/`에서 위 명령을 실행합니다. 저장된 장소 목록을 사용하므로 재실행에는 TourAPI 키가 필요하지 않습니다.
+고정 목록의 운영시간은 기존 `place.opening_hours_json`에 반영합니다. 기본 시간 `09:00–18:00`은
+미확인 날짜를 일정 계산에 넣을 때 적용합니다.
 
 ## Swagger UI
 
@@ -224,7 +230,9 @@ Flyway V8은 V7으로 지정한 고정 만료 시각과 DB 기본값을 해제�
 `nameDesc`, `imageId`, `placeId`는 `null`을 보내 지울 수 있습니다.
 
 성공하면 `200`과 버전이 1 증가한 카드를 반환합니다. 같은 값은 보드 상세에서도 조회됩니다.
-장소를 연결한 카드는 생성·수정·보드 상세 응답에서 `placeId`, `placeName`, `placeAddress`를 함께 반환합니다.
+장소를 연결한 카드는 생성·수정·보드 상세 응답에서 `placeId`, `placeName`, `placeAddress`, `openingHours`를
+함께 반환합니다. 장소 검색의 각 항목도 같은 `openingHours`를 담습니다. 이 객체에는 원문(`raw`)과
+미확인 여부(`unverified`)가 있으며, 미확인 장소에는 `defaultStart`와 `defaultEnd`가 포함됩니다.
 버전이 다르면 `409 ERR_CARD_VERSION`이 반환되므로 최신 카드를 조회한 뒤 다시 요청합니다.
 다른 보드의 카드에는 `403 ERR_BOARD_FORBIDDEN`, 없거나 비활성화된 카드에는 `404 ERR_NOT_FOUND`를 반환합니다.
 카테고리 오류에는 `400 ERR_CATEGORY_REQUIRED`, 다른 입력 오류에는 `400 ERR_INVALID_CARD`를 반환합니다.
