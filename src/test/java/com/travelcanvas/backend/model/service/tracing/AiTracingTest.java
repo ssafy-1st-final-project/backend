@@ -29,6 +29,26 @@ class AiTracingTest {
     }
 
     @Test
+    void resumesServerSideInterpretationWithoutCollectingContent() {
+        String traceId;
+        String spanId;
+        try (var plan = tracing.start("plan")) {
+            traceId = plan.traceId();
+            spanId = plan.spanId();
+        }
+        try (var calculation = tracing.resumePlan(traceId, spanId)) {
+            calculation.step("solver").close();
+            calculation.step("explain").close();
+        }
+        var spans = exporter.getFinishedSpanItems();
+        assertThat(spans).extracting(SpanData::getName).containsExactly("plan", "solver", "explain", "itinerary");
+        assertThat(spans).extracting(SpanData::getTraceId).containsOnly(traceId);
+        assertThat(spans.getLast().getParentSpanId()).isEqualTo(spanId);
+        assertThat(spans.subList(1, 3)).extracting(SpanData::getParentSpanId)
+                .containsOnly(spans.getLast().getSpanId());
+    }
+
+    @Test
     void recordsOnlyExplicitStepsWithOneTraceIdAndNoAmbientContext() {
         String traceId;
         String spanId;

@@ -1,28 +1,38 @@
 package com.travelcanvas.backend.model.service.constraint;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
-/** 스텁은 원문 전체에서, 검증기는 모델이 인용한 범위에서 같은 근거를 찾는다. */
+/** 스텁의 문맥 해석과 원문 인용 범위 확인을 담당한다. */
 final class ConstraintEvidence {
-    private static final Pattern NEXT = Pattern.compile(
-            "(갔다가|들렀다가|보고|다음에?|이어서|(?:들른|방문한?|다녀온|본)\\s*후에?|→|->|then)\\s*$",
-            Pattern.CASE_INSENSITIVE);
+    private static final String NEXT_CUE =
+            "(갔다가|들렀다가|보고|다음에?|이어서|(?:들른|방문한?|다녀온|본)\\s*후에?|→|->|then)";
+    private static final Pattern NEXT = Pattern.compile(NEXT_CUE + "\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern BEFORE = Pattern.compile(
             "\\s*(?:보다\\s*먼저|(?:에?\\s*가기|방문)?\\s*전에?)(?=\\s|[,.!?]|$)");
     private static final Pattern NAME_END = Pattern.compile(
             "(?:에(?:서)?|으?로|까지|부터|을|를|도|은|는|이나|나)?(?![\\p{L}\\p{N}])");
-    private static final Pattern SOURCE_RESET = Pattern.compile("[.,!?;\\r\\n]|여기|여긴|여길|이곳");
+    private static final String PUNCTUATION = "[.,!?;\\r\\n]";
+    private static final Pattern SOURCE_RESET = Pattern.compile(PUNCTUATION + "|여기|여긴|여길|이곳");
+    private static final Pattern SOURCE_END = Pattern.compile(PUNCTUATION + "|" + NEXT_CUE, Pattern.CASE_INSENSITIVE);
+    private static final String OBLIGATION = "(?:가|방문해|들러|포함해|넣어)야\\s*(?:하는|되는|할)";
     private static final Pattern NEGATED = Pattern.compile(
-            "(?:은|는|이|가)?\\s*(?:가야\\s*(?:하는|되는|할)\\s*(?:건|것은|게)?\\s*)?(?:아니|아님)");
+            "[은는이가]?\\s*(?:" + OBLIGATION + "\\s*(?:건|것은|게)?\\s*)?(?:아니(?!면)|아님)");
     private static final Pattern NO_VISIT = Pattern.compile(
-            "(?:은|는)?\\s*(?:안\\s*가|못\\s*가|가지\\s*(?:않|말|마)|(?:갈|방문할)\\s*필요(?:는|가|도)?\\s*없"
+            "[은는]?\\s*(?:(?:안|못)\\s*(?:가|방문|들르|포함|넣)|(?:방문|포함)[은는을]?\\s*(?:안|못)\\s*[하해]"
+                    + "|(?:가|방문하|들르|포함하|넣)지\\s*(?:않|말|마)"
+                    + "|(?:갈|방문할|들를|포함할|넣을|" + OBLIGATION + ")\\s*필요[는가도]?\\s*없"
                     + "|가고\\s*싶지|말고|대신|빼(?:자|고|줘)|제외)");
-    private static final String REQUIREMENT = "(?:예약|예매|입장권|신분증|준비물)";
-    private static final Pattern REQUIREMENT_BEFORE = Pattern.compile(REQUIREMENT + "(?:은|는|이|가|을|를)?\\s*$");
-    private static final Pattern REQUIREMENT_AFTER = Pattern.compile("\\s*(?:사전\\s*)?" + REQUIREMENT);
+    private static final Pattern VISIT = Pattern.compile(
+            "(?:^|\\s)(?:(?<negative>안|못)\\s*)?"
+                    + "(?:가[야고는보볼봐요]|갔다|(?:가자|갈(?:래|게|까|거야)?)요?(?![\\p{L}\\p{N}])"
+                    + "|들[러르렀]|다녀|(?:방문|포함)(?=$|[^가-힣]|[하해한할함합했은을])|넣|코스)");
+    private static final Pattern VISIT_SUBJECT = Pattern.compile("(?:^|" + SOURCE_RESET + "|방문|코스)[은는도를을]?\\s*$");
+    private static final Pattern SHORT_END = Pattern.compile("(?:이야|야|지|입니다)?\\s*(?:" + PUNCTUATION + "|$)");
 
     private ConstraintEvidence() {
     }
@@ -42,13 +52,14 @@ final class ConstraintEvidence {
             String text = card.nameDesc();
             var match = cue.matcher(text);
             while (match.find()) {
+                int end = clauseEnd(text, match.end());
                 if (!covers(text, span, match.start(), match.end())
                         || covers(text, card.placeName(), match.start(), match.end())
-                        || !refersToCurrentCard(card, cards, match.start())) {
+                        || !refersToCurrentCard(card, cards, match.start(), end)) {
                     continue;
                 }
                 // '꼭 안 가도 돼'에서 '꼭'만 인용해도 원문의 부정 표현을 확인한다.
-                if ((this != MUST_VISIT || !refersToRequirement(text, match.start(), match.end()))
+                if ((this != MUST_VISIT || expressesVisit(card, match, end))
                         && !NEGATED.matcher(text).region(match.end(), text.length()).lookingAt()
                         && (this == AVOID || !NO_VISIT.matcher(text).region(match.end(), text.length()).lookingAt())) {
                     return match.group();
@@ -57,11 +68,57 @@ final class ConstraintEvidence {
             return null;
         }
 
-        // '예약 필수'나 '꼭 예약'의 강조 대상은 방문 자체가 아니다.
-        private static boolean refersToRequirement(String text, int start, int end) {
-            return REQUIREMENT_BEFORE.matcher(text).region(0, start).find()
-                    || REQUIREMENT_AFTER.matcher(text).region(end, text.length()).lookingAt();
+        // 방문 표현이 생략된 '여긴 꼭'은 허용하되 '주차권 필수' 같은 다른 의무는 제외한다.
+        private static boolean expressesVisit(Input card, MatchResult cue, int clauseEnd) {
+            String text = card.nameDesc();
+            var visit = VISIT.matcher(text).region(cue.end(), clauseEnd);
+            if (visit.find()) {
+                // 강조어와 동사 사이에 장소명이 있어도 방문 동사 앞뒤의 부정을 확인한다.
+                return visit.group("negative") == null
+                        && !NO_VISIT.matcher(text).region(visit.start(), clauseEnd).lookingAt()
+                        && !NEGATED.matcher(text).region(visit.start(), clauseEnd).lookingAt();
+            }
+            if (!SHORT_END.matcher(text).region(cue.end(), text.length()).lookingAt()
+                    && !cue.group().startsWith("빼놓을")) {
+                return false;
+            }
+            String subject = text.substring(0, cue.start());
+            if (card.placeName() != null && !card.placeName().isBlank()) {
+                subject = subject.replace(card.placeName(), "여기");
+            }
+            return VISIT_SUBJECT.matcher(subject).find();
         }
+    }
+
+    static final List<WeatherCue> WEATHER = List.of(
+            new WeatherCue("RAIN", Pattern.compile("(?<![가-힣])비가?\\s*(?:오면|내리면|오는\\s*날|올\\s*때)")),
+            new WeatherCue("CLEAR", Pattern.compile("맑(?:으면|은\\s*날|을\\s*때)")));
+
+    record WeatherCue(String weather, Pattern pattern) {
+        /** 인용한 날씨 표현의 위치에서 대상과 부정을 확인한다. */
+        String find(Input card, String span, Collection<Input> cards) {
+            String text = card.nameDesc();
+            var cue = pattern.matcher(text);
+            while (cue.find()) {
+                if (covers(text, span, cue.start(), cue.end()) && appliesToCard(card, cards, cue.start(), cue.end())) {
+                    return cue.group();
+                }
+            }
+            return null;
+        }
+    }
+
+    static boolean appliesToCard(Input card, Collection<Input> cards, int start, int end) {
+        String text = card.nameDesc();
+        return refersToCurrentCard(card, cards, start, clauseEnd(text, end))
+                && !NO_VISIT.matcher(text).region(end, text.length()).lookingAt()
+                && !NEGATED.matcher(text).region(end, text.length()).lookingAt();
+    }
+
+    // '여기 꼭 갔다가 성산일출봉'에서는 순서 표현까지만 현재 카드의 조건에 포함한다.
+    private static int clauseEnd(String text, int from) {
+        var boundary = SOURCE_END.matcher(text).region(from, text.length());
+        return boundary.find() ? boundary.end() : text.length();
     }
 
     /** 순서 표현과 대상이 같은 인용 구간에 있고 원문의 그 위치에서만 후보가 하나로 정해져야 한다. */
@@ -94,13 +151,12 @@ final class ConstraintEvidence {
 
     private static boolean matchesOrderContext(Input source, Collection<Input> cards, int start, int end) {
         String text = source.nameDesc();
-        return refersToCurrentCard(source, cards, start)
+        return refersToCurrentCard(source, cards, start, start)
                 && !NEGATED.matcher(text).region(end, text.length()).lookingAt()
                 && !NO_VISIT.matcher(text).region(end, text.length()).lookingAt();
     }
 
-    /** 순서나 선호 표현 앞에 다른 후보가 명시됐다면 인용에서 잘렸더라도 현재 카드에 적용하지 않는다. */
-    private static boolean refersToCurrentCard(Input source, Collection<Input> cards, int start) {
+    private static boolean refersToCurrentCard(Input source, Collection<Input> cards, int start, int end) {
         String text = source.nameDesc();
         var reset = SOURCE_RESET.matcher(text).region(0, start);
         int from = 0;
@@ -112,9 +168,10 @@ final class ConstraintEvidence {
             if (card.cardId() == source.cardId() || name == null || name.isBlank()) {
                 continue;
             }
-            int at = text.lastIndexOf(name, start - name.length());
-            if (at >= from && !covers(text, source.placeName(), at, at + name.length())) {
-                return false;
+            for (int at = text.indexOf(name, from, end); at >= 0; at = text.indexOf(name, at + 1, end)) {
+                if (!covers(text, source.placeName(), at, at + name.length())) {
+                    return false;
+                }
             }
         }
         return true;

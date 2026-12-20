@@ -66,7 +66,9 @@ public class ConstraintController {
     }
 
     @PatchMapping(path = "/constraints/{constraintId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "조건 활성화 변경 또는 시간대·날짜 수정")
+    @Operation(summary = "조건 활성화 변경 또는 시간대·날짜 수정",
+            description = "카테고리 기본 체류시간은 읽기 전용입니다. 설명에서 해석한 체류시간을 끄면 "
+                    + "일정 계산에 카테고리 기본값을 사용합니다.")
     @ApiResponse(responseCode = "200", description = "수정한 조건", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",
             content = @Content(schema = @Schema(implementation = ApiError.class)))

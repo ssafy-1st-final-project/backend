@@ -26,18 +26,28 @@ public class ConstraintValidator {
         for (var row : rows(raw)) {
             var condition = parse(row);
             var type = requireType(condition.type(), "INVALID_SCHEMA");
-            var params = condition.params();
-            if (!type.hasShape(params)) {
+            if (!type.hasShape(condition.params())) {
                 throw new IllegalArgumentException("INVALID_SCHEMA");
             }
+            if (!hasEvidence(type, condition, cards, false)) {
+                continue;
+            }
+            var params = condition.params();
             // 외부에는 여행 기간을 보내지 않고 마지막 날을 서버에서 확정한다.
             if (type == ConstraintType.DAY_PIN && ConstraintType.number(params, "day") == -1) {
                 params = Map.of("day", tripDays);
             }
-            if (!type.inRange(params, tripDays) || !hasEvidence(type, condition, cards, false)) {
+            if (!type.inRange(params, tripDays)) {
                 continue;
             }
-            accepted.add(new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan()));
+            var proposal = new Condition(type.name(), condition.cardId(), Map.copyOf(params), condition.sourceSpan());
+            // 시간대와 체류시간은 표현이 달라도 같은 값이면 한 번의 수정으로 제어한다.
+            if ((type == ConstraintType.TIME_WINDOW || type == ConstraintType.DURATION)
+                    && accepted.stream().anyMatch(existing -> existing.sameSubject(proposal)
+                    && existing.params().equals(proposal.params()))) {
+                continue;
+            }
+            accepted.add(proposal);
         }
         return List.copyOf(accepted);
     }
@@ -89,8 +99,10 @@ public class ConstraintValidator {
     boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
-        return card != null && card.nameDesc() != null && span != null && !span.isBlank()
-                && span.codePointCount(0, span.length()) <= 100 && card.nameDesc().contains(span)
-                && type.supports(condition, cards, userEdit);
+        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
+                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
+            return false;
+        }
+        return type.hasEvidence(condition, cards, userEdit);
     }
 }

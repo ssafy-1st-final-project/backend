@@ -6,7 +6,6 @@ import java.util.Map;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -51,34 +50,10 @@ class ConstraintValidatorTest {
     }
 
     @Test
-    void requiresTheQuotedTextToSupportTheSpecificPreference() {
-        var input = List.of(new Input(1, "관광지", "성산일출봉 시간 되면", "성산일출봉"));
-        var valid = new Condition("NICE_TO_HAVE", 1, Map.of(), "성산일출봉 시간 되면");
-        var rows = List.of(valid,
-                new Condition("MUST_VISIT", 1, Map.of(), "성산일출봉"),
-                new Condition("NICE_TO_HAVE", 1, Map.of(), "성산일출봉"),
-                new Condition("AVOID", 1, Map.of(), "성산일출봉"),
-                new Condition("MUST_VISIT", 1, Map.of(), "시간 되면"),
-                new Condition("AVOID", 1, Map.of(), "시간 되면"));
-        assertThat(validate(rows, input)).containsExactly(valid);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "MUST_VISIT, 꼭 안 가도 돼, 꼭",
-            "MUST_VISIT, 꼭 가야 하는 건 아님, 꼭",
-            "MUST_VISIT, 무조건 가지 말자, 무조건",
-            "MUST_VISIT, 필수는 아님, 필수",
-            "MUST_VISIT, 산 꼭대기, 꼭",
-            "AVOID, 별로는 아니야, 별로",
-            "AVOID, 계절별로, 별로",
-            "NICE_TO_HAVE, 시간 되면 가지 말자, 시간 되면"
-    })
-    void rejectsPartialQuotesThatChangeTheMeaning(String type, String text, String span) {
-        var input = List.of(new Input(1, "관광지", text, null));
-        var partial = new Condition(type, 1, Map.of(), span);
-        var full = new Condition(type, 1, Map.of(), text);
-        assertThat(validate(List.of(partial, full), input)).isEmpty();
+    void leavesPreferenceMeaningToTheModel() {
+        var input = List.of(new Input(1, "관광지", "산책 코스는 꼭 안 가도 돼", null));
+        var proposal = new Condition("MUST_VISIT", 1, Map.of(), "꼭 안 가도 돼");
+        assertThat(validate(List.of(proposal), input)).containsExactly(proposal);
     }
 
     @Test
@@ -92,41 +67,12 @@ class ConstraintValidatorTest {
     }
 
     @Test
-    void allowsOrderOnlyToAnUnambiguouslyNamedOtherCandidate() {
-        var valid = order(2, "갔다가 성산일출봉");
-        var rows = List.of(valid, order(2, "갔다가"), order(2, "성산일출봉"),
-                order(3, "갔다가 성산일출봉"), order(99, "꼭"));
-        assertThat(validate(rows, cards)).containsExactly(valid);
-        var duplicate = new Input(3, "관광지", "", "성산일출봉");
-        assertThat(validate(rows, List.of(cards.get(0), cards.get(1), duplicate))).isEmpty();
-        var partial = new Input(3, "관광지", "", "성산");
-        var overlapping = List.of(cards.get(0), cards.get(1), partial);
-        assertThat(validate(List.of(valid, order(3, valid.sourceSpan()), order(3, "갔다가 성산")), overlapping))
-                .containsExactly(valid);
-        var self = new Input(1, "관광지", "갔다가 성산일출봉", "성산일출봉");
-        assertThat(validate(List.of(order(1, self.nameDesc())), List.of(self))).isEmpty();
-    }
-
-    @Test
-    void checksTheExactOccurrenceEvenWhenAnotherMentionOverlapsADifferentPlaceName() {
-        var source = new Input(1, "관광지", "갔다가 성산 일출봉. 여기 들렀다가 성산으로", "섭지코지");
-        var inputs = List.of(source, new Input(2, "관광지", "", "성산 일출봉"), new Input(3, "관광지", "", "성산"));
-        var valid = order(3, "들렀다가 성산");
-        assertThat(validate(List.of(order(3, "갔다가 성산"), valid), inputs)).containsExactly(valid);
-    }
-
-    @Test
-    void rejectsAPartialNameEvenWhenTheFullPlaceIsNotACandidate() {
-        var shortName = new Input(3, "관광지", "", "성산");
-        assertThat(validate(List.of(order(3, "갔다가 성산")), List.of(cards.getFirst(), shortName))).isEmpty();
-    }
-
-    @Test
-    void checksDirectionOfVisitInsteadOfJustLookingForTheName() {
-        var source = new Input(1, "관광지", "성산일출봉 갔다가 여기. 성산일출봉보다 먼저", "섭지코지");
-        var earlier = order(2, "성산일출봉보다 먼저");
-        var rows = List.of(earlier, order(2, "성산일출봉 갔다가 여기"));
-        assertThat(validate(rows, List.of(source, cards.get(1)))).containsExactly(earlier);
+    void requiresAnotherCandidateAndItsNameButDoesNotInferDirection() {
+        var source = new Input(1, "관광지", "섭지코지는 성산일출봉 뒤에", "섭지코지");
+        var reversed = order(2, source.nameDesc());
+        var rows = List.of(reversed, order(1, source.nameDesc()), order(2, "섭지코지는"),
+                order(3, source.nameDesc()), order(99, source.nameDesc()));
+        assertThat(validate(rows, List.of(source, cards.get(1), cards.get(2)))).containsExactly(reversed);
     }
 
     @Test
@@ -150,6 +96,41 @@ class ConstraintValidatorTest {
                 new Condition("DURATION", 1, Map.of("minutes", 30), "1시간 30분"));
         assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), List.of(source), 11))
                 .containsExactly(day, duration);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"이동 2시간", "대기 2시간", "체류 2시간"})
+    void checksTheConversionWithoutReinterpretingTheActivity(String text) {
+        var card = new Input(1, "체험", text, null);
+        var proposed = new Condition("DURATION", 1, Map.of("minutes", 120), "2시간");
+        var wrong = new Condition("DURATION", 1, Map.of("minutes", 180), "2시간");
+        var missingUnit = new Condition("DURATION", 1, Map.of("minutes", 120), "2");
+        assertThat(validate(List.of(wrong, missingUnit, proposed), List.of(card))).containsExactly(proposed);
+    }
+
+    @Test
+    void clockMinutesAreNotAnElapsedDuration() {
+        var input = List.of(new Input(1, "체험", "오후 2시 30분", null));
+        assertThat(validate(List.of(new Condition("DURATION", 1, Map.of("minutes", 30), "30분")), input)).isEmpty();
+    }
+
+    @Test
+    void leavesAlternativesToTheModelAndChecksTheQuotedDay() {
+        var input = List.of(new Input(1, "관광지", "첫날 말고 둘째 날 또는 셋째 날에 가자", null));
+        var first = new Condition("DAY_PIN", 1, Map.of("day", 1), "첫날 말고");
+        var wrong = new Condition("DAY_PIN", 1, Map.of("day", 2), "셋째 날");
+        var choice = new Condition("UNSUPPORTED", 1, Map.of(), "둘째 날 또는 셋째 날");
+        assertThat(validate(List.of(first, wrong, choice), input)).containsExactly(first, choice);
+    }
+
+    @Test
+    void attributesOnlyConditionsAboutTheCurrentCard() {
+        var source = new Input(1, "관광지", "우도는 첫날 오전. 여긴 둘째 날 오후", "섭지코지");
+        var input = List.of(source, new Input(2, "관광지", null, "우도"));
+        var secondDay = new Condition("DAY_PIN", 1, Map.of("day", 2), "둘째 날");
+        var afternoon = new Condition("TIME_WINDOW", 1, Map.of("start", "12:00", "end", "17:00"), "오후");
+        var raw = ConstraintModel.stub(json).call("", json.writeValueAsString(input));
+        assertThat(validator.validate(raw.json(), input, 3)).containsExactlyInAnyOrder(secondDay, afternoon);
     }
 
     @Test

@@ -61,5 +61,8 @@ public interface ConstraintMapper {
 
     record Item(Long constraintId, long cardId, String type, String paramsJson, String sourceSpan,
                 String origin, boolean enabled) {
+        public boolean isCategoryDuration() {
+            return "DURATION".equals(type) && sourceSpan == null;
+        }
     }
 }

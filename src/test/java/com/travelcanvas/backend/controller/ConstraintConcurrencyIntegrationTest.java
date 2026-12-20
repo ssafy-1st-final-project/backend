@@ -8,6 +8,8 @@ import java.util.concurrent.Executors;
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
+import com.travelcanvas.backend.model.service.planner.ItineraryPlanner;
+import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,8 +31,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,15 +47,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"local", "test-db"})
 class ConstraintConcurrencyIntegrationTest {
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
+    private static final String PLAN = "/api/v1/candidate-sets/{setId}/itineraries";
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
     @MockitoSpyBean private ConstraintModel model;
+    @MockitoSpyBean private ItineraryPlanner planner;
     private final String providerId = UUID.randomUUID().toString();
     private long userId;
+    private Long placeId;
     private Long boardId;
+    private long cardId;
     private long setId;
+    private long windowId;
 
     @BeforeEach
     void prepare() throws Exception {
@@ -61,15 +71,26 @@ class ConstraintConcurrencyIntegrationTest {
         userId = jdbc.queryForObject("""
                 SELECT user_id FROM user_account WHERE provider = 'KAKAO' AND provider_user_id = ?
                 """, Long.class, providerId);
+        // 숙소와 같은 장소의 식당으로 이동시간 조회 없이 실제 방문 조건을 검사한다.
+        jdbc.update("""
+                INSERT INTO place (source, external_id, name, lat, lng)
+                VALUES ('TEST', ?, '성산 숙소', 33.45, 126.91)
+                """, "race-" + userId);
+        placeId = jdbc.queryForObject("SELECT place_id FROM place WHERE source = 'TEST' AND external_id = ?",
+                Long.class, "race-" + userId);
         boardId = createdId(post("/api/v1/boards").content("""
-                {"title":"제주","startDate":"2027-01-15","endDate":"2027-01-16","dayStart":"09:00","dayEnd":"21:00"}
-                """), "boardId");
-        long cardId = createdId(post("/api/v1/boards/{boardId}/cards", boardId).content("""
-                {"category":"음식·카페","nameDesc":"성산 흑돼지, 저녁에"}
-                """), "cardId");
+                {"title":"제주","startDate":"2027-01-15","endDate":"2027-01-16",
+                 "dayStart":"09:00","dayEnd":"21:00","lodgingPlaceId":%d}
+                """.formatted(placeId)), "boardId");
+        cardId = createdId(post("/api/v1/boards/{boardId}/cards", boardId).content("""
+                {"category":"음식·카페","nameDesc":"성산 흑돼지, 저녁에 1시간","placeId":%d}
+                """.formatted(placeId)), "cardId");
         setId = createdId(post("/api/v1/boards/{boardId}/candidate-sets", boardId)
                 .content("{\"cardIds\":[" + cardId + "]}"), "candidateSetId");
         submit(post(INTERPRET, setId)).andExpect(status().isCreated());
+        windowId = jdbc.queryForObject("""
+                SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ? AND type = 'TIME_WINDOW'
+                """, Long.class, setId);
     }
 
     @AfterEach
@@ -78,14 +99,86 @@ class ConstraintConcurrencyIntegrationTest {
         jdbc.update("DELETE FROM candidate_set WHERE board_id = ?", boardId);
         jdbc.update("DELETE FROM card WHERE board_id = ?", boardId);
         jdbc.update("DELETE FROM board WHERE board_id = ?", boardId);
+        jdbc.update("DELETE FROM place WHERE place_id = ?", placeId);
         jdbc.update("DELETE FROM user_account WHERE provider = 'KAKAO' AND provider_user_id = ?", providerId);
     }
 
     @Test
+    void userEditDuringPlanningInvalidatesTheWholeDraft() throws Exception {
+        assertStaleAfterConcurrentEdit();
+    }
+
+    @Test
+    void userEditDuringPlanningTakesPrecedenceOverOutdatedConflict() throws Exception {
+        // 60분 체류 조건과 충돌하는 시간대를 다른 세션에서 해제한다.
+        submit(patch("/api/v1/constraints/{id}", windowId).content("""
+                {"params":{"start":"17:00","end":"17:10"}}
+                """)).andExpect(status().isOk());
+        submit(post(PLAN, setId)).andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("ERR_NO_FEASIBLE_PLAN"));
+
+        assertStaleAfterConcurrentEdit();
+    }
+
+    @Test
+    void deletingTheBoardDuringPlanningPreventsDraftStorage() throws Exception {
+        deleteDuringPlanning(delete("/api/v1/boards/{id}", boardId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+    }
+
+    @Test
+    void deletingACandidateDuringPlanningInvalidatesTheDraft() throws Exception {
+        deleteDuringPlanning(delete("/api/v1/cards/{id}", cardId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_ITINERARY_STALE"));
+    }
+
+    private ResultActions deleteDuringPlanning(MockHttpServletRequestBuilder request) throws Exception {
+        doAnswer(invocation -> {
+            try (var edits = Executors.newSingleThreadExecutor()) {
+                edits.submit(() -> submit(request)).get(10, SECONDS).andExpect(status().isNoContent());
+            }
+            return invocation.callRealMethod();
+        }).when(planner).plan(any(PlanningInput.class));
+
+        var response = submit(post(PLAN, setId));
+        verify(planner).plan(any(PlanningInput.class));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
+        return response;
+    }
+
+    @Test
+    void traceChangeDuringPlanningDoesNotInvalidateTheDraft() throws Exception {
+        doAnswer(invocation -> {
+            assertThat(jdbc.update("UPDATE candidate_set SET trace_id = ?, span_id = ? WHERE candidate_set_id = ?",
+                    "a".repeat(32), "b".repeat(16), setId)).isOne();
+            return invocation.callRealMethod();
+        }).when(planner).plan(any(PlanningInput.class));
+
+        submit(post(PLAN, setId)).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT"));
+        verify(planner).plan(any(PlanningInput.class));
+    }
+
+    private void assertStaleAfterConcurrentEdit() throws Exception {
+        // 입력을 읽은 뒤 다른 스레드와 세션에서 수정을 커밋하고, 기존 입력으로 솔버를 실행한다.
+        doAnswer(invocation -> {
+            try (var edits = Executors.newSingleThreadExecutor()) {
+                edits.submit(this::disableTimeWindow).get(10, SECONDS).andExpect(status().isOk());
+            }
+            return invocation.callRealMethod();
+        }).when(planner).plan(any(PlanningInput.class));
+
+        submit(post(PLAN, setId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_ITINERARY_STALE"))
+                .andExpect(jsonPath("$.constraintIds").doesNotExist());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
+    }
+
+    @Test
     void commitsUserEditWhileModelIsWaitingAndRejectsStaleInterpretation() throws Exception {
-        long id = jdbc.queryForObject("""
-                SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ? AND type = 'TIME_WINDOW'
-                """, Long.class, setId);
         var modelStarted = new CountDownLatch(1);
         var releaseModel = new CountDownLatch(1);
         doAnswer(invocation -> {
@@ -99,8 +192,7 @@ class ConstraintConcurrencyIntegrationTest {
             var interpretation = requests.submit(() -> submit(post(INTERPRET, setId)));
             try {
                 assertThat(modelStarted.await(10, SECONDS)).as("재해석 모델 호출 대기").isTrue();
-                var edit = requests.submit(() -> submit(patch("/api/v1/constraints/{id}", id)
-                        .content("{\"enabled\":false}")));
+                var edit = requests.submit(this::disableTimeWindow);
                 edit.get(10, SECONDS).andExpect(status().isOk())
                         .andExpect(jsonPath("$.origin").value("USER"));
             } finally {
@@ -111,7 +203,11 @@ class ConstraintConcurrencyIntegrationTest {
         }
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ? AND origin = 'USER' AND enabled = FALSE
-                """, Long.class, id)).isOne();
+                """, Long.class, windowId)).isOne();
+    }
+
+    private ResultActions disableTimeWindow() throws Exception {
+        return submit(patch("/api/v1/constraints/{id}", windowId).content("{\"enabled\":false}"));
     }
 
     private long createdId(MockHttpServletRequestBuilder request, String field) throws Exception {

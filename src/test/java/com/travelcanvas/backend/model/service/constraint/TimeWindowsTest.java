@@ -7,6 +7,7 @@ import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +23,13 @@ class TimeWindowsTest {
             "저녁에, 17:00, 21:00",
             "밤에, 19:00, 23:59",
             "밤, 19:00, 23:59",
-            "18:30~20:00, 18:30, 20:00"
+            "18:30~20:00, 18:30, 20:00",
+            "오후 2시부터 4시까지, 14:00, 16:00",
+            "오후 2시 30분부터 4시 15분까지, 14:30, 16:15",
+            "오후 2시~4시 반, 14:00, 16:30",
+            "오전 11시~오후 1시, 11:00, 13:00",
+            "오후 12시~2시, 12:00, 14:00",
+            "14시부터 16시까지, 14:00, 16:00"
     })
     void stubAndValidatorAgreeWithTheTimeInTheQuote(String span, String start, String end) {
         var cards = List.of(new Input(1, "관광지", span + " 방문", null));
@@ -49,6 +56,49 @@ class TimeWindowsTest {
         var cards = List.of(new Input(1, "관광지", span, null));
         assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), cards, 2))
                 .containsExactly(expected);
+    }
+
+    @Test
+    void aPartialQuoteCannotBroadenOrTruncateTheOriginalInterval() {
+        var span = "오후 2시부터 4시 20분까지";
+        var cards = List.of(new Input(1, "관광지", span, null));
+        var expected = window(span, "14:00", "16:20");
+        var rows = List.of(window("오후", "12:00", "17:00"), window(span, "12:00", "17:00"),
+                window("오후 2시부터 4시", "14:00", "16:00"), window("2시부터 4시 20분", "02:00", "04:20"), expected);
+        assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), cards, 2))
+                .containsExactly(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2시~4시", "오후 2시", "오후 4시부터 2시까지", "오후 2시 65분~4시", "오후 25:00~26:00"})
+    void doesNotReplaceAnIncompleteOrInvalidTimeWithABroadWindow(String text) {
+        var cards = List.of(new Input(1, "관광지", text, null));
+        var answer = new StubConstraintModel(json).call("", json.writeValueAsString(cards));
+        assertThat(validator.validate(answer.json(), cards, 2)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "아침 식사, BREAKFAST",
+            "아침식사, BREAKFAST",
+            "아침은, BREAKFAST",
+            "점심, LUNCH",
+            "점심 식사, LUNCH",
+            "저녁 식사, DINNER",
+            "저녁식사, DINNER",
+            "저녁은, DINNER"
+    })
+    void stubChoosesTheMealWhileValidatorChecksTheSlotAndQuote(String span, String slot) {
+        var cards = List.of(new Input(1, "음식·카페", span + " 여기", null));
+        var expected = new Condition("MEAL_SLOT", 1, Map.of("slot", slot), span);
+        var answer = new StubConstraintModel(json).call("", json.writeValueAsString(cards));
+        assertThat(validator.validate(answer.json(), cards, 2)).containsExactly(expected);
+
+        String other = slot.equals("LUNCH") ? "DINNER" : "LUNCH";
+        var proposed = new Condition("MEAL_SLOT", 1, Map.of("slot", other), span);
+        var missing = new Condition("MEAL_SLOT", 1, Map.of("slot", slot), "없는 인용");
+        String raw = json.writeValueAsString(Map.of("constraints", List.of(proposed, missing)));
+        assertThat(validator.validate(raw, cards, 2)).containsExactly(proposed);
     }
 
     @Test
