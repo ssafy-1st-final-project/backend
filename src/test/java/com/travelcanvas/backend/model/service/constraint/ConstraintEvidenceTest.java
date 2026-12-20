@@ -25,10 +25,10 @@ class ConstraintEvidenceTest {
             "여기 갔다가 성산일출봉 말고 우도로, 갔다가 성산일출봉",
             "여기 갔다가 성산일출봉은 빼고 우도로, 갔다가 성산일출봉"
     })
-    void rejectsAnotherSourceOrAnExcludedDestinationEvenWithAShortQuote(String text, String quote) {
+    void onlyStubInterpretsTheSourceAndExcludedDestination(String text, String quote) {
         var inputs = cards(text);
         assertThat(stubRows(inputs)).extracting(Condition::type).doesNotContain("ORDER");
-        assertThat(validate(inputs, order(text), order(quote))).isEmpty();
+        assertThat(validate(inputs, order(quote))).containsExactly(order(quote));
     }
 
     @ParameterizedTest
@@ -50,7 +50,7 @@ class ConstraintEvidenceTest {
         var inputs = cards("여기 갔다가 성산일출봉에 가지 말자");
         var avoid = new Condition("AVOID", 1, Map.of(), "가지 말자");
         assertThat(stubRows(inputs)).isEmpty();
-        assertThat(validate(inputs, order("갔다가 성산일출봉"), avoid)).isEmpty();
+        assertThat(validate(inputs, avoid)).containsExactly(avoid);
     }
 
     @Test
@@ -95,10 +95,10 @@ class ConstraintEvidenceTest {
             "반드시 섭지코지를 방문할 필요는 없어, 반드시",
             "무조건 갈 필요가 없어, 무조건"
     })
-    void requiresAnAffirmativeVisitPreferenceForTheCurrentCard(String text, String quote) {
+    void onlyStubInterpretsVisitIntent(String text, String quote) {
         var inputs = cards(text);
         assertThat(stubRows(inputs)).extracting(Condition::type).doesNotContain("MUST_VISIT");
-        assertThat(validate(inputs, mustVisit(text), mustVisit(quote))).isEmpty();
+        assertThat(validate(inputs, mustVisit(quote))).containsExactly(mustVisit(quote));
     }
 
     @ParameterizedTest
@@ -113,13 +113,13 @@ class ConstraintEvidenceTest {
     @ParameterizedTest
     @CsvSource({"비 오면, RAIN, CLEAR", "비가 오면, RAIN, CLEAR", "비 오는 날, RAIN, CLEAR",
             "맑으면, CLEAR, RAIN", "맑은 날, CLEAR, RAIN"})
-    void requiresWeatherToMatchTheQuotedCondition(String cue, String weather, String opposite) {
+    void onlyStubInterpretsWeather(String cue, String weather, String opposite) {
         var inputs = cards(cue + " 시장 구경");
         var expected = new Condition("WEATHER", 1, Map.of("weather", weather), cue);
         var reversed = new Condition("WEATHER", 1, Map.of("weather", opposite), cue);
         var unrelated = new Condition("WEATHER", 1, Map.of("weather", weather), "시장 구경");
         assertThat(stubRows(inputs)).containsExactly(expected);
-        assertThat(validate(inputs, expected, reversed, unrelated)).containsExactly(expected);
+        assertThat(validate(inputs, expected, reversed, unrelated)).containsExactly(expected, reversed, unrelated);
     }
 
     @Test
@@ -128,32 +128,32 @@ class ConstraintEvidenceTest {
         var rain = new Condition("WEATHER", 1, Map.of("weather", "RAIN"), "비 오면");
         var clear = new Condition("WEATHER", 1, Map.of("weather", "CLEAR"), "맑으면 여기");
         assertThat(stubRows(inputs)).containsExactly(new Condition("WEATHER", 1, Map.of("weather", "CLEAR"), "맑으면"));
-        assertThat(validate(inputs, rain, clear)).containsExactly(clear);
+        assertThat(validate(inputs, rain, clear)).containsExactly(rain, clear);
     }
 
     @Test
-    void checksBothSidesOfTheQuoteInItsOwnClause() {
+    void leavesPlaceAttributionToTheModel() {
         var inputs = cards("우도는 첫날 오전. 여긴 둘째 날 오후. 저녁에 성산일출봉");
         var morning = new Condition("TIME_WINDOW", 1, Map.of("start", "09:00", "end", "12:00"), "오전");
         var afternoon = new Condition("TIME_WINDOW", 1, Map.of("start", "12:00", "end", "17:00"), "둘째 날 오후");
         var evening = new Condition("TIME_WINDOW", 1, Map.of("start", "17:00", "end", "21:00"), "저녁에");
-        assertThat(validate(inputs, morning, afternoon, evening)).containsExactly(afternoon);
+        assertThat(validate(inputs, morning, afternoon, evening)).containsExactly(morning, afternoon, evening);
     }
 
     @Test
-    void onlyKeepsTheOccurrenceThatBelongsToTheCurrentCard() {
+    void retainsDistinctQuotesOnTheSameCard() {
         var inputs = cards("시간 되면 우도에 가자. 여긴 시간 되면");
         var other = new Condition("NICE_TO_HAVE", 1, Map.of(), "시간 되면 우도에 가자");
         var current = new Condition("NICE_TO_HAVE", 1, Map.of(), "여긴 시간 되면");
-        assertThat(validate(inputs, other, current)).containsExactly(current);
+        assertThat(validate(inputs, other, current)).containsExactly(other, current);
     }
 
     @Test
-    void keepsVisitPreferenceSeparateFromBookingRequirement() {
+    void onlyStubDistinguishesBookingFromVisiting() {
         var inputs = cards("예약 필수. 여긴 필수 코스");
         assertThat(stubRows(inputs)).containsExactly(mustVisit("필수"));
         assertThat(validate(inputs, mustVisit("예약 필수"), mustVisit("여긴 필수 코스")))
-                .containsExactly(mustVisit("여긴 필수 코스"));
+                .containsExactly(mustVisit("예약 필수"), mustVisit("여긴 필수 코스"));
     }
 
     private List<Input> cards(String text) {

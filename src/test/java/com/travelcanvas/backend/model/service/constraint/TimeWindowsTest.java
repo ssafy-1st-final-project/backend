@@ -37,8 +37,7 @@ class TimeWindowsTest {
         var answer = new StubConstraintModel(json).call("", json.writeValueAsString(cards));
         assertThat(validator.validate(answer.json(), cards, 2)).containsExactly(expected);
 
-        var rows = List.of(expected, window(span, "09:00", "11:00"), window("방문", start, end),
-                new Condition("MEAL_SLOT", 1, Map.of("slot", "DINNER"), span));
+        var rows = List.of(expected, window(span, "09:00", "11:00"), window("방문", start, end));
         String raw = json.writeValueAsString(Map.of("constraints", rows));
         assertThat(validator.validate(raw, cards, 2)).containsExactly(expected);
     }
@@ -89,17 +88,17 @@ class TimeWindowsTest {
             "저녁식사, DINNER",
             "저녁은, DINNER"
     })
-    void identifiesEachMealOnceAndOnlyWithItsOwnEvidence(String span, String slot) {
+    void stubChoosesTheMealWhileValidatorChecksTheSlotAndQuote(String span, String slot) {
         var cards = List.of(new Input(1, "음식·카페", span + " 여기", null));
         var expected = new Condition("MEAL_SLOT", 1, Map.of("slot", slot), span);
         var answer = new StubConstraintModel(json).call("", json.writeValueAsString(cards));
         assertThat(validator.validate(answer.json(), cards, 2)).containsExactly(expected);
 
         String other = slot.equals("LUNCH") ? "DINNER" : "LUNCH";
-        var rows = List.of(expected, new Condition("MEAL_SLOT", 1, Map.of("slot", other), span),
-                new Condition("MEAL_SLOT", 1, Map.of("slot", slot), "여기"), window("저녁", "17:00", "21:00"));
-        assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), cards, 2))
-                .containsExactly(expected);
+        var proposed = new Condition("MEAL_SLOT", 1, Map.of("slot", other), span);
+        var missing = new Condition("MEAL_SLOT", 1, Map.of("slot", slot), "없는 인용");
+        String raw = json.writeValueAsString(Map.of("constraints", List.of(proposed, missing)));
+        assertThat(validator.validate(raw, cards, 2)).containsExactly(proposed);
     }
 
     @Test

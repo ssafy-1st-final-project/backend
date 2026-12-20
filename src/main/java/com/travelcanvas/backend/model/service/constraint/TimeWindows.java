@@ -44,6 +44,17 @@ final class TimeWindows {
         return CLOCK.matcher(start).matches() && CLOCK.matcher(end).matches() && start.compareTo(end) < 0;
     }
 
+    /** '2시 30분'에서 시각의 분을 독립된 체류시간으로 중복 집계하지 않는다. */
+    static boolean isClockMinute(String text, int start) {
+        var point = POINT.matcher(text);
+        while (point.find() && point.start() < start) {
+            if (point.start("minute") == start) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 식사와 명시한 시각 구간에 포함된 '저녁' 등은 넓은 시간대로 중복 제안하지 않는다. */
     static void collect(Input card, List<TimeExpression> result) {
         String text = card.nameDesc();

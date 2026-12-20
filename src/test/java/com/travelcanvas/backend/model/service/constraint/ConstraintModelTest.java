@@ -95,18 +95,18 @@ class ConstraintModelTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"첫날 오전 말고 둘째 날 오후", "첫날 오전 10:00~11:00 말고 둘째 날 오후"})
-    void negationAppliesToTheWholeDateAndTimeEvenWhenOnlyTheDayIsQuoted(String text) {
+    void stubAppliesNegationWhileValidatorKeepsTheProposedDay(String text) {
         var cards = List.of(new Input(1, "관광지", text, null));
         var day = new Condition("DAY_PIN", 1, Map.of("day", 2), "둘째 날");
         var period = new Condition("TIME_WINDOW", 1, Map.of("start", "12:00", "end", "17:00"), "오후");
         assertThat(interpret(cards)).containsExactlyInAnyOrder(day, period);
 
         var rows = List.of(new Condition("DAY_PIN", 1, Map.of("day", 1), "첫날"), day);
-        assertThat(validate(cards, rows)).containsExactly(day);
+        assertThat(validate(cards, rows)).containsExactlyElementsOf(rows);
     }
 
     @Test
-    void distinguishesTimeSpentVisitingFromWaitingTravellingAndClockMinutes() {
+    void onlyStubDistinguishesTimeSpentVisitingFromWaitingAndTravelling() {
         var candidates = List.of(
                 new Input(1, "관광지", "대기 2시간, 관람 30분", null),
                 new Input(2, "관광지", "오후 2시 30분부터 4시 10분까지", null),
@@ -122,8 +122,8 @@ class ConstraintModelTest {
                 new Condition("DURATION", 5, Map.of("minutes", 60), "1시간"),
                 new Condition("DURATION", 6, Map.of("minutes", 60), "1시간"),
                 new Condition("DURATION", 7, Map.of("minutes", 60), "1시간"));
-        assertThat(validate(candidates, List.of(new Condition("DURATION", 5, Map.of("minutes", 30), "30분"))))
-                .isEmpty();
+        var proposed = new Condition("DURATION", 5, Map.of("minutes", 30), "30분");
+        assertThat(validate(candidates, List.of(proposed))).containsExactly(proposed);
     }
 
     @ParameterizedTest

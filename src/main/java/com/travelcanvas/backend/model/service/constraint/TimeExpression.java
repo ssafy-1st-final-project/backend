@@ -11,6 +11,11 @@ import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
 /** 구절을 연결할 때는 오전·오후와 조사를 포함하고, 인용 검증은 의미가 확정되는 범위만 요구한다. */
 record TimeExpression(int start, int requiredStart, int requiredEnd, Condition value) {
+    // 아래 문맥 규칙은 개발용 스텁에서만 사용한다.
+    private static final String NON_VISIT = "(?:대기|웨이팅|이동|운전|도보|차로|걸어서)";
+    private static final Pattern BEFORE = Pattern.compile(
+            "(?:\\d\\s*시|" + NON_VISIT + "(?:\\s*시간)?(?:에|로)?[은는이가도]?(?:\\s*[:：])?(?:\\s*(?:약|대략|평균))?)\\s*$");
+    private static final Pattern AFTER = Pattern.compile("\\s*(?:(?:정도|가량|쯤)\\s*)?" + NON_VISIT);
     private static final Pattern OR = Pattern.compile("에?\\s*(?:또는|혹은|아니면|이?나)\\s*");
     private static final Pattern DAY_SUFFIX = Pattern.compile("\\s*에?[은는도]?\\s*");
 
@@ -35,34 +40,61 @@ record TimeExpression(int start, int requiredStart, int requiredEnd, Condition v
                 requiredStart, requiredEnd);
     }
 
-    /** 같은 위치에서 수치와 대상, 부정, 선택지를 확인한다. 날짜·시간대 수정은 원래 근거만 확인한다. */
-    static Condition resolve(Input card, Collection<Input> cards, Condition item, boolean userEdit) {
-        var expressions = find(card);
-        String text = card.nameDesc();
+    /** 원문 전체에서 찾은 숫자와 단위가 인용문에 온전히 들어 있어야 한다. */
+    static boolean matchesValue(Input card, Condition item, boolean editedValue) {
         Condition match = null;
-        for (int i = 0; i < expressions.size(); i++) {
-            var current = expressions.get(i);
-            if (!current.quotedBy(card, item)) {
+        for (var expression : find(card)) {
+            if (!expression.quotedBy(card, item)) {
                 continue;
             }
-            // '첫날 오전 말고'처럼 시간대 뒤의 부정은 함께 쓴 날짜에도 적용한다.
+            if (match != null && !match.params().equals(expression.value().params())) {
+                return false;
+            }
+            match = expression.value();
+        }
+        return match != null && (editedValue || match.params().equals(item.params()));
+    }
+
+    /** 모델이 지원하지 않는다고 표시한 구간에 같은 유형의 서로 다른 값이 있는지 확인한다. */
+    static boolean hasMultipleValues(Input card, Condition edit, Condition unsupported) {
+        return find(card).stream().filter(e -> e.value().sameSubject(edit))
+                .filter(e -> ConstraintEvidence.covers(card.nameDesc(), unsupported.sourceSpan(),
+                        e.requiredStart(), e.requiredEnd()))
+                .map(e -> e.value().params()).distinct().limit(2).count() > 1;
+    }
+
+    /** 개발용 스텁에서만 문맥과 부정, 선택 표현을 해석한다. */
+    static List<Condition> forStub(Input card, Collection<Input> cards) {
+        var expressions = find(card);
+        var result = new ArrayList<Condition>();
+        String text = card.nameDesc();
+        for (int i = 0; i < expressions.size(); i++) {
+            var current = expressions.get(i);
             var last = i + 1 < expressions.size() && current.pairsWithTime(text, expressions.get(i + 1))
                     ? expressions.get(i + 1) : current;
+            boolean duration = "DURATION".equals(current.value().type());
+            if (duration && !isVisit(text, current.start(), current.end())) {
+                continue;
+            }
             if (!ConstraintEvidence.appliesToCard(card, cards, current.start(), last.end())) {
                 continue;
             }
             String span = alternatives(text, expressions, i);
-            if (span != null) {
-                return span.codePointCount(0, span.length()) <= 100
-                        ? new Condition("UNSUPPORTED", card.cardId(), Map.of(), span) : null;
+            if (span == null) {
+                result.add(current.value());
+            } else if (span.codePointCount(0, span.length()) <= 100) {
+                var choice = new Condition("UNSUPPORTED", card.cardId(), Map.of(), span);
+                if (!result.contains(choice)) {
+                    result.add(choice);
+                }
             }
-            if (match != null && !match.params().equals(current.value().params())) {
-                return null;
-            }
-            match = current.value();
         }
-        boolean editable = userEdit && ConstraintType.valueOf(item.type()).editableParams();
-        return match != null && (editable || match.params().equals(item.params())) ? item : null;
+        return result;
+    }
+
+    private static boolean isVisit(String text, int start, int end) {
+        return !BEFORE.matcher(text).region(0, start).find()
+                && !AFTER.matcher(text).region(end, text.length()).lookingAt();
     }
 
     /** '첫날 오전 또는 둘째 날 오후'에서 날짜와 시간대를 서로 다른 선택지에서 가져오지 않는다. */

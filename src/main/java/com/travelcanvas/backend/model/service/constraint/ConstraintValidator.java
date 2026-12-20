@@ -24,17 +24,12 @@ public class ConstraintValidator {
         inputs.forEach(card -> cards.put(card.cardId(), card));
         var accepted = new LinkedHashSet<Condition>();
         for (var row : rows(raw)) {
-            var rawCondition = parse(row);
-            var type = requireType(rawCondition.type(), "INVALID_SCHEMA");
-            if (!type.hasShape(rawCondition.params())) {
+            var condition = parse(row);
+            var type = requireType(condition.type(), "INVALID_SCHEMA");
+            if (!type.hasShape(condition.params())) {
                 throw new IllegalArgumentException("INVALID_SCHEMA");
             }
-            var condition = resolve(type, rawCondition, cards, false);
-            if (condition == null) {
-                continue;
-            }
-            if ("UNSUPPORTED".equals(condition.type())) {
-                accepted.add(condition);
+            if (!hasEvidence(type, condition, cards, false)) {
                 continue;
             }
             var params = condition.params();
@@ -101,13 +96,13 @@ public class ConstraintValidator {
     }
 
     /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
-    Condition resolve(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
+    boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
         if (card == null || card.nameDesc() == null || span == null || span.isBlank()
                 || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
-            return null;
+            return false;
         }
-        return type.resolve(condition, cards, userEdit);
+        return type.hasEvidence(condition, cards, userEdit);
     }
 }

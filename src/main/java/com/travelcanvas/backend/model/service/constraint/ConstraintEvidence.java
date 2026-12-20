@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
-/** 스텁은 원문 전체에서, 검증기는 모델이 인용한 범위에서 같은 근거를 찾는다. */
+/** 스텁의 문맥 해석과 원문 인용 범위 확인을 담당한다. */
 final class ConstraintEvidence {
     private static final String NEXT_CUE =
             "(갔다가|들렀다가|보고|다음에?|이어서|(?:들른|방문한?|다녀온|본)\\s*후에?|→|->|then)";
@@ -106,11 +106,6 @@ final class ConstraintEvidence {
             }
             return null;
         }
-    }
-
-    static boolean matchesWeather(Input card, Condition item, Collection<Input> cards) {
-        return WEATHER.stream().anyMatch(cue -> cue.weather().equals(item.params().get("weather"))
-                && cue.find(card, item.sourceSpan(), cards) != null);
     }
 
     static boolean appliesToCard(Input card, Collection<Input> cards, int start, int end) {

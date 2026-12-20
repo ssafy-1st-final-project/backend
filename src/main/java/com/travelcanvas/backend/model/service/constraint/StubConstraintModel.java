@@ -46,7 +46,7 @@ final class StubConstraintModel implements ConstraintModel {
             if (unsupported.find()) {
                 result.add(new Condition("UNSUPPORTED", id, Map.of(), unsupported.group()));
             }
-            TimeExpression.find(card).forEach(expression -> result.add(expression.value()));
+            result.addAll(TimeExpression.forStub(card, cards));
             for (var target : cards) {
                 String span = ConstraintEvidence.orderSpan(card, target, cards, text);
                 if (span != null) {

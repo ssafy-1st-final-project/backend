@@ -83,7 +83,7 @@ public class ConstraintService {
             if (!before.equals(snapshot(boardId, setId, userId))) {
                 throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
             }
-            refreshConditions(setId, inputs, before.tripDays(), result.conditions());
+            refreshConditions(setId, inputs, before, result.conditions());
             mapper.saveInterpretation(setId, result.traceId(), result.spanId());
             return InterpretationResponse.builder().candidateSetId(setId)
                     .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
@@ -93,7 +93,7 @@ public class ConstraintService {
     }
 
     /** 재해석과 규칙 모드 모두에서 사용자 수정은 기존 ID와 활성 상태를 유지한다. */
-    private void refreshConditions(long setId, List<Input> inputs, int tripDays, List<Condition> generated) {
+    private void refreshConditions(long setId, List<Input> inputs, Snapshot before, List<Condition> generated) {
         mapper.deleteGenerated(setId);
         var cards = new HashMap<Long, Input>();
         inputs.forEach(card -> cards.put(card.cardId(), card));
@@ -108,7 +108,7 @@ public class ConstraintService {
         for (var row : edits) {
             var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
                     row.sourceSpan());
-            if (!canKeep(edit, cards, tripDays, generated)) {
+            if (!canKeep(edit, cards, before, generated)) {
                 retired.add(row.constraintId());
                 continue;
             }
@@ -131,22 +131,27 @@ public class ConstraintService {
     }
 
     /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
-    private boolean canKeep(Condition edit, Map<Long, Input> cards, int tripDays, List<Condition> generated) {
+    private boolean canKeep(Condition edit, Map<Long, Input> cards, Snapshot before, List<Condition> generated) {
         try {
-            validator.validateParams(edit.type(), edit.params(), tripDays);
+            validator.validateParams(edit.type(), edit.params(), before.tripDays());
         } catch (IllegalArgumentException invalid) {
             return false;
         }
         var type = ConstraintType.valueOf(edit.type());
         var card = cards.get(edit.cardId());
-        if (card == null) {
+        if (!validator.hasEvidence(type, edit, cards, true)) {
             return false;
         }
-        if (type == ConstraintType.DURATION && generated.stream().filter(edit::sameSubject)
-                .noneMatch(proposal -> type.sameProposal(edit, proposal, card))) {
-            return false;
+        if (type == ConstraintType.DURATION) {
+            return generated.stream().filter(edit::sameSubject).anyMatch(p -> type.sameProposal(edit, p, card));
         }
-        return edit.equals(validator.resolve(type, edit, cards, true));
+        // 입력이 바뀌고 기존 날짜·시간대가 선택지에 포함되면 이전 수정을 자동 적용하지 않는다.
+        if (type.editableParams() && !before.selection().hasCurrentConditions()
+                && generated.stream().filter(edit::sameSubject).noneMatch(p -> type.sameProposal(edit, p, card))) {
+            return generated.stream().noneMatch(p -> p.cardId() == edit.cardId() && "UNSUPPORTED".equals(p.type())
+                    && p.sourceSpan().contains(edit.sourceSpan()) && TimeExpression.hasMultipleValues(card, edit, p));
+        }
+        return true;
     }
 
     /** 근거와 소속 카드는 서버의 원본을 사용하고 사용자가 수정한 값과 출처만 갱신한다. */

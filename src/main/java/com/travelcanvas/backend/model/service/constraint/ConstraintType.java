@@ -4,14 +4,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import com.travelcanvas.backend.model.service.constraint.ConstraintEvidence.Preference;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
 /** 유형별 스키마, 허용 범위, 원문 검증과 재해석 시 같은 조건을 식별하는 기준. */
 enum ConstraintType {
-    MUST_VISIT(Preference.MUST_VISIT),
-    NICE_TO_HAVE(Preference.NICE_TO_HAVE),
-    AVOID(Preference.AVOID),
+    MUST_VISIT(Map::isEmpty),
+    NICE_TO_HAVE(Map::isEmpty),
+    AVOID(Map::isEmpty),
     TIME_WINDOW(p -> p.size() == 2 && p.get("start") instanceof String && p.get("end") instanceof String) {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
@@ -65,16 +64,9 @@ enum ConstraintType {
     UNSUPPORTED(Map::isEmpty);
 
     private final Predicate<Map<String, Object>> shape;
-    private final Preference preference;
 
     ConstraintType(Predicate<Map<String, Object>> shape) {
         this.shape = shape;
-        this.preference = null;
-    }
-
-    ConstraintType(Preference preference) {
-        this.shape = Map::isEmpty;
-        this.preference = preference;
     }
 
     boolean hasShape(Map<String, Object> params) {
@@ -90,20 +82,17 @@ enum ConstraintType {
         return hasShape(params);
     }
 
-    Condition resolve(Condition item, Map<Long, Input> cards, boolean userEdit) {
-        var card = cards.get(item.cardId());
+    /** 원문 의미는 모델이 해석하고 서버는 수치 환산과 후보 참조를 검증한다. */
+    boolean hasEvidence(Condition item, Map<Long, Input> cards, boolean userEdit) {
         return switch (this) {
-            case DAY_PIN, TIME_WINDOW, MEAL_SLOT, DURATION ->
-                    TimeExpression.resolve(card, cards.values(), item, userEdit);
-            case WEATHER -> ConstraintEvidence.matchesWeather(card, item, cards.values()) ? item : null;
-            case MUST_VISIT, NICE_TO_HAVE, AVOID ->
-                    preference.find(card, item.sourceSpan(), cards.values()) != null ? item : null;
+            case DAY_PIN, TIME_WINDOW, DURATION ->
+                    TimeExpression.matchesValue(cards.get(item.cardId()), item, userEdit && editableParams());
             case ORDER -> {
                 var target = cards.get(number(item.params(), "afterCardId"));
-                var span = ConstraintEvidence.orderSpan(card, target, cards.values(), item.sourceSpan());
-                yield span == null ? null : item;
+                yield target != null && target.cardId() != item.cardId() && target.placeName() != null
+                        && !target.placeName().isBlank() && item.sourceSpan().contains(target.placeName());
             }
-            case UNSUPPORTED -> item;
+            case MUST_VISIT, NICE_TO_HAVE, AVOID, WEATHER, MEAL_SLOT, UNSUPPORTED -> true;
         };
     }
 

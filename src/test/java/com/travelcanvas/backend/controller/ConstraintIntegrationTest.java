@@ -452,10 +452,18 @@ class ConstraintIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"시장 구경 2시간", "시장 구경 2시간(120분)"})
+    @ValueSource(strings = {"시장 구경 2시간", "시장 구경 2시간(120분)", "이동 2시간"})
     void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled(String description) throws Exception {
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", description);
+        if (description.equals("이동 2시간")) {
+            // 스텁과 독립적으로 이동시간을 체류시간으로 오해한 모델 응답을 재현한다.
+            doReturn(new ConstraintModel.Answer("""
+                    {"constraints":[
+                      {"cardId":842,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"}
+                    ]}
+                    """, 0, 0)).when(model).call(anyString(), anyString());
+        }
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].sourceSpan", contains("2시간")));
@@ -528,6 +536,25 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(true)))
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)));
         assertRetired(id, false);
+    }
+
+    @Test
+    void keepsEditedDayWhenOnlyModelOutputChanges() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '첫날 방문. 둘째 날 재방문' WHERE card_id = 841");
+        long set = select();
+        doReturn(new ConstraintModel.Answer("""
+                {"constraints":[{"cardId":841,"type":"DAY_PIN","params":{"day":1},"sourceSpan":"첫날"}]}
+                """, 0, 0), new ConstraintModel.Answer("""
+                {"constraints":[{"cardId":841,"type":"UNSUPPORTED","params":{},"sourceSpan":"첫날 방문. 둘째 날 재방문"}]}
+                """, 0, 0)).when(model).call(anyString(), anyString());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        long id = constraintId(set, "DAY_PIN");
+        submit(member, patch(EDIT, id).content("""
+                {"params":{"day":2}}
+                """)).andExpect(status().isOk());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].origin", contains("USER")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(2)));
     }
 
     @Test

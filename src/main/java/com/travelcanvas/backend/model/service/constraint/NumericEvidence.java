@@ -16,10 +16,6 @@ final class NumericEvidence {
                     + "(?:\\s*(?:(?<extra>\\d{1,2})\\s*분|(?<half>반)"
                     + "(?=$|[^가-힣]|[이은을도만에쯤씩]|으로|짜리|정도|가량|동안)))?"
                     + "|(?<minutes>\\d{1,4})\\s*분)");
-    private static final String NON_VISIT = "(?:대기|웨이팅|이동|운전|도보|차로|걸어서)";
-    private static final Pattern BEFORE = Pattern.compile(
-            "(?:\\d\\s*시|" + NON_VISIT + "(?:\\s*시간)?(?:에|로)?[은는이가도]?(?:\\s*[:：])?(?:\\s*(?:약|대략|평균))?)\\s*$");
-    private static final Pattern AFTER = Pattern.compile("\\s*(?:(?:정도|가량|쯤)\\s*)?" + NON_VISIT);
 
     private NumericEvidence() {
     }
@@ -32,7 +28,7 @@ final class NumericEvidence {
         }
         var duration = DURATION.matcher(card.nameDesc());
         while (duration.find()) {
-            if (!visitDuration(card.nameDesc(), duration)) {
+            if (duration.group("minutes") != null && TimeWindows.isClockMinute(card.nameDesc(), duration.start())) {
                 continue;
             }
             int minutes = minutes(duration);
@@ -46,11 +42,6 @@ final class NumericEvidence {
     static boolean sameDay(String text, String left, String right) {
         return DAY.matcher(text).results().anyMatch(m -> ConstraintEvidence.covers(text, left, m.start(), m.end())
                 && ConstraintEvidence.covers(text, right, m.start(), m.end()));
-    }
-
-    private static boolean visitDuration(String text, MatchResult match) {
-        return !BEFORE.matcher(text).region(0, match.start()).find()
-                && !AFTER.matcher(text).region(match.end(), text.length()).lookingAt();
     }
 
     private static int dayNumber(MatchResult match) {
