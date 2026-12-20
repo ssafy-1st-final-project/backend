@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.dao;
 import java.util.List;
 
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Item;
+import com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent.Move;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -16,6 +17,21 @@ public interface ArrangementMapper {
     void insertPreview(Preview preview);
 
     void insertItems(@Param("id") long id, @Param("rows") List<PreviewRow> rows);
+
+    ApplyTarget findApplyTarget(@Param("id") long id);
+
+    int markApplied(@Param("id") long id);
+
+    void markSkippedItems(@Param("id") long id, @Param("boardId") long boardId);
+
+    List<Long> findSkippedCardIds(@Param("id") long id);
+
+    List<Move> findApplicableMoves(@Param("id") long id);
+
+    int applyMoves(@Param("id") long id, @Param("boardId") long boardId);
+
+    record ApplyTarget(long boardId, long requestedBy) {
+    }
 
     record Card(long cardId, String category, String nameDesc, Long placeId, String placeName, String address,
                 String lclsCode, String contentTypeId, int posX, int posY, int version) {

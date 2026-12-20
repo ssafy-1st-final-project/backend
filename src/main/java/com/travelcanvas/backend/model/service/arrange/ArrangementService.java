@@ -9,10 +9,15 @@ import com.travelcanvas.backend.model.dao.ArrangementMapper.Preview;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.PreviewRow;
 import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementApplyResponse;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
+import com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent;
 import com.travelcanvas.backend.model.service.board.BoardLayout;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -25,6 +30,7 @@ public class ArrangementService {
     private final JejuRules rules;
     private final BoardLayout boardLayout;
     private final TransactionTemplate transactions;
+    private final ApplicationEventPublisher events;
 
     /** 모델 호출은 트랜잭션 밖에서 실행한다. 미리보기 저장 시점에는 원래 카드와 버전을 변경하지 않는다. */
     public ArrangementResponse preview(long boardId, long userId, String axis) {
@@ -53,6 +59,35 @@ public class ArrangementService {
         return ArrangementResponse.builder().arrangementId(preview.getId()).axis(axis).mode(result.mode())
                 .status("PREVIEW").groups(layout.groups()).items(layout.rows().stream().map(PreviewRow::item).toList())
                 .build();
+    }
+
+    /** 기존 카드 변경과 잠금을 공유해 미리보기 버전이 일치하는 카드만 한 번에 옮긴다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ArrangementApplyResponse apply(long arrangementId, long userId) {
+        var target = arrangements.findApplyTarget(arrangementId);
+        if (target == null || boards.lockBoard(target.boardId()) == null) {
+            throw new ArrangementException(Reason.ARRANGEMENT_NOT_FOUND);
+        }
+        long boardId = target.boardId();
+        var member = boards.findMembership(boardId, userId);
+        if (member == null || target.requestedBy() != userId) {
+            throw new ArrangementException(Reason.BOARD_FORBIDDEN);
+        }
+        if (arrangements.markApplied(arrangementId) == 0) {
+            throw new ArrangementException(Reason.ARRANGEMENT_STALE);
+        }
+        arrangements.markSkippedItems(arrangementId, boardId);
+        var skipped = arrangements.findSkippedCardIds(arrangementId);
+        var moves = arrangements.findApplicableMoves(arrangementId);
+        if (!moves.isEmpty()) {
+            if (arrangements.applyMoves(arrangementId, boardId) != moves.size()) {
+                throw new IllegalStateException("정리 중 카드 좌표가 바뀌어 일괄 이동을 취소했습니다.");
+            }
+            boards.updateModifiedAt(boardId);
+            events.publishEvent(new BoardCardsMovedEvent(boardId, arrangementId, member.memberId(), moves));
+        }
+        return ArrangementApplyResponse.builder().arrangementId(arrangementId).status("APPLIED")
+                .movedCount(moves.size()).skippedCount(skipped.size()).skippedCardIds(skipped).build();
     }
 
     private void requireMember(long boardId, long userId) {

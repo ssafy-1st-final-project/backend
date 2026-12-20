@@ -137,6 +137,14 @@ class SwaggerConfig {
                     .addApiResponse("403", apiError("온보딩, 보드 참여 여부와 CSRF 토큰을 확인해 주세요."))
                     .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
 
+            var applyArrangement = api.getPaths().get("/api/v1/arrangements/{arrangementId}/apply").getPost();
+            applyArrangement.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            applyArrangement.getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("미리보기 요청자와 현재 보드 참여 여부, CSRF 토큰을 확인해 주세요."))
+                    .addApiResponse("404", apiError("정리 미리보기를 찾을 수 없습니다."))
+                    .addApiResponse("409", apiError("이미 처리한 미리보기입니다. (ERR_ARRANGEMENT_STALE)"));
+
             var onboarding = api.getPaths().get("/api/v1/me/onboarding").getPost();
             onboarding.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
             onboarding.getResponses().addApiResponse("400", apiError("닉네임을 확인해 주세요."))
