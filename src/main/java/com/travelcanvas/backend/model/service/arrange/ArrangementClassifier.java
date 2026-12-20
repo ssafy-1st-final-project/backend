@@ -37,7 +37,7 @@ public class ArrangementClassifier {
     private record Slot(long cardId, String axis) {
     }
 
-    /** G0 결과를 고정하고 분류할 근거가 남아 있는 축만 모델에 전달한다. */
+    /** G0 결과를 보존하고 장소가 없는 카드의 권역과 미분류 테마를 모델에 요청한다. */
     public Result classify(long boardId, List<Card> cards) {
         try (var trace = tracing.start("arrange")) {
             var baseline = new LinkedHashMap<Long, Labels>();
@@ -70,7 +70,7 @@ public class ArrangementClassifier {
                 continue;
             }
             var axes = new ArrayList<String>();
-            if (card.placeId() == null && rules.hasRegionClue(card.nameDesc())) {
+            if (card.placeId() == null) {
                 axes.add(REGION);
             }
             if (UNKNOWN.equals(labels.theme().key())) {
@@ -110,9 +110,7 @@ public class ArrangementClassifier {
             }
             String key = row.get("key").asString();
             String span = row.get("sourceSpan").asString();
-            if (REGION.equals(axis) && !rules.hasRegionClue(span)) {
-                continue;
-            }
+            // 인용문에 근거한 권역·테마 판단의 정확성은 G1 평가에서 확인한다.
             if (rules.options(axis).containsKey(key) && !span.isBlank()
                     && span.codePointCount(0, span.length()) <= 100 && input.nameDesc().contains(span)) {
                 accepted.put(slot, Assignment.builder().key(key).origin("LLM").sourceSpan(span).build());
