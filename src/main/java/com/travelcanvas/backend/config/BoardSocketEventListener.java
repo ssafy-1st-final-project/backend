@@ -2,6 +2,7 @@ package com.travelcanvas.backend.config;
 
 import com.travelcanvas.backend.model.dto.board.BoardCardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
+import com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardMemberEvent;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,12 @@ class BoardSocketEventListener {
     /** 카드 저장이 커밋된 뒤 해당 보드의 구독자에게만 이벤트를 전송한다. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void sendCardEvent(BoardCardEvent event) {
+        messages.convertAndSend(BoardSocketConfig.BOARD_TOPIC_PREFIX + "/" + event.boardId(), event);
+    }
+
+    /** 정리가 커밋된 뒤 변경된 좌표 전체를 해당 보드에 한 이벤트로 전송한다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void sendCardsMovedEvent(BoardCardsMovedEvent event) {
         messages.convertAndSend(BoardSocketConfig.BOARD_TOPIC_PREFIX + "/" + event.boardId(), event);
     }
 

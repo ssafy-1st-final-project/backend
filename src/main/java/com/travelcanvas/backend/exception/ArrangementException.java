@@ -12,6 +12,6 @@ public final class ArrangementException extends RuntimeException {
     }
 
     public enum Reason {
-        INVALID_AXIS, NO_CARDS, BOARD_FORBIDDEN, NOT_FOUND
+        INVALID_AXIS, NO_CARDS, BOARD_FORBIDDEN, NOT_FOUND, ARRANGEMENT_NOT_FOUND, ARRANGEMENT_STALE
     }
 }

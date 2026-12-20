@@ -270,6 +270,17 @@ Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_ca
 
 [제주 분류 기준](eval/standards/jeju-arrangement.json)과 [프롬프트·응답 형식](src/main/resources/prompts/)을 함께 패키징합니다. 분류 기준에는 [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)의 신분류 코드를 사용합니다. 테스트는 스텁과 로컬 모의 서버를 사용합니다.
 
+## AI 정리 적용 (F08)
+
+미리보기를 요청한 보드 멤버가 세션과 CSRF 헤더를 포함해 `POST /api/v1/arrangements/{arrangementId}/apply`를
+본문 없이 호출합니다. 성공하면 `200`과 `arrangementId`, `status=APPLIED`, `movedCount`, `skippedCount`,
+`skippedCardIds`를 반환합니다. 삭제되었거나 미리보기와 카드 버전이 다른 카드는 건너뜁니다.
+
+남은 카드 좌표와 버전, 정리 상태를 한 트랜잭션에서 저장합니다. 이동한 카드가 있으면 커밋 후
+`/topic/boards/{boardId}`에 `CARDS_MOVED` 이벤트를 한 번 발행합니다. 이벤트에는
+`boardId`, `arrangementId`, `byMemberId`와 카드별 `cardId`, `x`, `y`, `version`이 들어 있습니다.
+이미 처리한 미리보기는 `409 ERR_ARRANGEMENT_STALE`을 반환합니다.
+
 ## 후보 묶음과 조건 해석 (F10·F11)
 
 Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수정 이력 보관 시각을 추가합니다. 세 요청 모두 보드 멤버의 로그인 세션과 CSRF 헤더가 필요합니다.

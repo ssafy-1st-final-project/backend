@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class ArrangementIntegrationTest {
     private static final String PATH = "/api/v1/boards/{boardId}/arrangements";
+    private static final String APPLY = "/api/v1/arrangements/{arrangementId}/apply";
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
@@ -132,8 +134,64 @@ class ArrangementIntegrationTest {
         assertThat(body.items()).extracting(ArrangementResponse.Item::cardId).doesNotHaveDuplicates()
                 .doesNotContain(335L);
         assertThat(body.items()).extracting(ArrangementResponse.Item::to).doesNotHaveDuplicates();
+        var targets = body.items().stream().map(ArrangementResponse.Item::to).toList();
+        for (int i = 0; i < targets.size(); i++) {
+            var first = targets.get(i);
+            for (var second : targets.subList(i + 1, targets.size())) {
+                assertThat(Math.abs(first.x() - second.x()) >= 220 || Math.abs(first.y() - second.y()) >= 271)
+                        .as("%s와 %s의 카드 영역", first, second).isTrue();
+            }
+        }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM arrangement_item WHERE arrangement_id = ?",
                 Long.class, body.arrangementId())).isEqualTo(30);
+    }
+
+    @Test
+    void appliesOnceAndSkipsOnlyTheCardMovedAfterPreview() throws Exception {
+        var response = request(member, 301, "REGION").andExpect(status().isCreated()).andReturn().getResponse();
+        var preview = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
+        jdbc.update("UPDATE card SET pos_x = 900, pos_y = 400, version = version + 1 WHERE card_id = 332");
+
+        apply(preview.arrangementId(), member).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPLIED"))
+                .andExpect(jsonPath("$.movedCount").value(3))
+                .andExpect(jsonPath("$.skippedCount").value(1))
+                .andExpect(jsonPath("$.skippedCardIds", contains(332)));
+
+        for (var item : preview.items()) {
+            var card = jdbc.queryForMap("SELECT pos_x, pos_y, version FROM card WHERE card_id = ?", item.cardId());
+            if (item.cardId() == 332) {
+                assertThat(card).containsEntry("pos_x", 900).containsEntry("pos_y", 400).containsEntry("version", 4);
+            } else {
+                assertThat(card).containsEntry("pos_x", item.to().x()).containsEntry("pos_y", item.to().y());
+            }
+        }
+        var applied = jdbc.queryForList("SELECT pos_x, pos_y, version FROM card WHERE board_id = 301 ORDER BY card_id");
+        apply(preview.arrangementId(), member).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_ARRANGEMENT_STALE"));
+        assertThat(jdbc.queryForList("SELECT pos_x, pos_y, version FROM card WHERE board_id = 301 ORDER BY card_id"))
+                .isEqualTo(applied);
+    }
+
+    @Test
+    void forbidsApplyingAnotherMembersPreviewAndSkipsDeletedCards() throws Exception {
+        var response = request(member, 301, "REGION").andExpect(status().isCreated()).andReturn().getResponse();
+        var preview = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
+        long id = preview.arrangementId();
+        jdbc.update("INSERT INTO member (member_id, board_id, user_id, alias) VALUES (313, 301, 302, 'M2')");
+
+        apply(id, session(302)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        jdbc.update("UPDATE card SET deactivated_at = CURRENT_TIMESTAMP WHERE card_id = 334");
+        apply(id, member).andExpect(status().isOk())
+                .andExpect(jsonPath("$.movedCount").value(3))
+                .andExpect(jsonPath("$.skippedCardIds", contains(334)));
+    }
+
+    private ResultActions apply(long id, MockHttpSession session) throws Exception {
+        var csrf = mvc.perform(get("/api/v1/auth/csrf").session(session)).andReturn().getResponse();
+        var token = json.readValue(csrf.getContentAsByteArray(), CsrfResponse.class);
+        return mvc.perform(post(APPLY, id).session(session).header(token.headerName(), token.token()));
     }
 
     @Test

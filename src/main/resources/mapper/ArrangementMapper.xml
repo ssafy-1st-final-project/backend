@@ -28,4 +28,51 @@
              #{row.item.from.x}, #{row.item.from.y}, #{row.item.to.x}, #{row.item.to.y}, #{row.version})
         </foreach>
     </insert>
+
+    <select id="findApplyTarget" resultType="com.travelcanvas.backend.model.dao.ArrangementMapper$ApplyTarget">
+        SELECT board_id, requested_by
+        FROM arrangement
+        WHERE arrangement_id = #{id}
+    </select>
+
+    <update id="markApplied">
+        UPDATE arrangement SET status = 'APPLIED'
+        WHERE arrangement_id = #{id} AND status = 'PREVIEW'
+    </update>
+
+    <update id="markSkippedItems">
+        UPDATE arrangement_item SET skipped = TRUE
+        WHERE arrangement_id = #{id} AND NOT EXISTS (
+            SELECT 1 FROM card c
+            WHERE c.card_id = arrangement_item.card_id AND c.board_id = #{boardId}
+              AND c.deactivated_at IS NULL AND c.version = arrangement_item.card_version
+        )
+    </update>
+
+    <select id="findSkippedCardIds" resultType="long">
+        SELECT card_id FROM arrangement_item
+        WHERE arrangement_id = #{id} AND skipped = TRUE
+        ORDER BY card_id
+    </select>
+
+    <select id="findApplicableMoves"
+            resultType="com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent$Move">
+        SELECT card_id, to_x AS x, to_y AS y, card_version + 1 AS version
+        FROM arrangement_item
+        WHERE arrangement_id = #{id} AND skipped = FALSE
+        ORDER BY card_id
+    </select>
+
+    <update id="applyMoves">
+        UPDATE card
+        SET pos_x = (SELECT i.to_x FROM arrangement_item i
+                     WHERE i.arrangement_id = #{id} AND i.card_id = card.card_id),
+            pos_y = (SELECT i.to_y FROM arrangement_item i
+                     WHERE i.arrangement_id = #{id} AND i.card_id = card.card_id),
+            version = version + 1
+        WHERE board_id = #{boardId} AND deactivated_at IS NULL
+          AND EXISTS (SELECT 1 FROM arrangement_item i
+                      WHERE i.arrangement_id = #{id} AND i.card_id = card.card_id
+                        AND i.skipped = FALSE AND i.card_version = card.version)
+    </update>
 </mapper>
