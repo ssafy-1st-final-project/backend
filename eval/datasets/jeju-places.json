@@ -7,7 +7,16 @@
     "contentTypeId": "12",
     "latitude": 33.5147526573,
     "longitude": 126.5124978463,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "127514",
@@ -17,7 +26,8 @@
     "contentTypeId": "12",
     "latitude": 33.469586747,
     "longitude": 126.4932439937,
-    "openingHoursRaw": "[야외전시원 및 산책로]- 상시 개방[야외 산책로]- 09:00~23:00[실내시설]- 3월~11월 09:00~18:00- 12월~2월 09:00~17:00\n[야외전시원 및 산책로]연중무휴[실내시설]설·추석 당일"
+    "openingHoursRaw": "[야외전시원 및 산책로]- 상시 개방[야외 산책로]- 09:00~23:00[실내시설]- 3월~11월 09:00~18:00- 12월~2월 09:00~17:00\n[야외전시원 및 산책로]연중무휴[실내시설]설·추석 당일",
+    "openingHours": {}
   },
   {
     "externalId": "126460",
@@ -27,7 +37,16 @@
     "contentTypeId": "12",
     "latitude": 33.5132642036,
     "longitude": 126.5219575322,
-    "openingHoursRaw": "09:00~18:00\n연중무휴"
+    "openingHoursRaw": "09:00~18:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "126456",
@@ -37,7 +56,16 @@
     "contentTypeId": "12",
     "latitude": 33.4237307637,
     "longitude": 126.558131212,
-    "openingHoursRaw": "09:00~18:00\n연중무휴"
+    "openingHoursRaw": "09:00~18:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "1960087",
@@ -47,7 +75,16 @@
     "contentTypeId": "12",
     "latitude": 33.506029,
     "longitude": 126.527593,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2765293",
@@ -57,7 +94,16 @@
     "contentTypeId": "12",
     "latitude": 33.4649059695,
     "longitude": 126.485764576,
-    "openingHoursRaw": "- 토요일~목요일 09:00~17:30- 금요일 09:00~11:30※ 3월~7월 귤잼 또는 다용도양념장 체험은 단체 예약제로 운영됨\n연중무휴"
+    "openingHoursRaw": "- 토요일~목요일 09:00~17:30- 금요일 09:00~11:30※ 3월~7월 귤잼 또는 다용도양념장 체험은 단체 예약제로 운영됨\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "17:30"}],
+      "TUESDAY": [{"start": "09:00", "end": "17:30"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "17:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "17:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "11:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "17:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "17:30"}]
+    }
   },
   {
     "externalId": "3080144",
@@ -67,7 +113,16 @@
     "contentTypeId": "12",
     "latitude": 33.47770045117845,
     "longitude": 126.62792591776503,
-    "openingHoursRaw": "09:00~19:00\n연중무휴"
+    "openingHoursRaw": "09:00~19:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "19:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "19:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "19:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "19:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "19:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "19:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "19:00"}]
+    }
   },
   {
     "externalId": "3056279",
@@ -77,7 +132,16 @@
     "contentTypeId": "12",
     "latitude": 33.4877544186,
     "longitude": 126.4902939091,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3027466",
@@ -87,7 +151,8 @@
     "contentTypeId": "12",
     "latitude": 33.4556758294,
     "longitude": 126.4508725359,
-    "openingHoursRaw": "10:00~17:00 (입장 마감 16:30)※ 매년 상이하므로 자세한 사항은 전화 문의 요망\n연중무휴"
+    "openingHoursRaw": "10:00~17:00 (입장 마감 16:30)※ 매년 상이하므로 자세한 사항은 전화 문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "2794676",
@@ -97,7 +162,16 @@
     "contentTypeId": "12",
     "latitude": 33.5093583102,
     "longitude": 126.4724622276,
-    "openingHoursRaw": "상시개방\n없음"
+    "openingHoursRaw": "상시개방\n없음",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "126472",
@@ -107,7 +181,16 @@
     "contentTypeId": "12",
     "latitude": 33.4862219608,
     "longitude": 126.8074760594,
-    "openingHoursRaw": "09:00~18:00 (입장 마감 17:00)\n연중무휴"
+    "openingHoursRaw": "09:00~18:00 (입장 마감 17:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "127813",
@@ -117,7 +200,16 @@
     "contentTypeId": "12",
     "latitude": 33.4236334564,
     "longitude": 126.9297312423,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3026711",
@@ -127,7 +219,16 @@
     "contentTypeId": "12",
     "latitude": 33.3939081647,
     "longitude": 126.7340978361,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3082301",
@@ -137,7 +238,8 @@
     "contentTypeId": "12",
     "latitude": 33.51296425339782,
     "longitude": 126.66113556108903,
-    "openingHoursRaw": "※ 제주도종친회 사유지로 벚꽃 기간에만 개방\n연중무휴"
+    "openingHoursRaw": "※ 제주도종친회 사유지로 벚꽃 기간에만 개방\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "598635",
@@ -147,7 +249,16 @@
     "contentTypeId": "12",
     "latitude": 33.497279,
     "longitude": 126.967248,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "1887381",
@@ -157,7 +268,16 @@
     "contentTypeId": "12",
     "latitude": 33.387325,
     "longitude": 126.811684,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3056401",
@@ -167,7 +287,16 @@
     "contentTypeId": "12",
     "latitude": 33.53102682077065,
     "longitude": 126.84326807148297,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3057021",
@@ -177,7 +306,8 @@
     "contentTypeId": "12",
     "latitude": 33.49488846768377,
     "longitude": 126.62278314549967,
-    "openingHoursRaw": "09:00~18:00※ 전화 문의 후 방문 요망\n연중무휴"
+    "openingHoursRaw": "09:00~18:00※ 전화 문의 후 방문 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "2564158",
@@ -187,7 +317,16 @@
     "contentTypeId": "12",
     "latitude": 33.45151,
     "longitude": 126.924636,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2767790",
@@ -197,7 +336,16 @@
     "contentTypeId": "12",
     "latitude": 33.5249205816,
     "longitude": 126.9526464263,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "127490",
@@ -207,7 +355,16 @@
     "contentTypeId": "12",
     "latitude": 33.3937458521,
     "longitude": 126.2394309781,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "126446",
@@ -217,7 +374,16 @@
     "contentTypeId": "12",
     "latitude": 33.1664033797,
     "longitude": 126.2735773211,
-    "openingHoursRaw": "상시 개방※ 여객선 운항 시간 확인 요망\n연중무휴"
+    "openingHoursRaw": "상시 개방※ 여객선 운항 시간 확인 요망\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2791433",
@@ -227,7 +393,16 @@
     "contentTypeId": "12",
     "latitude": 33.4670277639,
     "longitude": 126.3379034933,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2819599",
@@ -237,7 +412,16 @@
     "contentTypeId": "12",
     "latitude": 33.3307998722,
     "longitude": 126.381699714,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "128444",
@@ -247,7 +431,16 @@
     "contentTypeId": "12",
     "latitude": 33.3278172101,
     "longitude": 126.2264114428,
-    "openingHoursRaw": "09:00~17:00\n매주 토요일 / 일요일"
+    "openingHoursRaw": "09:00~17:00\n매주 토요일 / 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "17:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "17:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "17:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "17:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "17:00"}],
+      "SATURDAY": [],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "3344437",
@@ -257,7 +450,16 @@
     "contentTypeId": "12",
     "latitude": 33.169011,
     "longitude": 126.268899,
-    "openingHoursRaw": "상시 개방※ 마지막 출항 15:50\n연중무휴 (단, 기상여건에 따라 출항이 불가능 할 수 있음)"
+    "openingHoursRaw": "상시 개방※ 마지막 출항 15:50\n연중무휴 (단, 기상여건에 따라 출항이 불가능 할 수 있음)",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2759120",
@@ -267,7 +469,16 @@
     "contentTypeId": "12",
     "latitude": 33.4763658659,
     "longitude": 126.3568542953,
-    "openingHoursRaw": "10:00~22:00\n연중무휴"
+    "openingHoursRaw": "10:00~22:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "3037793",
@@ -277,7 +488,16 @@
     "contentTypeId": "12",
     "latitude": 33.3903147981,
     "longitude": 126.2290559324,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "3331534",
@@ -287,7 +507,8 @@
     "contentTypeId": "12",
     "latitude": 33.25819487104735,
     "longitude": 126.30800722797906,
-    "openingHoursRaw": "11:00~17:00※ 시기 별로 상이함으로 홈페이지 참조 및 전화 문의 요망\n매주 화요일~목요일※ 시기 별로 상이함으로 홈페이지 참조 및 전화 문의 요망"
+    "openingHoursRaw": "11:00~17:00※ 시기 별로 상이함으로 홈페이지 참조 및 전화 문의 요망\n매주 화요일~목요일※ 시기 별로 상이함으로 홈페이지 참조 및 전화 문의 요망",
+    "openingHours": {}
   },
   {
     "externalId": "2704703",
@@ -297,7 +518,8 @@
     "contentTypeId": "12",
     "latitude": 33.307779,
     "longitude": 126.172787,
-    "openingHoursRaw": "※ 출입 통제 구역이 있어 방문 시 전화문의 요망\n※ 출입 통제 구역이 있어 방문 시 전화문의 요망"
+    "openingHoursRaw": "※ 출입 통제 구역이 있어 방문 시 전화문의 요망\n※ 출입 통제 구역이 있어 방문 시 전화문의 요망",
+    "openingHours": {}
   },
   {
     "externalId": "129617",
@@ -307,7 +529,16 @@
     "contentTypeId": "12",
     "latitude": 33.253,
     "longitude": 126.6227,
-    "openingHoursRaw": "- 쇠소깍: 상시 개방  - 체험: 하절기 09:00~18:00, 동절기 09:00~17:00  ※ 기상악화시 운항 중단\n연중무휴"
+    "openingHoursRaw": "- 쇠소깍: 상시 개방  - 체험: 하절기 09:00~18:00, 동절기 09:00~17:00  ※ 기상악화시 운항 중단\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "126437",
@@ -317,7 +548,16 @@
     "contentTypeId": "12",
     "latitude": 33.2447479529,
     "longitude": 126.5730501303,
-    "openingHoursRaw": "09:00~17:30\n연중무휴"
+    "openingHoursRaw": "09:00~17:30\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "17:30"}],
+      "TUESDAY": [{"start": "09:00", "end": "17:30"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "17:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "17:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "17:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "17:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "17:30"}]
+    }
   },
   {
     "externalId": "126438",
@@ -327,7 +567,16 @@
     "contentTypeId": "12",
     "latitude": 33.2447166744,
     "longitude": 126.559550845,
-    "openingHoursRaw": "09:00~22:00 (입장 마감 21:20)\n연중무휴"
+    "openingHoursRaw": "09:00~22:00 (입장 마감 21:20)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "4039339",
@@ -337,7 +586,16 @@
     "contentTypeId": "12",
     "latitude": 33.301492,
     "longitude": 126.458399,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2740067",
@@ -347,7 +605,16 @@
     "contentTypeId": "12",
     "latitude": 33.3140386947,
     "longitude": 126.6304291801,
-    "openingHoursRaw": "상시개방\n연중무휴"
+    "openingHoursRaw": "상시개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "4131993",
@@ -357,7 +624,8 @@
     "contentTypeId": "12",
     "latitude": 33.2549005524,
     "longitude": 126.4097702907,
-    "openingHoursRaw": "[K-아일랜드제주/학교괴담in제주/런닝맨 제주점] - 09:00~19:00 - 입장 마감 18:00 [감귤카트] - 09:00~18:00  - 정비시간 12:00~13:00\n연중무휴"
+    "openingHoursRaw": "[K-아일랜드제주/학교괴담in제주/런닝맨 제주점] - 09:00~19:00 - 입장 마감 18:00 [감귤카트] - 09:00~18:00  - 정비시간 12:00~13:00\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "635593",
@@ -367,7 +635,16 @@
     "contentTypeId": "12",
     "latitude": 33.2351126968,
     "longitude": 126.3136470705,
-    "openingHoursRaw": "09:00~18:00\n연중무휴"
+    "openingHoursRaw": "09:00~18:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "127050",
@@ -377,7 +654,16 @@
     "contentTypeId": "12",
     "latitude": 33.2325,
     "longitude": 126.489,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2779517",
@@ -387,7 +673,16 @@
     "contentTypeId": "12",
     "latitude": 33.227132844,
     "longitude": 126.4750072704,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "127051",
@@ -397,7 +692,8 @@
     "contentTypeId": "12",
     "latitude": 33.2668,
     "longitude": 126.5139,
-    "openingHoursRaw": "상시 개방※ 일부 출입이 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "상시 개방※ 일부 출입이 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "1884191",
@@ -407,7 +703,8 @@
     "contentTypeId": "12",
     "latitude": 33.3057,
     "longitude": 126.2466,
-    "openingHoursRaw": "※ 일부 출입이 제한되거나 통제되므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "※ 일부 출입이 제한되거나 통제되므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "1884521",
@@ -417,7 +714,16 @@
     "contentTypeId": "12",
     "latitude": 33.48934,
     "longitude": 126.50385,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "126474",
@@ -427,7 +733,8 @@
     "contentTypeId": "12",
     "latitude": 33.4322819348,
     "longitude": 126.6928046167,
-    "openingHoursRaw": "[3~6월 / 9~10월]- 09:00~18:40 (입장마감 18:00)[7~8월 / 11월~2월]- 09:00~17:40 (입장마감 17:00)※ 마감시간은 기후 및 날씨에 따라 변경될 수 있음\n연중무휴"
+    "openingHoursRaw": "[3~6월 / 9~10월]- 09:00~18:40 (입장마감 18:00)[7~8월 / 11월~2월]- 09:00~17:40 (입장마감 17:00)※ 마감시간은 기후 및 날씨에 따라 변경될 수 있음\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "572973",
@@ -437,7 +744,16 @@
     "contentTypeId": "12",
     "latitude": 33.3663,
     "longitude": 126.3576,
-    "openingHoursRaw": "상시 개방"
+    "openingHoursRaw": "상시 개방",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "1861656",
@@ -447,7 +763,16 @@
     "contentTypeId": "12",
     "latitude": 33.3576424872,
     "longitude": 126.4630026639,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "1884505",
@@ -457,7 +782,8 @@
     "contentTypeId": "12",
     "latitude": 33.4018,
     "longitude": 126.6876,
-    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "1885754",
@@ -467,7 +793,16 @@
     "contentTypeId": "12",
     "latitude": 33.247,
     "longitude": 126.243,
-    "openingHoursRaw": "상시 개방\n연중무휴"
+    "openingHoursRaw": "상시 개방\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "1887368",
@@ -477,7 +812,8 @@
     "contentTypeId": "12",
     "latitude": 33.277699,
     "longitude": 126.525981,
-    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "1887493",
@@ -487,7 +823,8 @@
     "contentTypeId": "12",
     "latitude": 33.325,
     "longitude": 126.3497,
-    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "1889809",
@@ -497,7 +834,8 @@
     "contentTypeId": "12",
     "latitude": 33.4262,
     "longitude": 126.6125,
-    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴"
+    "openingHoursRaw": "※ 일부 통제될 수 있으므로 방문 시 전화문의 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "2906155",
@@ -507,7 +845,16 @@
     "contentTypeId": "39",
     "latitude": 33.4888475823,
     "longitude": 126.5206443232,
-    "openingHoursRaw": "08:30~21:00\n매주 토요일"
+    "openingHoursRaw": "08:30~21:00\n매주 토요일",
+    "openingHours": {
+      "MONDAY": [{"start": "08:30", "end": "21:00"}],
+      "TUESDAY": [{"start": "08:30", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "08:30", "end": "21:00"}],
+      "THURSDAY": [{"start": "08:30", "end": "21:00"}],
+      "FRIDAY": [{"start": "08:30", "end": "21:00"}],
+      "SATURDAY": [],
+      "SUNDAY": [{"start": "08:30", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2857265",
@@ -517,7 +864,8 @@
     "contentTypeId": "39",
     "latitude": 33.4902618742,
     "longitude": 126.5370449845,
-    "openingHoursRaw": "11:10~20:30- 준비시간 15:3-~17:00- 마지막 주문 19:50\n매주 토요일"
+    "openingHoursRaw": "11:10~20:30- 준비시간 15:3-~17:00- 마지막 주문 19:50\n매주 토요일",
+    "openingHours": {}
   },
   {
     "externalId": "2359240",
@@ -527,7 +875,16 @@
     "contentTypeId": "39",
     "latitude": 33.489329,
     "longitude": 126.489606,
-    "openingHoursRaw": "16:00~익일 04:00 (마지막 주문 03:00)\n연중무휴"
+    "openingHoursRaw": "16:00~익일 04:00 (마지막 주문 03:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "00:00", "end": "04:00"}, {"start": "16:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "2837181",
@@ -537,7 +894,16 @@
     "contentTypeId": "39",
     "latitude": 33.4888641378,
     "longitude": 126.4763302701,
-    "openingHoursRaw": "07:00~20:00 (마지막 주문 19:50)\n연중무휴"
+    "openingHoursRaw": "07:00~20:00 (마지막 주문 19:50)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "07:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "07:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "07:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "07:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "07:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "07:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "07:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "2853435",
@@ -547,7 +913,16 @@
     "contentTypeId": "39",
     "latitude": 33.5319034635,
     "longitude": 126.8509598514,
-    "openingHoursRaw": "09:00~16:00 (라스트오더 15:00)\n매주 목요일"
+    "openingHoursRaw": "09:00~16:00 (라스트오더 15:00)\n매주 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "16:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "16:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "16:00"}],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "09:00", "end": "16:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "16:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "16:00"}]
+    }
   },
   {
     "externalId": "1866954",
@@ -557,7 +932,16 @@
     "contentTypeId": "39",
     "latitude": 33.4941441700543,
     "longitude": 126.51954708216,
-    "openingHoursRaw": "10:30~22:00 (마지막 주문 21:00)\n연중무휴"
+    "openingHoursRaw": "10:30~22:00 (마지막 주문 21:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:30", "end": "22:00"}],
+      "TUESDAY": [{"start": "10:30", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "10:30", "end": "22:00"}],
+      "THURSDAY": [{"start": "10:30", "end": "22:00"}],
+      "FRIDAY": [{"start": "10:30", "end": "22:00"}],
+      "SATURDAY": [{"start": "10:30", "end": "22:00"}],
+      "SUNDAY": [{"start": "10:30", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2870515",
@@ -567,7 +951,16 @@
     "contentTypeId": "39",
     "latitude": 33.4099165916,
     "longitude": 126.2647949205,
-    "openingHoursRaw": "16:00~22:20 (마지막 주문 21:30)\n매주 월요일"
+    "openingHoursRaw": "16:00~22:20 (마지막 주문 21:30)\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "16:00", "end": "22:20"}],
+      "WEDNESDAY": [{"start": "16:00", "end": "22:20"}],
+      "THURSDAY": [{"start": "16:00", "end": "22:20"}],
+      "FRIDAY": [{"start": "16:00", "end": "22:20"}],
+      "SATURDAY": [{"start": "16:00", "end": "22:20"}],
+      "SUNDAY": [{"start": "16:00", "end": "22:20"}]
+    }
   },
   {
     "externalId": "4083815",
@@ -577,7 +970,16 @@
     "contentTypeId": "39",
     "latitude": 33.5063657934,
     "longitude": 126.5091061058,
-    "openingHoursRaw": "- 09:00~20:30 - 준비시간 15:30~17:00 - 점심 마지막 주문 15:00 / 저녁 마지막 주문 20:00\n연중무휴"
+    "openingHoursRaw": "- 09:00~20:30 - 준비시간 15:30~17:00 - 점심 마지막 주문 15:00 / 저녁 마지막 주문 20:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "TUESDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "15:30"}, {"start": "17:00", "end": "20:30"}]
+    }
   },
   {
     "externalId": "2807119",
@@ -587,7 +989,8 @@
     "contentTypeId": "39",
     "latitude": 33.4759377245,
     "longitude": 126.5481494577,
-    "openingHoursRaw": "11:00~15:00 (마지막 주문 14:50)\n매주 일요일 / 매월 둘째, 넷째 월요일"
+    "openingHoursRaw": "11:00~15:00 (마지막 주문 14:50)\n매주 일요일 / 매월 둘째, 넷째 월요일",
+    "openingHours": {}
   },
   {
     "externalId": "1868009",
@@ -597,7 +1000,16 @@
     "contentTypeId": "39",
     "latitude": 33.5024686068,
     "longitude": 126.5384102389,
-    "openingHoursRaw": "06:30~18:00 (마지막 주문 17:30)\n연중무휴"
+    "openingHoursRaw": "06:30~18:00 (마지막 주문 17:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "06:30", "end": "18:00"}],
+      "TUESDAY": [{"start": "06:30", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "06:30", "end": "18:00"}],
+      "THURSDAY": [{"start": "06:30", "end": "18:00"}],
+      "FRIDAY": [{"start": "06:30", "end": "18:00"}],
+      "SATURDAY": [{"start": "06:30", "end": "18:00"}],
+      "SUNDAY": [{"start": "06:30", "end": "18:00"}]
+    }
   },
   {
     "externalId": "1861336",
@@ -607,7 +1019,16 @@
     "contentTypeId": "39",
     "latitude": 33.4999166086,
     "longitude": 126.5326128422,
-    "openingHoursRaw": "06:00~15:00\n매주 월요일"
+    "openingHoursRaw": "06:00~15:00\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "06:00", "end": "15:00"}],
+      "WEDNESDAY": [{"start": "06:00", "end": "15:00"}],
+      "THURSDAY": [{"start": "06:00", "end": "15:00"}],
+      "FRIDAY": [{"start": "06:00", "end": "15:00"}],
+      "SATURDAY": [{"start": "06:00", "end": "15:00"}],
+      "SUNDAY": [{"start": "06:00", "end": "15:00"}]
+    }
   },
   {
     "externalId": "2767696",
@@ -617,7 +1038,8 @@
     "contentTypeId": "39",
     "latitude": 33.4871618534,
     "longitude": 126.4955008644,
-    "openingHoursRaw": "목요일~월요일 11:30~20:00 (브레이크타임 14:00~17:00 / 라스트오더 19:30)<br>화요일 11:30~14:00 (라스트오더 13:30)\n매주 수요일 / 명절 연휴"
+    "openingHoursRaw": "목요일~월요일 11:30~20:00 (브레이크타임 14:00~17:00 / 라스트오더 19:30)<br>화요일 11:30~14:00 (라스트오더 13:30)\n매주 수요일 / 명절 연휴",
+    "openingHours": {}
   },
   {
     "externalId": "2830485",
@@ -627,7 +1049,16 @@
     "contentTypeId": "39",
     "latitude": 33.517078531,
     "longitude": 126.5769189981,
-    "openingHoursRaw": "11:00~21:30- 준비시간 15:00~17:00- 마지막 주문 20:30\n매주 일요일"
+    "openingHoursRaw": "11:00~21:30- 준비시간 15:00~17:00- 마지막 주문 20:30\n매주 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "TUESDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "THURSDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "FRIDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "SATURDAY": [{"start": "11:00", "end": "15:00"}, {"start": "17:00", "end": "21:30"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "1866904",
@@ -637,7 +1068,8 @@
     "contentTypeId": "39",
     "latitude": 33.3529880508,
     "longitude": 126.7713500101,
-    "openingHoursRaw": "- 08:30~19:30- 점심 마지막 주문 14:00- 준비시간 15:00~17:00- 저녁 마지막 주문 18:30※설·추석 전날 및 연휴는 15:00까지 영업함\n매달 둘째·넷째 일요일"
+    "openingHoursRaw": "- 08:30~19:30- 점심 마지막 주문 14:00- 준비시간 15:00~17:00- 저녁 마지막 주문 18:30※설·추석 전날 및 연휴는 15:00까지 영업함\n매달 둘째·넷째 일요일",
+    "openingHours": {}
   },
   {
     "externalId": "2791481",
@@ -647,7 +1079,16 @@
     "contentTypeId": "39",
     "latitude": 33.4386292628,
     "longitude": 126.9180787587,
-    "openingHoursRaw": "- 09:40~20:30- 마지막 주문 19:40\n매주 수요일"
+    "openingHoursRaw": "- 09:40~20:30- 마지막 주문 19:40\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:40", "end": "20:30"}],
+      "TUESDAY": [{"start": "09:40", "end": "20:30"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "09:40", "end": "20:30"}],
+      "FRIDAY": [{"start": "09:40", "end": "20:30"}],
+      "SATURDAY": [{"start": "09:40", "end": "20:30"}],
+      "SUNDAY": [{"start": "09:40", "end": "20:30"}]
+    }
   },
   {
     "externalId": "135288",
@@ -657,7 +1098,16 @@
     "contentTypeId": "39",
     "latitude": 33.495947,
     "longitude": 126.652007,
-    "openingHoursRaw": "10:00~22:00\n연중무휴"
+    "openingHoursRaw": "10:00~22:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2759096",
@@ -667,7 +1117,16 @@
     "contentTypeId": "39",
     "latitude": 33.5568289967,
     "longitude": 126.7205047295,
-    "openingHoursRaw": "- 09:30~20:00- 준비시간 15:00~16:00- 마지막 주문 19:00\n연중무휴"
+    "openingHoursRaw": "- 09:30~20:00- 준비시간 15:00~16:00- 마지막 주문 19:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "09:30", "end": "15:00"}, {"start": "16:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "2870651",
@@ -677,7 +1136,16 @@
     "contentTypeId": "39",
     "latitude": 33.5133389489,
     "longitude": 126.9576458131,
-    "openingHoursRaw": "10:00~17:00 (마지막 주문 16:30)\n연중무휴※ 배가 뜨지 않는 날 휴무이므로 전화문의 요망"
+    "openingHoursRaw": "10:00~17:00 (마지막 주문 16:30)\n연중무휴※ 배가 뜨지 않는 날 휴무이므로 전화문의 요망",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "17:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "17:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "17:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "17:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "17:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "17:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "17:00"}]
+    }
   },
   {
     "externalId": "2758836",
@@ -687,7 +1155,8 @@
     "contentTypeId": "39",
     "latitude": 33.4612519168,
     "longitude": 126.933481612,
-    "openingHoursRaw": "08:30~16:00\n매월 마지막 화요일"
+    "openingHoursRaw": "08:30~16:00\n매월 마지막 화요일",
+    "openingHours": {}
   },
   {
     "externalId": "2759603",
@@ -697,7 +1166,16 @@
     "contentTypeId": "39",
     "latitude": 33.4361367707,
     "longitude": 126.6759922007,
-    "openingHoursRaw": "10:30~17:00\n매주 화요일"
+    "openingHoursRaw": "10:30~17:00\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:30", "end": "17:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "10:30", "end": "17:00"}],
+      "THURSDAY": [{"start": "10:30", "end": "17:00"}],
+      "FRIDAY": [{"start": "10:30", "end": "17:00"}],
+      "SATURDAY": [{"start": "10:30", "end": "17:00"}],
+      "SUNDAY": [{"start": "10:30", "end": "17:00"}]
+    }
   },
   {
     "externalId": "2852379",
@@ -707,7 +1185,8 @@
     "contentTypeId": "39",
     "latitude": 33.5537388886,
     "longitude": 126.8257551796,
-    "openingHoursRaw": "09:00~20:00 (마지막 주문 19:20)\n매주 목요일 / 설·추석 당일"
+    "openingHoursRaw": "09:00~20:00 (마지막 주문 19:20)\n매주 목요일 / 설·추석 당일",
+    "openingHours": {}
   },
   {
     "externalId": "404126",
@@ -717,7 +1196,16 @@
     "contentTypeId": "39",
     "latitude": 33.3885208457,
     "longitude": 126.8047332576,
-    "openingHoursRaw": "10:00~16:00\n연중무휴"
+    "openingHoursRaw": "10:00~16:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "16:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "16:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "16:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "16:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "16:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "16:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "16:00"}]
+    }
   },
   {
     "externalId": "2854069",
@@ -727,7 +1215,16 @@
     "contentTypeId": "39",
     "latitude": 33.4988371285,
     "longitude": 126.9650921236,
-    "openingHoursRaw": "09:00~20:00 (마지막 주문 18:30)\n연중무휴"
+    "openingHoursRaw": "09:00~20:00 (마지막 주문 18:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "2859164",
@@ -737,7 +1234,16 @@
     "contentTypeId": "39",
     "latitude": 33.4698610308,
     "longitude": 126.929974903,
-    "openingHoursRaw": "09:00~21:30 (마지막 주문 20:30)\n매주 화요일"
+    "openingHoursRaw": "09:00~21:30 (마지막 주문 20:30)\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "21:30"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "09:00", "end": "21:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "21:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "21:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "21:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "21:30"}]
+    }
   },
   {
     "externalId": "2851686",
@@ -747,7 +1253,16 @@
     "contentTypeId": "39",
     "latitude": 33.5576540458,
     "longitude": 126.7552097416,
-    "openingHoursRaw": "16:00~22:00 (마지막 주문 21:40)\n연중무휴"
+    "openingHoursRaw": "16:00~22:00 (마지막 주문 21:40)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "16:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "16:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "16:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "16:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "16:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "16:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "16:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2805240",
@@ -757,7 +1272,16 @@
     "contentTypeId": "39",
     "latitude": 33.22150872289134,
     "longitude": 126.26004038779146,
-    "openingHoursRaw": "11:00~19:3014:00~17:00 준비시간18:30 주문 마감※ 재료 소진시 조기마감\n매주 일요일"
+    "openingHoursRaw": "11:00~19:3014:00~17:00 준비시간18:30 주문 마감※ 재료 소진시 조기마감\n매주 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "TUESDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "THURSDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "FRIDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "SATURDAY": [{"start": "11:00", "end": "14:00"}, {"start": "17:00", "end": "19:30"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "3545966",
@@ -767,7 +1291,16 @@
     "contentTypeId": "39",
     "latitude": 33.460415216807874,
     "longitude": 126.31099269269497,
-    "openingHoursRaw": "10:00~21:00 (마지막 주문 20:00)\n연중무휴"
+    "openingHoursRaw": "10:00~21:00 (마지막 주문 20:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "404193",
@@ -777,7 +1310,16 @@
     "contentTypeId": "39",
     "latitude": 33.3011695739,
     "longitude": 126.1795497299,
-    "openingHoursRaw": "08:00~18:00\n매주 토요일"
+    "openingHoursRaw": "08:00~18:00\n매주 토요일",
+    "openingHours": {
+      "MONDAY": [{"start": "08:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "08:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "08:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "08:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "08:00", "end": "18:00"}],
+      "SATURDAY": [],
+      "SUNDAY": [{"start": "08:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2870559",
@@ -787,7 +1329,16 @@
     "contentTypeId": "39",
     "latitude": 33.3586525412,
     "longitude": 126.296629544,
-    "openingHoursRaw": "08:00~15:00 (마지막 주문 14:30)\n매주 화요일, 수요일"
+    "openingHoursRaw": "08:00~15:00 (마지막 주문 14:30)\n매주 화요일, 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "08:00", "end": "15:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "08:00", "end": "15:00"}],
+      "FRIDAY": [{"start": "08:00", "end": "15:00"}],
+      "SATURDAY": [{"start": "08:00", "end": "15:00"}],
+      "SUNDAY": [{"start": "08:00", "end": "15:00"}]
+    }
   },
   {
     "externalId": "2847823",
@@ -797,7 +1348,16 @@
     "contentTypeId": "39",
     "latitude": 33.2654748327,
     "longitude": 126.3719529955,
-    "openingHoursRaw": "[평일]- 11:00~15:50 (마지막 주문 15:00)[주말]-11:00~19:00 (마지막 주문 18:30)\n매주 금요일"
+    "openingHoursRaw": "[평일]- 11:00~15:50 (마지막 주문 15:00)[주말]-11:00~19:00 (마지막 주문 18:30)\n매주 금요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "15:50"}],
+      "TUESDAY": [{"start": "11:00", "end": "15:50"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "15:50"}],
+      "THURSDAY": [{"start": "11:00", "end": "15:50"}],
+      "FRIDAY": [],
+      "SATURDAY": [{"start": "11:00", "end": "19:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "19:00"}]
+    }
   },
   {
     "externalId": "2873679",
@@ -807,7 +1367,16 @@
     "contentTypeId": "39",
     "latitude": 33.2238711216,
     "longitude": 126.2617224935,
-    "openingHoursRaw": "11:00~21:00- 준비시간 15:30~17:00- 마지막 주문 20:00\n매주 수요일, 목요일"
+    "openingHoursRaw": "11:00~21:00- 준비시간 15:30~17:00- 마지막 주문 20:00\n매주 수요일, 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "15:30"}, {"start": "17:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "11:00", "end": "15:30"}, {"start": "17:00", "end": "21:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "11:00", "end": "15:30"}, {"start": "17:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "11:00", "end": "15:30"}, {"start": "17:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "15:30"}, {"start": "17:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2759061",
@@ -817,7 +1386,16 @@
     "contentTypeId": "39",
     "latitude": 33.45933424,
     "longitude": 126.3113536176,
-    "openingHoursRaw": "11:00~24:00 (라스트오더 23:00)\n연중무휴"
+    "openingHoursRaw": "11:00~24:00 (라스트오더 23:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "23:59"}],
+      "TUESDAY": [{"start": "11:00", "end": "23:59"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "23:59"}],
+      "THURSDAY": [{"start": "11:00", "end": "23:59"}],
+      "FRIDAY": [{"start": "11:00", "end": "23:59"}],
+      "SATURDAY": [{"start": "11:00", "end": "23:59"}],
+      "SUNDAY": [{"start": "11:00", "end": "23:59"}]
+    }
   },
   {
     "externalId": "1881664",
@@ -827,7 +1405,16 @@
     "contentTypeId": "39",
     "latitude": 33.4018839855,
     "longitude": 126.2516129948,
-    "openingHoursRaw": "[월요일~토요일]- 09:00~21:00- 마지막 주문 19:40[일요일]- 09:00~21:00- 준비시간 15:00~17:00- 마지막 주문 19:40※ 월요일~토요일에는 준비시간 없이 영업함\n연중무휴"
+    "openingHoursRaw": "[월요일~토요일]- 09:00~21:00- 마지막 주문 19:40[일요일]- 09:00~21:00- 준비시간 15:00~17:00- 마지막 주문 19:40※ 월요일~토요일에는 준비시간 없이 영업함\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2847804",
@@ -837,7 +1424,16 @@
     "contentTypeId": "39",
     "latitude": 33.2494254825,
     "longitude": 126.2978018322,
-    "openingHoursRaw": "12:00~22:00- 준비시간 16:00~17:00- 마지막 주문 21:10\n매주 화요일"
+    "openingHoursRaw": "12:00~22:00- 준비시간 16:00~17:00- 마지막 주문 21:10\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "12:00", "end": "16:00"}, {"start": "17:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2840856",
@@ -847,7 +1443,16 @@
     "contentTypeId": "39",
     "latitude": 33.3525862749,
     "longitude": 126.1848584811,
-    "openingHoursRaw": "화요일~일요일 10:00~19:00 (마지막 주문 18:30)\n매주 월요일"
+    "openingHoursRaw": "화요일~일요일 10:00~19:00 (마지막 주문 18:30)\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "19:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "19:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "19:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "19:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "19:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "19:00"}]
+    }
   },
   {
     "externalId": "2759091",
@@ -857,7 +1462,16 @@
     "contentTypeId": "39",
     "latitude": 33.4722248674,
     "longitude": 126.3685310796,
-    "openingHoursRaw": "07:00~21:00 (브레이크타임 15:00 ~ 17:00 / 라스트오더 20:00)\n매주 일요일"
+    "openingHoursRaw": "07:00~21:00 (브레이크타임 15:00 ~ 17:00 / 라스트오더 20:00)\n매주 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "07:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2843749",
@@ -867,7 +1481,16 @@
     "contentTypeId": "39",
     "latitude": 33.2195803805,
     "longitude": 126.251326236,
-    "openingHoursRaw": "11:30~23:00 (준비기간 15:00~17:00)\n연중무휴"
+    "openingHoursRaw": "11:30~23:00 (준비기간 15:00~17:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "TUESDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "WEDNESDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "THURSDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "FRIDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "SATURDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}],
+      "SUNDAY": [{"start": "11:30", "end": "15:00"}, {"start": "17:00", "end": "23:00"}]
+    }
   },
   {
     "externalId": "2755053",
@@ -877,7 +1500,16 @@
     "contentTypeId": "39",
     "latitude": 33.2496632832,
     "longitude": 126.4312971868,
-    "openingHoursRaw": "- 08:30~21:00- 마지막 주문 20:00\n연중무휴"
+    "openingHoursRaw": "- 08:30~21:00- 마지막 주문 20:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "08:30", "end": "21:00"}],
+      "TUESDAY": [{"start": "08:30", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "08:30", "end": "21:00"}],
+      "THURSDAY": [{"start": "08:30", "end": "21:00"}],
+      "FRIDAY": [{"start": "08:30", "end": "21:00"}],
+      "SATURDAY": [{"start": "08:30", "end": "21:00"}],
+      "SUNDAY": [{"start": "08:30", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2783304",
@@ -887,7 +1519,8 @@
     "contentTypeId": "39",
     "latitude": 33.2646528228,
     "longitude": 126.3907602111,
-    "openingHoursRaw": "- 10:30~21:0- 준비시간 15:00~17:00- 마지막 주문 14:20, 20:20\n연중무휴"
+    "openingHoursRaw": "- 10:30~21:0- 준비시간 15:00~17:00- 마지막 주문 14:20, 20:20\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "2359165",
@@ -897,7 +1530,16 @@
     "contentTypeId": "39",
     "latitude": 33.2442177466,
     "longitude": 126.5820620077,
-    "openingHoursRaw": "11:00~21:00\n매주 화요일"
+    "openingHoursRaw": "11:00~21:00\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "21:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "11:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "11:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "11:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "11:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2781375",
@@ -907,7 +1549,16 @@
     "contentTypeId": "39",
     "latitude": 33.2663890032,
     "longitude": 126.6425849731,
-    "openingHoursRaw": "- 10:00~15:30- 마지막 주문 15:00\n매주 목요일"
+    "openingHoursRaw": "- 10:00~15:30- 마지막 주문 15:00\n매주 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "15:30"}],
+      "TUESDAY": [{"start": "10:00", "end": "15:30"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "15:30"}],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "10:00", "end": "15:30"}],
+      "SATURDAY": [{"start": "10:00", "end": "15:30"}],
+      "SUNDAY": [{"start": "10:00", "end": "15:30"}]
+    }
   },
   {
     "externalId": "404128",
@@ -917,7 +1568,16 @@
     "contentTypeId": "39",
     "latitude": 33.2542867523,
     "longitude": 126.5695367782,
-    "openingHoursRaw": "10:00~21:30\n매주 월요일"
+    "openingHoursRaw": "10:00~21:30\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "21:30"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "21:30"}],
+      "THURSDAY": [{"start": "10:00", "end": "21:30"}],
+      "FRIDAY": [{"start": "10:00", "end": "21:30"}],
+      "SATURDAY": [{"start": "10:00", "end": "21:30"}],
+      "SUNDAY": [{"start": "10:00", "end": "21:30"}]
+    }
   },
   {
     "externalId": "1876804",
@@ -927,7 +1587,16 @@
     "contentTypeId": "39",
     "latitude": 33.2455126352,
     "longitude": 126.5610266547,
-    "openingHoursRaw": "11:30~21:30 (마지막 주문 20:30)\n매주 월요일"
+    "openingHoursRaw": "11:30~21:30 (마지막 주문 20:30)\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "11:30", "end": "21:30"}],
+      "WEDNESDAY": [{"start": "11:30", "end": "21:30"}],
+      "THURSDAY": [{"start": "11:30", "end": "21:30"}],
+      "FRIDAY": [{"start": "11:30", "end": "21:30"}],
+      "SATURDAY": [{"start": "11:30", "end": "21:30"}],
+      "SUNDAY": [{"start": "11:30", "end": "21:30"}]
+    }
   },
   {
     "externalId": "1876813",
@@ -937,7 +1606,16 @@
     "contentTypeId": "39",
     "latitude": 33.256630961501,
     "longitude": 126.571850399499,
-    "openingHoursRaw": "11:00~22:00\n매주 화요일"
+    "openingHoursRaw": "11:00~22:00\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "22:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "11:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "11:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "11:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "11:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2374199",
@@ -947,7 +1625,16 @@
     "contentTypeId": "39",
     "latitude": 33.2409187299,
     "longitude": 126.5613933912,
-    "openingHoursRaw": "12:00~22:00\n연중무휴"
+    "openingHoursRaw": "12:00~22:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "12:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "12:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "12:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "12:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "12:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "12:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "2755444",
@@ -957,7 +1644,16 @@
     "contentTypeId": "39",
     "latitude": 33.2346164374,
     "longitude": 126.3709778687,
-    "openingHoursRaw": "12:00~22:00 (마지막 주문 21:00)\n매주 목요일"
+    "openingHoursRaw": "12:00~22:00 (마지막 주문 21:00)\n매주 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "22:00"}],
+      "TUESDAY": [{"start": "12:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "12:00", "end": "22:00"}],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "12:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "12:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "12:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "4092010",
@@ -967,7 +1663,16 @@
     "contentTypeId": "39",
     "latitude": 33.2498913802,
     "longitude": 126.5639754324,
-    "openingHoursRaw": "- 09:00~20:00 - 마지막 주문 19:30\n연중무휴"
+    "openingHoursRaw": "- 09:00~20:00 - 마지막 주문 19:30\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "664223",
@@ -977,7 +1682,8 @@
     "contentTypeId": "39",
     "latitude": 33.2517535175,
     "longitude": 126.557285194,
-    "openingHoursRaw": "- 07:00~ 21:40- 마지막 주문 20:40"
+    "openingHoursRaw": "- 07:00~ 21:40- 마지막 주문 20:40",
+    "openingHours": {}
   },
   {
     "externalId": "2871851",
@@ -987,7 +1693,16 @@
     "contentTypeId": "39",
     "latitude": 33.2631054011,
     "longitude": 126.4411703942,
-    "openingHoursRaw": "08:30~17:00 (마지막 주문 16:00)\n매주 화요일"
+    "openingHoursRaw": "08:30~17:00 (마지막 주문 16:00)\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "08:30", "end": "17:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "08:30", "end": "17:00"}],
+      "THURSDAY": [{"start": "08:30", "end": "17:00"}],
+      "FRIDAY": [{"start": "08:30", "end": "17:00"}],
+      "SATURDAY": [{"start": "08:30", "end": "17:00"}],
+      "SUNDAY": [{"start": "08:30", "end": "17:00"}]
+    }
   },
   {
     "externalId": "2807920",
@@ -997,7 +1712,16 @@
     "contentTypeId": "39",
     "latitude": 33.2597558636,
     "longitude": 126.4139288728,
-    "openingHoursRaw": "09:30~15:00 (마지막 주문 14:00)\n연중무휴"
+    "openingHoursRaw": "09:30~15:00 (마지막 주문 14:00)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:30", "end": "15:00"}],
+      "TUESDAY": [{"start": "09:30", "end": "15:00"}],
+      "WEDNESDAY": [{"start": "09:30", "end": "15:00"}],
+      "THURSDAY": [{"start": "09:30", "end": "15:00"}],
+      "FRIDAY": [{"start": "09:30", "end": "15:00"}],
+      "SATURDAY": [{"start": "09:30", "end": "15:00"}],
+      "SUNDAY": [{"start": "09:30", "end": "15:00"}]
+    }
   },
   {
     "externalId": "2911088",
@@ -1007,7 +1731,16 @@
     "contentTypeId": "39",
     "latitude": 33.4939265833,
     "longitude": 126.6335448189,
-    "openingHoursRaw": "10:00~18:00\n매주 일요일~월요일"
+    "openingHoursRaw": "10:00~18:00\n매주 일요일~월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2904488",
@@ -1017,7 +1750,8 @@
     "contentTypeId": "39",
     "latitude": 33.5258578478,
     "longitude": 126.5634867132,
-    "openingHoursRaw": "12:00~19:00※ 유동적일 수 있으므로 전화 문의 후 방문 요망\n연중무휴"
+    "openingHoursRaw": "12:00~19:00※ 유동적일 수 있으므로 전화 문의 후 방문 요망\n연중무휴",
+    "openingHours": {}
   },
   {
     "externalId": "2852457",
@@ -1027,7 +1761,16 @@
     "contentTypeId": "39",
     "latitude": 33.5166540177,
     "longitude": 126.5232286736,
-    "openingHoursRaw": "08:00~16:00\n매주 화요일, 수요일"
+    "openingHoursRaw": "08:00~16:00\n매주 화요일, 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "08:00", "end": "16:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "08:00", "end": "16:00"}],
+      "FRIDAY": [{"start": "08:00", "end": "16:00"}],
+      "SATURDAY": [{"start": "08:00", "end": "16:00"}],
+      "SUNDAY": [{"start": "08:00", "end": "16:00"}]
+    }
   },
   {
     "externalId": "2904549",
@@ -1037,7 +1780,8 @@
     "contentTypeId": "39",
     "latitude": 33.5118171806,
     "longitude": 126.5238629435,
-    "openingHoursRaw": "09:00~18:00\n매주 일요일※ 변동 될 수 있으므로 홈페이지 참조 및 전화 문의 요망"
+    "openingHoursRaw": "09:00~18:00\n매주 일요일※ 변동 될 수 있으므로 홈페이지 참조 및 전화 문의 요망",
+    "openingHours": {}
   },
   {
     "externalId": "2852311",
@@ -1047,7 +1791,16 @@
     "contentTypeId": "39",
     "latitude": 33.4397399436,
     "longitude": 126.3799168662,
-    "openingHoursRaw": "11:00~18:00 (라스트오더 17:30)\n매주 금요일"
+    "openingHoursRaw": "11:00~18:00 (라스트오더 17:30)\n매주 금요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "11:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "11:00", "end": "18:00"}],
+      "FRIDAY": [],
+      "SATURDAY": [{"start": "11:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2906163",
@@ -1057,7 +1810,16 @@
     "contentTypeId": "39",
     "latitude": 33.5236266977927,
     "longitude": 126.853951432481,
-    "openingHoursRaw": "10:00~18:00\n매주 수요일"
+    "openingHoursRaw": "10:00~18:00\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2847812",
@@ -1067,7 +1829,16 @@
     "contentTypeId": "39",
     "latitude": 33.4994648841,
     "longitude": 126.4640632348,
-    "openingHoursRaw": "09:00~18:00\n매주 수요일"
+    "openingHoursRaw": "09:00~18:00\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2852374",
@@ -1077,7 +1848,16 @@
     "contentTypeId": "39",
     "latitude": 33.468431013,
     "longitude": 126.4858851211,
-    "openingHoursRaw": "10:00~21:00 (마지막 주문 20:30)\n매주 월요일"
+    "openingHoursRaw": "10:00~21:00 (마지막 주문 20:30)\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2830500",
@@ -1087,7 +1867,16 @@
     "contentTypeId": "39",
     "latitude": 33.4942150158,
     "longitude": 126.4340272611,
-    "openingHoursRaw": "10:00~18:00\n매주 화요일"
+    "openingHoursRaw": "10:00~18:00\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2877827",
@@ -1097,7 +1886,16 @@
     "contentTypeId": "39",
     "latitude": 33.4751690651,
     "longitude": 126.5468202242,
-    "openingHoursRaw": "07:30~17:00\n매주 일요일"
+    "openingHoursRaw": "07:30~17:00\n매주 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "07:30", "end": "17:00"}],
+      "TUESDAY": [{"start": "07:30", "end": "17:00"}],
+      "WEDNESDAY": [{"start": "07:30", "end": "17:00"}],
+      "THURSDAY": [{"start": "07:30", "end": "17:00"}],
+      "FRIDAY": [{"start": "07:30", "end": "17:00"}],
+      "SATURDAY": [{"start": "07:30", "end": "17:00"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2839759",
@@ -1107,7 +1905,16 @@
     "contentTypeId": "39",
     "latitude": 33.4937233572,
     "longitude": 126.4309414484,
-    "openingHoursRaw": "10:00~20:00 (마지막 주문 19:30)\n연중무휴"
+    "openingHoursRaw": "10:00~20:00 (마지막 주문 19:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "2857350",
@@ -1117,7 +1924,16 @@
     "contentTypeId": "39",
     "latitude": 33.4744413132,
     "longitude": 126.3708808107,
-    "openingHoursRaw": "10:00~16:00 (라스트오더 15:20)※ 재료 소진 시 조기 마감\n매주 화요일, 수요일"
+    "openingHoursRaw": "10:00~16:00 (라스트오더 15:20)※ 재료 소진 시 조기 마감\n매주 화요일, 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "16:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "10:00", "end": "16:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "16:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "16:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "16:00"}]
+    }
   },
   {
     "externalId": "3038449",
@@ -1127,7 +1943,16 @@
     "contentTypeId": "39",
     "latitude": 33.515923124308,
     "longitude": 126.506458568504,
-    "openingHoursRaw": "10:00~18:30 (입장 마감 17:40)\n연중무휴"
+    "openingHoursRaw": "10:00~18:30 (입장 마감 17:40)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:30"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:30"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:30"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:30"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:30"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:30"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:30"}]
+    }
   },
   {
     "externalId": "2850913",
@@ -1137,7 +1962,16 @@
     "contentTypeId": "39",
     "latitude": 33.5204975147,
     "longitude": 126.8606823947,
-    "openingHoursRaw": "[화요일~수요일]- 09:00~18:00[목요일~금요일]- 09:00~19:00[토요일~월요일]- 09:00~21:00\n연중무휴※ 변동 가능성이 있으므로 전화문의 요망"
+    "openingHoursRaw": "[화요일~수요일]- 09:00~18:00[목요일~금요일]- 09:00~19:00[토요일~월요일]- 09:00~21:00\n연중무휴※ 변동 가능성이 있으므로 전화문의 요망",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "19:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "19:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2763762",
@@ -1147,7 +1981,16 @@
     "contentTypeId": "39",
     "latitude": 33.4857235955,
     "longitude": 126.6988860073,
-    "openingHoursRaw": "10:30~18:00\n매주 화요일, 수요일"
+    "openingHoursRaw": "10:30~18:00\n매주 화요일, 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:30", "end": "18:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "10:30", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:30", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:30", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:30", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2845281",
@@ -1157,7 +2000,16 @@
     "contentTypeId": "39",
     "latitude": 33.3694126867,
     "longitude": 126.8659090179,
-    "openingHoursRaw": "10:00~18:30 (마지막 주문 17:30)\n매주 목요일"
+    "openingHoursRaw": "10:00~18:30 (마지막 주문 17:30)\n매주 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:30"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:30"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:30"}],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "10:00", "end": "18:30"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:30"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:30"}]
+    }
   },
   {
     "externalId": "1966821",
@@ -1167,7 +2019,8 @@
     "contentTypeId": "39",
     "latitude": 33.3544367351,
     "longitude": 126.7737488917,
-    "openingHoursRaw": "※ 자세한 사항은 전화문의 요망\n※ 자세한 사항은 전화문의 요망"
+    "openingHoursRaw": "※ 자세한 사항은 전화문의 요망\n※ 자세한 사항은 전화문의 요망",
+    "openingHours": {}
   },
   {
     "externalId": "2811460",
@@ -1177,7 +2030,16 @@
     "contentTypeId": "39",
     "latitude": 33.4940129228,
     "longitude": 126.9548691711,
-    "openingHoursRaw": "- 12:00~22:30<br>- 마지막 주문 22:00\n연중무휴"
+    "openingHoursRaw": "- 12:00~22:30<br>- 마지막 주문 22:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "22:30"}],
+      "TUESDAY": [{"start": "12:00", "end": "22:30"}],
+      "WEDNESDAY": [{"start": "12:00", "end": "22:30"}],
+      "THURSDAY": [{"start": "12:00", "end": "22:30"}],
+      "FRIDAY": [{"start": "12:00", "end": "22:30"}],
+      "SATURDAY": [{"start": "12:00", "end": "22:30"}],
+      "SUNDAY": [{"start": "12:00", "end": "22:30"}]
+    }
   },
   {
     "externalId": "2863927",
@@ -1187,7 +2049,16 @@
     "contentTypeId": "39",
     "latitude": 33.4733772899,
     "longitude": 126.7640829881,
-    "openingHoursRaw": "11:00~18:00 (마지막 주문 17:30)\n매주 수요일"
+    "openingHoursRaw": "11:00~18:00 (마지막 주문 17:30)\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "11:00", "end": "18:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "11:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "11:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "11:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2783406",
@@ -1197,7 +2068,8 @@
     "contentTypeId": "39",
     "latitude": 33.5435814554,
     "longitude": 126.6687179173,
-    "openingHoursRaw": "06:00~24:00"
+    "openingHoursRaw": "06:00~24:00",
+    "openingHours": {}
   },
   {
     "externalId": "2755445",
@@ -1207,7 +2079,16 @@
     "contentTypeId": "39",
     "latitude": 33.4444675223,
     "longitude": 126.9191111123,
-    "openingHoursRaw": "10:00~16:00 (마지막 주문 15:30)\n연중무휴"
+    "openingHoursRaw": "10:00~16:00 (마지막 주문 15:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "16:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "16:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "16:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "16:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "16:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "16:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "16:00"}]
+    }
   },
   {
     "externalId": "3303893",
@@ -1217,7 +2098,16 @@
     "contentTypeId": "39",
     "latitude": 33.4079000147,
     "longitude": 126.7722162923,
-    "openingHoursRaw": "09:00~18:00 (마지막 주문 17:30)\n매주 수요일"
+    "openingHoursRaw": "09:00~18:00 (마지막 주문 17:30)\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "18:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "09:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2862117",
@@ -1227,7 +2117,16 @@
     "contentTypeId": "39",
     "latitude": 33.5319896898,
     "longitude": 126.8185041584,
-    "openingHoursRaw": "11:00~17:30\n연중무휴※ 휴무 시 홈페이지 공지"
+    "openingHoursRaw": "11:00~17:30\n연중무휴※ 휴무 시 홈페이지 공지",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "17:30"}],
+      "TUESDAY": [{"start": "11:00", "end": "17:30"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "17:30"}],
+      "THURSDAY": [{"start": "11:00", "end": "17:30"}],
+      "FRIDAY": [{"start": "11:00", "end": "17:30"}],
+      "SATURDAY": [{"start": "11:00", "end": "17:30"}],
+      "SUNDAY": [{"start": "11:00", "end": "17:30"}]
+    }
   },
   {
     "externalId": "2863811",
@@ -1237,7 +2136,16 @@
     "contentTypeId": "39",
     "latitude": 33.4339478092,
     "longitude": 126.6726692767,
-    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:30)\n매주 월요일"
+    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:30)\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2877634",
@@ -1247,7 +2155,16 @@
     "contentTypeId": "39",
     "latitude": 33.435507151,
     "longitude": 126.9189025041,
-    "openingHoursRaw": "11:00~17:30\n연중무휴"
+    "openingHoursRaw": "11:00~17:30\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "17:30"}],
+      "TUESDAY": [{"start": "11:00", "end": "17:30"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "17:30"}],
+      "THURSDAY": [{"start": "11:00", "end": "17:30"}],
+      "FRIDAY": [{"start": "11:00", "end": "17:30"}],
+      "SATURDAY": [{"start": "11:00", "end": "17:30"}],
+      "SUNDAY": [{"start": "11:00", "end": "17:30"}]
+    }
   },
   {
     "externalId": "2904508",
@@ -1257,7 +2174,16 @@
     "contentTypeId": "39",
     "latitude": 33.4045710787,
     "longitude": 126.2541984163,
-    "openingHoursRaw": "12:00~21:00 (준비시간 15:00~17:00)\n매주 화요일"
+    "openingHoursRaw": "12:00~21:00 (준비시간 15:00~17:00)\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2877807",
@@ -1267,7 +2193,16 @@
     "contentTypeId": "39",
     "latitude": 33.2101161544,
     "longitude": 126.2571321625,
-    "openingHoursRaw": "08:00~18:00 (마지막 주문 17:45)\n연중무휴"
+    "openingHoursRaw": "08:00~18:00 (마지막 주문 17:45)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "08:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "08:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "08:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "08:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "08:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "08:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "08:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2863913",
@@ -1277,7 +2212,16 @@
     "contentTypeId": "39",
     "latitude": 33.4809953567,
     "longitude": 126.3808908969,
-    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:40)\n매주 토요일, 일요일"
+    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:40)\n매주 토요일, 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2861390",
@@ -1287,7 +2231,16 @@
     "contentTypeId": "39",
     "latitude": 33.225845957,
     "longitude": 126.2998169224,
-    "openingHoursRaw": "12:00~18:00\n매주 월요일"
+    "openingHoursRaw": "12:00~18:00\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "12:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "12:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "12:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "12:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "12:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "12:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2790487",
@@ -1297,7 +2250,16 @@
     "contentTypeId": "39",
     "latitude": 33.3370930988,
     "longitude": 126.2335685333,
-    "openingHoursRaw": "- 10:00~18:00- 마지막 주문 17:30\n매주 수요일, 목요일"
+    "openingHoursRaw": "- 10:00~18:00- 마지막 주문 17:30\n매주 수요일, 목요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2871986",
@@ -1307,7 +2269,8 @@
     "contentTypeId": "39",
     "latitude": 33.3457058291,
     "longitude": 126.2489602644,
-    "openingHoursRaw": "09:00~18:00 (마지막 주문 17:30)"
+    "openingHoursRaw": "09:00~18:00 (마지막 주문 17:30)",
+    "openingHours": {}
   },
   {
     "externalId": "2839718",
@@ -1317,7 +2280,16 @@
     "contentTypeId": "39",
     "latitude": 33.2203934652,
     "longitude": 126.2493174242,
-    "openingHoursRaw": "09:30~17:00\n매주 수요일"
+    "openingHoursRaw": "09:30~17:00\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:30", "end": "17:00"}],
+      "TUESDAY": [{"start": "09:30", "end": "17:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "09:30", "end": "17:00"}],
+      "FRIDAY": [{"start": "09:30", "end": "17:00"}],
+      "SATURDAY": [{"start": "09:30", "end": "17:00"}],
+      "SUNDAY": [{"start": "09:30", "end": "17:00"}]
+    }
   },
   {
     "externalId": "2847753",
@@ -1327,7 +2299,8 @@
     "contentTypeId": "39",
     "latitude": 33.3043497029,
     "longitude": 126.2997940425,
-    "openingHoursRaw": "- 09:00~18:00- 마지막 주문 17:30\n매월 셋째주 월요일"
+    "openingHoursRaw": "- 09:00~18:00- 마지막 주문 17:30\n매월 셋째주 월요일",
+    "openingHours": {}
   },
   {
     "externalId": "2851902",
@@ -1337,7 +2310,16 @@
     "contentTypeId": "39",
     "latitude": 33.4800756981,
     "longitude": 126.3727170296,
-    "openingHoursRaw": "09:00~21:00 (마지막 주문 20:30)\n연중무휴"
+    "openingHoursRaw": "09:00~21:00 (마지막 주문 20:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2906595",
@@ -1347,7 +2329,8 @@
     "contentTypeId": "39",
     "latitude": 33.29574462544849,
     "longitude": 126.21769000904973,
-    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:30)\n설·추석 당일"
+    "openingHoursRaw": "10:00~18:00 (마지막 주문 17:30)\n설·추석 당일",
+    "openingHours": {}
   },
   {
     "externalId": "2850127",
@@ -1357,7 +2340,16 @@
     "contentTypeId": "39",
     "latitude": 33.2479274809,
     "longitude": 126.3385548453,
-    "openingHoursRaw": "12:00~18:30\n연중무휴"
+    "openingHoursRaw": "12:00~18:30\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "18:30"}],
+      "TUESDAY": [{"start": "12:00", "end": "18:30"}],
+      "WEDNESDAY": [{"start": "12:00", "end": "18:30"}],
+      "THURSDAY": [{"start": "12:00", "end": "18:30"}],
+      "FRIDAY": [{"start": "12:00", "end": "18:30"}],
+      "SATURDAY": [{"start": "12:00", "end": "18:30"}],
+      "SUNDAY": [{"start": "12:00", "end": "18:30"}]
+    }
   },
   {
     "externalId": "2851948",
@@ -1367,7 +2359,16 @@
     "contentTypeId": "39",
     "latitude": 33.4544065815,
     "longitude": 126.4427352595,
-    "openingHoursRaw": "10:00~18:00\n연중무휴"
+    "openingHoursRaw": "10:00~18:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2854455",
@@ -1377,7 +2378,16 @@
     "contentTypeId": "39",
     "latitude": 33.2620596549,
     "longitude": 126.494590778,
-    "openingHoursRaw": "매주 월요일, 일요일\n10:00~17:00"
+    "openingHoursRaw": "매주 월요일, 일요일\n10:00~17:00",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "10:00", "end": "17:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "17:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "17:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "17:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "17:00"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2876416",
@@ -1387,7 +2397,16 @@
     "contentTypeId": "39",
     "latitude": 33.2365217098,
     "longitude": 126.5138412003,
-    "openingHoursRaw": "09:00~22:00\n매주 월요일"
+    "openingHoursRaw": "09:00~22:00\n매주 월요일",
+    "openingHours": {
+      "MONDAY": [],
+      "TUESDAY": [{"start": "09:00", "end": "22:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "22:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "22:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "22:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "22:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "22:00"}]
+    }
   },
   {
     "externalId": "4053764",
@@ -1397,7 +2416,16 @@
     "contentTypeId": "39",
     "latitude": 33.2996250888,
     "longitude": 126.6243207151,
-    "openingHoursRaw": "- 09:00~17:30- 마지막 주문 17:00\n매주 화요일"
+    "openingHoursRaw": "- 09:00~17:30- 마지막 주문 17:00\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "17:30"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "09:00", "end": "17:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "17:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "17:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "17:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "17:30"}]
+    }
   },
   {
     "externalId": "2899746",
@@ -1407,7 +2435,16 @@
     "contentTypeId": "39",
     "latitude": 33.2464159216,
     "longitude": 126.5871089772,
-    "openingHoursRaw": "10:00 ~ 21:00\n매주 일요일"
+    "openingHoursRaw": "10:00 ~ 21:00\n매주 일요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "10:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "10:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "10:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "21:00"}],
+      "SUNDAY": []
+    }
   },
   {
     "externalId": "2853302",
@@ -1417,7 +2454,16 @@
     "contentTypeId": "39",
     "latitude": 33.2513591365,
     "longitude": 126.4239667961,
-    "openingHoursRaw": "09:00~20:30\n연중무휴"
+    "openingHoursRaw": "09:00~20:30\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "20:30"}],
+      "TUESDAY": [{"start": "09:00", "end": "20:30"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "20:30"}],
+      "THURSDAY": [{"start": "09:00", "end": "20:30"}],
+      "FRIDAY": [{"start": "09:00", "end": "20:30"}],
+      "SATURDAY": [{"start": "09:00", "end": "20:30"}],
+      "SUNDAY": [{"start": "09:00", "end": "20:30"}]
+    }
   },
   {
     "externalId": "2910907",
@@ -1427,7 +2473,16 @@
     "contentTypeId": "39",
     "latitude": 33.2582253738,
     "longitude": 126.4068628965,
-    "openingHoursRaw": "[평일]- 12:00~21:00- 준비시간 15:00~17:00[주말]- 12:30~21:00※ 주말에는 준비 시간 없이 운영\n매주 수요일"
+    "openingHoursRaw": "[평일]- 12:00~21:00- 준비시간 15:00~17:00[주말]- 12:30~21:00※ 주말에는 준비 시간 없이 운영\n매주 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "12:00", "end": "15:00"}, {"start": "17:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "12:30", "end": "21:00"}],
+      "SUNDAY": [{"start": "12:30", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2830204",
@@ -1437,7 +2492,16 @@
     "contentTypeId": "39",
     "latitude": 33.3077712834,
     "longitude": 126.3367905165,
-    "openingHoursRaw": "09:30~18:00 (마지막 주문 17:30)\n연중무휴"
+    "openingHoursRaw": "09:30~18:00 (마지막 주문 17:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:30", "end": "18:00"}],
+      "TUESDAY": [{"start": "09:30", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "09:30", "end": "18:00"}],
+      "THURSDAY": [{"start": "09:30", "end": "18:00"}],
+      "FRIDAY": [{"start": "09:30", "end": "18:00"}],
+      "SATURDAY": [{"start": "09:30", "end": "18:00"}],
+      "SUNDAY": [{"start": "09:30", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2831622",
@@ -1447,7 +2511,16 @@
     "contentTypeId": "39",
     "latitude": 33.2691344203,
     "longitude": 126.1801309438,
-    "openingHoursRaw": "09:00~20:00 (마지막 주문 19:30)\n연중무휴"
+    "openingHoursRaw": "09:00~20:00 (마지막 주문 19:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "20:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "20:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "20:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "20:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "20:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "20:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "20:00"}]
+    }
   },
   {
     "externalId": "2843885",
@@ -1457,7 +2530,16 @@
     "contentTypeId": "39",
     "latitude": 33.2369,
     "longitude": 126.4368,
-    "openingHoursRaw": "11:00~18:00\n연중무휴"
+    "openingHoursRaw": "11:00~18:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "11:00", "end": "18:00"}],
+      "TUESDAY": [{"start": "11:00", "end": "18:00"}],
+      "WEDNESDAY": [{"start": "11:00", "end": "18:00"}],
+      "THURSDAY": [{"start": "11:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "11:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "11:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "11:00", "end": "18:00"}]
+    }
   },
   {
     "externalId": "2859187",
@@ -1467,7 +2549,16 @@
     "contentTypeId": "39",
     "latitude": 33.240462083,
     "longitude": 126.5192247104,
-    "openingHoursRaw": "09:00~21:00\n연중무휴"
+    "openingHoursRaw": "09:00~21:00\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "09:00", "end": "21:00"}],
+      "TUESDAY": [{"start": "09:00", "end": "21:00"}],
+      "WEDNESDAY": [{"start": "09:00", "end": "21:00"}],
+      "THURSDAY": [{"start": "09:00", "end": "21:00"}],
+      "FRIDAY": [{"start": "09:00", "end": "21:00"}],
+      "SATURDAY": [{"start": "09:00", "end": "21:00"}],
+      "SUNDAY": [{"start": "09:00", "end": "21:00"}]
+    }
   },
   {
     "externalId": "2860731",
@@ -1477,7 +2568,16 @@
     "contentTypeId": "39",
     "latitude": 33.2498,
     "longitude": 126.4109,
-    "openingHoursRaw": "08:00~17:00 (브런치 마지막 주문 15:30)\n연중무휴"
+    "openingHoursRaw": "08:00~17:00 (브런치 마지막 주문 15:30)\n연중무휴",
+    "openingHours": {
+      "MONDAY": [{"start": "08:00", "end": "17:00"}],
+      "TUESDAY": [{"start": "08:00", "end": "17:00"}],
+      "WEDNESDAY": [{"start": "08:00", "end": "17:00"}],
+      "THURSDAY": [{"start": "08:00", "end": "17:00"}],
+      "FRIDAY": [{"start": "08:00", "end": "17:00"}],
+      "SATURDAY": [{"start": "08:00", "end": "17:00"}],
+      "SUNDAY": [{"start": "08:00", "end": "17:00"}]
+    }
   },
   {
     "externalId": "2850113",
@@ -1487,7 +2587,16 @@
     "contentTypeId": "39",
     "latitude": 33.2619539455,
     "longitude": 126.6049729451,
-    "openingHoursRaw": "09:30~17:30- 마지막 주문 17:00- 정원 입장 마감 16:30\n매주 화요일"
+    "openingHoursRaw": "09:30~17:30- 마지막 주문 17:00- 정원 입장 마감 16:30\n매주 화요일",
+    "openingHours": {
+      "MONDAY": [{"start": "09:30", "end": "17:30"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [{"start": "09:30", "end": "17:30"}],
+      "THURSDAY": [{"start": "09:30", "end": "17:30"}],
+      "FRIDAY": [{"start": "09:30", "end": "17:30"}],
+      "SATURDAY": [{"start": "09:30", "end": "17:30"}],
+      "SUNDAY": [{"start": "09:30", "end": "17:30"}]
+    }
   },
   {
     "externalId": "2871913",
@@ -1497,6 +2606,15 @@
     "contentTypeId": "39",
     "latitude": 33.2527687058,
     "longitude": 126.5033251036,
-    "openingHoursRaw": "10:00~18:00 ※ 빵 소진 시 마감\n매주 화요일, 수요일"
+    "openingHoursRaw": "10:00~18:00 ※ 빵 소진 시 마감\n매주 화요일, 수요일",
+    "openingHours": {
+      "MONDAY": [{"start": "10:00", "end": "18:00"}],
+      "TUESDAY": [],
+      "WEDNESDAY": [],
+      "THURSDAY": [{"start": "10:00", "end": "18:00"}],
+      "FRIDAY": [{"start": "10:00", "end": "18:00"}],
+      "SATURDAY": [{"start": "10:00", "end": "18:00"}],
+      "SUNDAY": [{"start": "10:00", "end": "18:00"}]
+    }
   }
 ]

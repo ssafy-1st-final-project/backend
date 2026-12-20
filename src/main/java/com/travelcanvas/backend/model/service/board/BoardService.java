@@ -30,6 +30,7 @@ import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
 import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.dto.card.UpdateCardRequest;
 import com.travelcanvas.backend.model.service.ImageService;
+import com.travelcanvas.backend.model.service.place.PlaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,7 @@ public class BoardService {
     private final BoardMapper boards;
     private final BoardMemberMapper members;
     private final ImageService images;
+    private final PlaceService places;
     private final ApplicationEventPublisher events;
 
     /** 보드와 생성자 멤버를 함께 저장하고 초대 토큰을 반환한다. */
@@ -263,7 +265,7 @@ public class BoardService {
                 .filter(member -> Objects.equals(member.userId(), userId))
                 .mapToLong(BoardMapper.Member::memberId)
                 .findFirst().orElseThrow();
-        var cards = boards.findActiveCards(boardId).stream().map(BoardService::toCardResponse).toList();
+        var cards = boards.findActiveCards(boardId).stream().map(this::toCardResponse).toList();
         return BoardDetailResponse.builder()
                 .boardId(board.boardId())
                 .title(board.title())
@@ -436,7 +438,7 @@ public class BoardService {
                 .build();
     }
 
-    private static BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
+    private BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
         return BoardDetailResponse.Card.builder()
                 .cardId(card.cardId())
                 .authorMemberId(card.authorMemberId())
@@ -446,6 +448,8 @@ public class BoardService {
                 .placeId(card.placeId())
                 .placeName(card.placeName())
                 .placeAddress(card.placeAddress())
+                .openingHours(card.placeId() == null ? null
+                        : places.describeOpeningHours(card.openingHoursRaw(), card.openingHoursJson()))
                 .posX(card.posX())
                 .posY(card.posY())
                 .version(card.version())

@@ -41,9 +41,9 @@ class TourPlaceImporterTest {
 
         importer.run(null);
 
-        verify(places).upsertTourPlace(place("101", "32", null));
-        verify(places).upsertTourPlace(place("102", "39", "10:00~18:00\n화요일"));
-        verify(places).upsertTourPlace(place("103", "12", null));
+        verify(places).upsertTourPlace(place("101", "32", null), null);
+        verify(places).upsertTourPlace(place("102", "39", "10:00~18:00\n화요일"), null);
+        verify(places).upsertTourPlace(place("103", "12", null), null);
     }
 
     @Test
@@ -61,14 +61,15 @@ class TourPlaceImporterTest {
     void importsFixedDatasetWithoutCallingTourApi(@TempDir Path directory) throws Exception {
         var path = Files.writeString(directory.resolve("places.json"), """
                 [{"externalId":"103","name":"장소","address":"제주시","classification":"AB010100",
-                  "contentTypeId":"12","latitude":33.5,"longitude":126.5}]
+                  "contentTypeId":"12","latitude":33.5,"longitude":126.5,"openingHours":{}}]
                 """);
         var datasetImporter = new TourPlaceImporter(tourApi, places,
                 TransactionOperations.withoutTransaction(), json, 1, path.toString());
 
         datasetImporter.run(null);
 
-        verify(places).upsertTourPlace(place("103", "12", null));
+        verify(places).upsertTourPlace(new TourPlace("103", "장소", "제주시", "AB010100", "12",
+                new BigDecimal("33.5"), new BigDecimal("126.5"), null, json.createObjectNode()), "{}");
         verifyNoInteractions(tourApi);
     }
 
@@ -95,6 +96,6 @@ class TourPlaceImporterTest {
 
     private TourPlace place(String id, String type, String hours) {
         return new TourPlace(id, "장소", "제주시", "AB010100", type,
-                new BigDecimal("33.5"), new BigDecimal("126.5"), hours);
+                new BigDecimal("33.5"), new BigDecimal("126.5"), hours, null);
     }
 }

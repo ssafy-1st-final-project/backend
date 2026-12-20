@@ -91,7 +91,8 @@ public interface BoardMapper {
     }
 
     record Card(long cardId, long boardId, long authorMemberId, String category, String nameDesc, String imageId,
-                Long placeId, String placeName, String placeAddress, int posX, int posY, int version) {
+                Long placeId, String placeName, String placeAddress, String openingHoursRaw,
+                String openingHoursJson, int posX, int posY, int version) {
     }
 
     record CardUpdate(long cardId, long boardId, String category, String nameDesc, String imageId,

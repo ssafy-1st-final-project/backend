@@ -54,7 +54,10 @@ class TourPlaceImporter implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         var imported = datasetFile.isBlank() ? fetchSamples() : readDataset();
-        transactions.executeWithoutResult(status -> imported.forEach(places::upsertTourPlace));
+        transactions.executeWithoutResult(status -> imported.forEach(place -> {
+            var hours = place.openingHours();
+            places.upsertTourPlace(place, hours == null || hours.isNull() ? null : hours.toString());
+        }));
         log.info("TourAPI 제주 장소 {}곳 저장 완료", imported.size());
     }
 
@@ -81,6 +84,13 @@ class TourPlaceImporter implements ApplicationRunner {
                 place == null || !StringUtils.hasText(place.externalId()) || !ids.add(place.externalId()))) {
             throw new IllegalStateException("TourAPI 장소 데이터에 콘텐츠 ID가 비어 있거나 중복된 항목이 있습니다.");
         }
+        for (var place : dataset) {
+            var hours = place.openingHours();
+            if (hours != null && !hours.isNull() && (!hours.isObject()
+                    || (!hours.isEmpty() && !OpeningHours.hasVerifiedWeek(hours)))) {
+                throw new IllegalStateException("TourAPI 운영시간 형식이 잘못되었습니다. 콘텐츠 ID " + place.externalId());
+            }
+        }
         return dataset;
     }
 
@@ -92,8 +102,9 @@ class TourPlaceImporter implements ApplicationRunner {
         if (id == null || name == null || latitude == null || longitude == null) {
             throw new IllegalStateException("TourAPI 장소의 식별자, 이름 또는 좌표가 비어 있습니다.");
         }
+        var hours = openingHours(tourApi.placeDetails(id, type), type);
         return new TourPlace(id, name, field(place, "addr1"), field(place, "lclsSystm3"), type,
-                new BigDecimal(latitude), new BigDecimal(longitude), openingHours(tourApi.placeDetails(id, type), type));
+                new BigDecimal(latitude), new BigDecimal(longitude), hours, null);
     }
 
     /** 운영시간과 휴무 원문을 보존하며 숙소 체크인 시간은 운영시간으로 쓰지 않는다. */
