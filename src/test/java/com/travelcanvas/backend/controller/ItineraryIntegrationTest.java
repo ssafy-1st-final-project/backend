@@ -12,12 +12,15 @@ import com.travelcanvas.backend.exception.PlanConflictResponse;
 import com.travelcanvas.backend.model.dao.ConstraintMapper;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
+import com.travelcanvas.backend.model.service.constraint.Condition;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider.Matrix;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -39,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -49,7 +53,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "AI_PAID_CALLS_ENABLED=false")
+@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=15"})
 @AutoConfigureMockMvc
 @ActiveProfiles({"local", "test-db"})
 @Transactional
@@ -61,6 +65,7 @@ class ItineraryIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
     @Autowired private ConstraintMapper constraints;
+    @MockitoBean private ConstraintModel model;
     @MockitoBean private TravelTimeProvider routing;
     private final MockHttpSession member = session(901);
 
@@ -94,6 +99,8 @@ class ItineraryIntegrationTest {
     @Test
     void offersDayAlternativesForReviewInsteadOfRequiringBothDays() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '1일차 또는 2일차, 30분' WHERE card_id = 2001");
+        modelReturns(new Condition("UNSUPPORTED", 2001, Map.of(), "1일차 또는 2일차"),
+                new Condition("DURATION", 2001, Map.of("minutes", 30), "30분"));
         long set = select(1);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')]").isEmpty())
@@ -104,12 +111,25 @@ class ItineraryIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"저녁식사,17:00", "저녁 식사,17:00", "오전 말고 오후에,12:00", "오후 2시부터 4시까지,14:00"})
-    void usesTheIntendedVisitPeriodFromTheOriginalDescription(String text, String expected) throws Exception {
+    @ValueSource(strings = {"저녁식사", "저녁 식사"})
+    void schedulesTheProposedDinnerSlot(String text) throws Exception {
+        modelReturns(new Condition("MEAL_SLOT", 2001, Map.of("slot", "DINNER"), text));
+        assertFirstArrival(text, "17:00");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"오전 말고 오후에,오후에,12:00,17:00", "오후 2시부터 4시까지,오후 2시부터 4시까지,14:00,16:00"})
+    void schedulesTheProposedWindow(String text, String span, String start, String end) throws Exception {
+        modelReturns(new Condition("TIME_WINDOW", 2001, Map.of("start", start, "end", end), span));
+        assertFirstArrival(text, start);
+    }
+
+    private void assertFirstArrival(String text, String expected) throws Exception {
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 2001", text);
         jdbc.update("UPDATE board SET end_date = start_date WHERE board_id = 911");
         long set = select(1);
-        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"));
         assertThat(plan(set).at("/days/0/stops/0/arriveAt").asString()).isEqualTo(expected);
     }
 
@@ -164,6 +184,9 @@ class ItineraryIntegrationTest {
     void persistsEveryCandidateIncludingMissingLocationAndHonorsEdits() throws Exception {
         jdbc.update("UPDATE card SET place_id = NULL WHERE card_id = 2006");
         jdbc.update("UPDATE card SET name_desc = '첫날 오전에 2시간' WHERE card_id = 2001");
+        modelReturns(new Condition("DAY_PIN", 2001, Map.of("day", 1), "첫날"),
+                new Condition("TIME_WINDOW", 2001, Map.of("start", "09:00", "end", "12:00"), "오전에"),
+                new Condition("DURATION", 2001, Map.of("minutes", 120), "2시간"));
         long set = select(6);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         long window = jdbc.queryForObject("""
@@ -212,6 +235,9 @@ class ItineraryIntegrationTest {
     @Test
     void rejectsConflictsUntilDisabledAndUsesOnlyAvailableForecasts() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '오전에 저녁에 비 오면' WHERE card_id = 2001");
+        modelReturns(new Condition("TIME_WINDOW", 2001, Map.of("start", "09:00", "end", "12:00"), "오전에"),
+                new Condition("TIME_WINDOW", 2001, Map.of("start", "17:00", "end", "21:00"), "저녁에"),
+                new Condition("WEATHER", 2001, Map.of("weather", "RAIN"), "비 오면"));
         long set = select(1);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         var response = submit(member, post(PLAN, set)).andExpect(status().is(422))
@@ -232,6 +258,11 @@ class ItineraryIntegrationTest {
     void rejectsTwoFullVisitsInOneHourWithoutAnOrderAndDoesNotSaveADraft() throws Exception {
         jdbc.update("UPDATE board SET lodging_place_id = 1001, end_date = start_date WHERE board_id = 911");
         jdbc.update("UPDATE card SET place_id = 1001, name_desc = '09:00~10:00, 체류 1시간' WHERE card_id IN (2001, 2002)");
+        var window = Map.<String, Object>of("start", "09:00", "end", "10:00");
+        modelReturns(new Condition("TIME_WINDOW", 2001, window, "09:00~10:00"),
+                new Condition("DURATION", 2001, Map.of("minutes", 60), "1시간"),
+                new Condition("TIME_WINDOW", 2002, window, "09:00~10:00"),
+                new Condition("DURATION", 2002, Map.of("minutes", 60), "1시간"));
         long set = select(2);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         assertPlanConflict(set, 4);
@@ -383,7 +414,10 @@ class ItineraryIntegrationTest {
     @Test
     void calculatesThirtyCandidatesOverThreeDaysWithinTenSeconds() throws Exception {
         long set = select(30);
-        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("NO_TEXT"));
+        verifyNoInteractions(model);
         long start = System.nanoTime();
         var result = plan(set);
         assertThat(System.nanoTime() - start).isLessThan(10_000_000_000L);
@@ -394,6 +428,12 @@ class ItineraryIntegrationTest {
             count += day.path("stops").size();
         }
         assertThat(count).isEqualTo(30);
+    }
+
+    private void modelReturns(Condition... conditions) {
+        String raw = json.writeValueAsString(Map.of("constraints", List.of(conditions)));
+        when(model.name()).thenReturn("test-model");
+        when(model.call(anyString(), anyString())).thenReturn(new ConstraintModel.Answer(raw, 100, 50));
     }
 
     private long select(int count) throws Exception {

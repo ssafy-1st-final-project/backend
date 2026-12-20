@@ -4,11 +4,13 @@ import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
+import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -19,7 +21,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -31,13 +33,15 @@ import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=0"})
+@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=1"})
 @AutoConfigureMockMvc
 @ActiveProfiles({"local", "test-db"})
 @Transactional
@@ -46,16 +50,34 @@ class ConstraintIntegrationTest {
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
     private static final String EDIT = "/api/v1/constraints/{id}";
     private static final String CARDS = "{\"cardIds\":[841,842]}";
+    private static final String EVENING = """
+            {"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"}
+            """;
+    private static final String TWO_HOURS = """
+            {"cardId":842,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"}
+            """;
+    private static final String HUNDRED_TWENTY_MINUTES = """
+            {"cardId":842,"type":"DURATION","params":{"minutes":120},"sourceSpan":"120분"}
+            """;
+    private static final String DAY_ONE = """
+            {"cardId":841,"type":"DAY_PIN","params":{"day":1},"sourceSpan":"1일차"}
+            """;
+    private static final String DAY_ELEVEN = """
+            {"cardId":841,"type":"DAY_PIN","params":{"day":11},"sourceSpan":"11일차"}
+            """;
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
-    @MockitoSpyBean private ConstraintModel model;
+    @MockitoBean private ConstraintModel model;
+    @MockitoBean private ArrangementModel arrangement;
     private final MockHttpSession member = session(801);
     private final MockHttpSession outsider = session(802);
 
     @BeforeEach
     void prepare() {
+        doReturn("test-model").when(model).name();
+        doReturn("test-model").when(arrangement).name();
         jdbc.update("""
                 INSERT INTO user_account (user_id, provider, provider_user_id, nickname, onboarded)
                 VALUES (801, 'KAKAO', '81001', '여행자', TRUE), (802, 'KAKAO', '81002', '다른 여행자', TRUE)
@@ -93,8 +115,13 @@ class ConstraintIntegrationTest {
 
     @Test
     void previewsThenInterpretsOnlySelectedCardsAndPersistsUserChanges() throws Exception {
+        doReturn(answer("""
+                {"assignments":[{"cardId":841,"axis":"REGION","key":"동부","sourceSpan":"성산"}]}
+                """)).when(arrangement).call(anyString(), anyString());
+        respond(EVENING);
         submit(member, post("/api/v1/boards/811/arrangements").content("{\"axis\":\"REGION\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"))
                 .andExpect(jsonPath("$.status").value("PREVIEW"))
                 .andExpect(jsonPath("$.items.length()").value(3))
                 .andExpect(jsonPath("$.items[0].cardId").value(841))
@@ -117,8 +144,9 @@ class ConstraintIntegrationTest {
                 SELECT DISTINCT card_id FROM constraint_item WHERE candidate_set_id = ? ORDER BY card_id
                 """, Long.class, setId)).containsExactly(841L, 842L);
         assertThat(jdbc.queryForList("""
-                SELECT purpose FROM ai_call_log WHERE board_id = 811 AND model = 'stub' AND status = 'SUCCESS'
-                AND est_cost_usd = 0 AND LENGTH(prompt_hash) = 64 AND LENGTH(trace_id) = 32 ORDER BY call_id
+                SELECT purpose FROM ai_call_log WHERE board_id = 811 AND model = 'test-model' AND status = 'SUCCESS'
+                AND input_tokens = 100 AND output_tokens = 50 AND est_cost_usd = 0.000700
+                AND LENGTH(prompt_hash) = 64 AND LENGTH(trace_id) = 32 ORDER BY call_id
                 """, String.class)).containsExactly("ARRANGE", "INTERPRET");
 
         long id = constraintId(setId, "TIME_WINDOW");
@@ -157,6 +185,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void requiresMembershipAtEveryStepAndCsrfBeforeCallingModel() throws Exception {
+        respond(EVENING);
         submit(new MockHttpSession(), post(SELECT).content(CARDS)).andExpect(status().isUnauthorized());
         submit(outsider, post(SELECT).content(CARDS)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
@@ -177,6 +206,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void rejectsInvalidChangesWithoutOverwritingEvidenceOrAdvancingRevision() throws Exception {
+        respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "TIME_WINDOW");
@@ -196,6 +226,10 @@ class ConstraintIntegrationTest {
 
     @Test
     void validatesUserDayAgainstTripLengthAndKeepsUnsupportedDisabled() throws Exception {
+        respond("""
+                {"cardId":841,"type":"DAY_PIN","params":{"day":-1},"sourceSpan":"마지막 날"},
+                {"cardId":842,"type":"UNSUPPORTED","params":{},"sourceSpan":"분위기 좋을 때"}
+                """);
         jdbc.update("UPDATE card SET name_desc = '마지막 날' WHERE card_id = 841");
         jdbc.update("UPDATE card SET name_desc = '분위기 좋을 때' WHERE card_id = 842");
         long setId = select();
@@ -217,7 +251,7 @@ class ConstraintIntegrationTest {
         doAnswer(invocation -> {
             // 응답을 기다리는 사이 다른 멤버가 조건을 변경한 상황을 재현한다.
             jdbc.update("UPDATE candidate_set SET revision = revision + 1 WHERE candidate_set_id = ?", setId);
-            return invocation.callRealMethod();
+            return constraints(EVENING);
         }).when(model).call(anyString(), anyString());
         submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
@@ -231,7 +265,7 @@ class ConstraintIntegrationTest {
         doAnswer(invocation -> {
             // 탈퇴한 계정의 작성자 표시를 위해 멤버 행은 보존된다.
             jdbc.update("UPDATE user_account SET deleted_at = CURRENT_TIMESTAMP WHERE user_id = 801");
-            return invocation.callRealMethod();
+            return constraints(EVENING);
         }).when(model).call(anyString(), anyString());
         submit(member, post(INTERPRET, setId)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
@@ -250,6 +284,9 @@ class ConstraintIntegrationTest {
 
     @Test
     void preservesUserWindowAndDisabledDurationThroughRetriesAndBudgetBlock() throws Exception {
+        respond(EVENING, """
+                {"cardId":842,"type":"DURATION","params":{"minutes":90},"sourceSpan":"1시간 30분"}
+                """);
         jdbc.update("UPDATE card SET name_desc = '시장 구경 1시간 30분' WHERE card_id = 842");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
@@ -261,11 +298,13 @@ class ConstraintIntegrationTest {
         submit(member, patch(EDIT, duration).content("{\"enabled\":false}")).andExpect(status().isOk());
 
         assertEdits(setId, window, duration).andExpect(jsonPath("$.mode").value("AI"));
-        doReturn(new ConstraintModel.Answer("{}", 0, 0)).when(model).call(anyString(), anyString());
+        doReturn(answer("{}")).when(model).call(anyString(), anyString());
         assertEdits(setId, window, duration).andExpect(jsonPath("$.reason").value("INVALID_OUTPUT"));
-        doReturn("mock-paid").when(model).name();
+        // 누적 비용이 상한에 도달하면 다음 모델 호출을 예약하지 않는다.
+        jdbc.update("UPDATE ai_call_log SET est_cost_usd = 1 WHERE board_id = 811");
         assertEdits(setId, window, duration).andExpect(jsonPath("$.mode").value("RULE_ONLY"))
                 .andExpect(jsonPath("$.reason").value("BUDGET_BLOCKED"));
+        verify(model, times(4)).call(anyString(), anyString());
         submit(member, patch(EDIT, window).content("{\"enabled\":false}")).andExpect(status().isOk());
     }
 
@@ -285,6 +324,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void keepsAnEditWhenNewCardTextAddsAnIndependentWindow() throws Exception {
+        respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "TIME_WINDOW");
@@ -292,6 +332,9 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/841").content("""
                 {"version":0,"nameDesc":"성산 흑돼지, 오전에 방문. 저녁에 방문."}
                 """)).andExpect(status().isOk());
+        respond(EVENING, """
+                {"cardId":841,"type":"TIME_WINDOW","params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전에"}
+                """);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan",
                         contains("저녁에", "오전에")))
@@ -301,6 +344,10 @@ class ConstraintIntegrationTest {
 
     @Test
     void keepsOnlyUserConditionsWhenEverythingIsEditedAndTraceIsMissing() throws Exception {
+        respond(EVENING, """
+                {"cardId":841,"type":"DURATION","params":{"minutes":30},"sourceSpan":"30분"},
+                {"cardId":842,"type":"DURATION","params":{"minutes":60},"sourceSpan":"1시간"}
+                """);
         jdbc.update("UPDATE card SET name_desc = '저녁에 30분' WHERE card_id = 841");
         jdbc.update("UPDATE card SET name_desc = '시장 구경 1시간' WHERE card_id = 842");
         long setId = select();
@@ -319,6 +366,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void allowsMovementButRequiresNewInterpretationAfterTextChanges() throws Exception {
+        respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "TIME_WINDOW");
@@ -344,7 +392,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void retriesBadSchemaOnceAndFallsBackToCategoryRulesWithinOneTrace() throws Exception {
-        doReturn(new ConstraintModel.Answer("{}", 0, 0)).when(model).call(anyString(), anyString());
+        doReturn(answer("{}")).when(model).call(anyString(), anyString());
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
@@ -360,14 +408,11 @@ class ConstraintIntegrationTest {
     @Test
     void savesOnlyConditionsGroundedInTheirOwnCandidateText() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '시장 구경' WHERE card_id = 842");
-        doReturn(new ConstraintModel.Answer("""
-                {"constraints":[
-                  {"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
-                  {"cardId":842,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"},
-                  {"cardId":841,"type":"AVOID","params":{},"sourceSpan":"가지 말자"},
-                  {"cardId":845,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"}
-                ]}
-                """, 0, 0)).when(model).call(anyString(), anyString());
+        respond(EVENING, """
+                {"cardId":842,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"},
+                {"cardId":841,"type":"AVOID","params":{},"sourceSpan":"가지 말자"},
+                {"cardId":845,"type":"MUST_VISIT","params":{},"sourceSpan":"저녁에"}
+                """);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("AI"));
@@ -379,11 +424,11 @@ class ConstraintIntegrationTest {
     @Test
     void keepsOneDisabledUserWindowWhenTheModelRequotesTheSameEvening() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '늦은 저녁에 방문' WHERE card_id = 841");
-        var first = new ConstraintModel.Answer("""
+        var first = answer("""
                 {"constraints":[{"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},
                 "sourceSpan":"늦은 저녁에"}]}
-                """, 0, 0);
-        var second = new ConstraintModel.Answer(first.json().replace("늦은 저녁에", "저녁에 방문"), 0, 0);
+                """);
+        var second = answer(first.json().replace("늦은 저녁에", "저녁에 방문"));
         doReturn(first, second).when(model).call(anyString(), anyString());
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
@@ -403,12 +448,10 @@ class ConstraintIntegrationTest {
     void oneWindowPerMeaningSurvivesEditingReinterpretationAndPlanning() throws Exception {
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '늦은 저녁에 방문' WHERE card_id = 842");
-        var duplicate = new ConstraintModel.Answer("""
-                {"constraints":[
-                 {"cardId":842,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"늦은 저녁에"},
-                 {"cardId":842,"type":"TIME_WINDOW","params":{"end":"21:00","start":"17:00"},"sourceSpan":"저녁에 방문"}]}
-                """, 0, 0);
-        doReturn(duplicate).when(model).call(anyString(), anyString());
+        respond("""
+                {"cardId":842,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"늦은 저녁에"},
+                {"cardId":842,"type":"TIME_WINDOW","params":{"end":"21:00","start":"17:00"},"sourceSpan":"저녁에 방문"}
+                """);
         long set = select();
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].cardId", contains(842)));
@@ -424,6 +467,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void categoryDurationIsReadOnlyAndRejectedEditsDoNotChangeTheRevision() throws Exception {
+        respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
@@ -441,6 +485,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void reinterpretingRetiresAnOldDisabledDefaultAndRestoresTheCategoryRule() throws Exception {
+        respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
@@ -452,17 +497,16 @@ class ConstraintIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"시장 구경 2시간", "시장 구경 2시간(120분)", "이동 2시간"})
-    void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled(String description) throws Exception {
+    @CsvSource({"시장 구경 2시간, false", "시장 구경 2시간(120분), true", "이동 2시간, false"})
+    void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled(String description, boolean duplicate)
+            throws Exception {
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", description);
-        if (description.equals("이동 2시간")) {
-            // 스텁과 독립적으로 이동시간을 체류시간으로 오해한 모델 응답을 재현한다.
-            doReturn(new ConstraintModel.Answer("""
-                    {"constraints":[
-                      {"cardId":842,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"}
-                    ]}
-                    """, 0, 0)).when(model).call(anyString(), anyString());
+        // 이동시간을 체류시간으로 오해한 응답도 사용자가 직접 해제할 수 있어야 한다.
+        if (duplicate) {
+            respond(TWO_HOURS, HUNDRED_TWENTY_MINUTES);
+        } else {
+            respond(TWO_HOURS);
         }
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
@@ -484,6 +528,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void reinterpretingLegacyDuplicatesKeepsTheOldestDisabledEditAndRetiresTheOthers() throws Exception {
+        respond(TWO_HOURS);
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
         long setId = select();
@@ -491,6 +536,7 @@ class ConstraintIntegrationTest {
         long first = durationId(setId);
         submit(member, patch(EDIT, first).content("{\"enabled\":true}")).andExpect(status().isOk());
         jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간(120분)' WHERE card_id = 842");
+        respond(TWO_HOURS, HUNDRED_TWENTY_MINUTES);
         for (var span : List.of("120분", "2시간")) {
             jdbc.update("""
                     INSERT INTO constraint_item
@@ -521,6 +567,9 @@ class ConstraintIntegrationTest {
 
     @Test
     void minutesInsideALongerDurationDoNotKeepAnObsoleteEdit() throws Exception {
+        respond("""
+                {"cardId":842,"type":"DURATION","params":{"minutes":30},"sourceSpan":"30분"}
+                """);
         jdbc.update("UPDATE card SET name_desc = '체험 30분' WHERE card_id = 842");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
@@ -530,6 +579,9 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/842").content("""
                 {"version":0,"nameDesc":"체험 1시간 30분"}
                 """)).andExpect(status().isOk());
+        respond("""
+                {"cardId":842,"type":"DURATION","params":{"minutes":90},"sourceSpan":"1시간 30분"}
+                """);
 
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("LLM")))
@@ -542,16 +594,17 @@ class ConstraintIntegrationTest {
     void keepsEditedDayWhenOnlyModelOutputChanges() throws Exception {
         jdbc.update("UPDATE card SET name_desc = '첫날 방문. 둘째 날 재방문' WHERE card_id = 841");
         long set = select();
-        doReturn(new ConstraintModel.Answer("""
-                {"constraints":[{"cardId":841,"type":"DAY_PIN","params":{"day":1},"sourceSpan":"첫날"}]}
-                """, 0, 0), new ConstraintModel.Answer("""
-                {"constraints":[{"cardId":841,"type":"UNSUPPORTED","params":{},"sourceSpan":"첫날 방문. 둘째 날 재방문"}]}
-                """, 0, 0)).when(model).call(anyString(), anyString());
+        respond("""
+                {"cardId":841,"type":"DAY_PIN","params":{"day":1},"sourceSpan":"첫날"}
+                """);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         long id = constraintId(set, "DAY_PIN");
         submit(member, patch(EDIT, id).content("""
                 {"params":{"day":2}}
                 """)).andExpect(status().isOk());
+        respond("""
+                {"cardId":841,"type":"UNSUPPORTED","params":{},"sourceSpan":"첫날 방문. 둘째 날 재방문"}
+                """);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].origin", contains("USER")))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(2)));
@@ -559,6 +612,9 @@ class ConstraintIntegrationTest {
 
     @Test
     void doesNotReapplyAnEditedDayAfterItBecomesOneOfTheAlternatives() throws Exception {
+        respond("""
+                {"cardId":841,"type":"DAY_PIN","params":{"day":1},"sourceSpan":"첫날"}
+                """);
         jdbc.update("UPDATE card SET name_desc = '첫날' WHERE card_id = 841");
         long set = select();
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
@@ -569,6 +625,9 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/841").content("""
                 {"version":0,"nameDesc":"첫날이나 둘째 날"}
                 """)).andExpect(status().isOk());
+        respond("""
+                {"cardId":841,"type":"UNSUPPORTED","params":{},"sourceSpan":"첫날이나 둘째 날"}
+                """);
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')]").isEmpty())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'UNSUPPORTED')].enabled", contains(false)));
@@ -577,6 +636,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void keepsTheEditedDayAndAddsAnotherDayWithAnOverlappingNumber() throws Exception {
+        respond(DAY_ONE);
         jdbc.update("UPDATE board SET end_date = '2026-12-30' WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '1일차' WHERE card_id = 841");
         long setId = select();
@@ -588,6 +648,7 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/841").content("""
                 {"version":0,"nameDesc":"1일차 방문. 11일차 재방문."}
                 """)).andExpect(status().isOk());
+        respond(DAY_ONE, DAY_ELEVEN);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(2, 11)))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].origin", contains("USER", "LLM")));
@@ -595,6 +656,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void disabledFirstDayDoesNotHideTheEleventhDay() throws Exception {
+        respond(DAY_ONE);
         jdbc.update("UPDATE board SET end_date = '2026-12-30' WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '1일차' WHERE card_id = 841");
         long setId = select();
@@ -604,10 +666,24 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/841").content("""
                 {"version":0,"nameDesc":"11일차"}
                 """)).andExpect(status().isOk());
+        respond(DAY_ELEVEN);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(11)))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].enabled", contains(true)));
         assertRetired(id, false);
+    }
+
+    /** 테스트가 직접 지정한 응답만 반환한다. 카드 설명의 의미는 해석하지 않는다. */
+    private void respond(String... rows) {
+        doReturn(constraints(rows)).when(model).call(anyString(), anyString());
+    }
+
+    private static Answer constraints(String... rows) {
+        return answer("{\"constraints\":[" + String.join(",", rows) + "]}");
+    }
+
+    private static Answer answer(String body) {
+        return new Answer(body, 100, 50);
     }
 
     private long durationId(long setId) {

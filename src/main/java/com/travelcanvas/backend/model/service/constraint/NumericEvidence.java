@@ -40,8 +40,8 @@ final class NumericEvidence {
     }
 
     static boolean sameDay(String text, String left, String right) {
-        return DAY.matcher(text).results().anyMatch(m -> ConstraintEvidence.covers(text, left, m.start(), m.end())
-                && ConstraintEvidence.covers(text, right, m.start(), m.end()));
+        return DAY.matcher(text).results().anyMatch(m -> TimeExpression.covers(text, left, m.start(), m.end())
+                && TimeExpression.covers(text, right, m.start(), m.end()));
     }
 
     private static int dayNumber(MatchResult match) {

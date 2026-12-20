@@ -2,6 +2,7 @@ package com.travelcanvas.backend.model.service.arrange;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
@@ -42,7 +43,7 @@ class ArrangementClassifierTest {
             invocation.<AiCallMapper.Call>getArgument(0).setId(42L);
             return null;
         }).when(calls).reserve(any());
-        classifier = new ArrangementClassifier(rules, model, prompt,
+        classifier = new ArrangementClassifier(rules, Optional.of(model), prompt,
                 new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
     }
 
@@ -116,44 +117,6 @@ class ArrangementClassifierTest {
             assertThat(region.origin()).isEqualTo("LLM");
             assertThat(region.sourceSpan()).isEqualTo(card.nameDesc());
         }
-    }
-
-    @Test
-    void stubDistinguishesPlaceNamesAndIndividualCafesFromIncidentalMatches() {
-        var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
-                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
-        var cards = List.of(card(1, "음식·카페", "새우도 맛집"), card(2, "관광지", "우도에서 산책"),
-                new Card(3, "관광지", "애월 카페거리", 8L, "월정리", "제주시 구좌읍", null, "12", 0, 0, 1),
-                card(4, "음식·카페", "카페거리 근처 카페"), card(5, "관광지", "성산일출봉"),
-                card(6, "관광지", "애월 카페 거리"));
-
-        var labels = stub.classify(301, cards).labels();
-        assertThat(labels.get(1L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
-        assertThat(labels.get(1L).theme().key()).isEqualTo("맛집");
-        assertThat(labels.get(2L).region().key()).isEqualTo("동부");
-        assertThat(labels.get(3L).region().key()).isEqualTo("동부");
-        assertThat(labels.get(3L).theme()).isEqualTo(JejuRules.UNCLASSIFIED);
-        assertThat(labels.get(4L).theme().key()).isEqualTo("카페·디저트");
-        assertThat(labels.get(5L).region().key()).isEqualTo("동부");
-        assertThat(labels.get(6L).theme()).isEqualTo(JejuRules.UNCLASSIFIED);
-    }
-
-    @Test
-    void stubRecognizesDistrictsJoinedToProvinceAndCityNames() {
-        var stub = new ArrangementClassifier(rules, new StubArrangementModel(rules, json), prompt,
-                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
-        var cards = List.of(card(1, "관광지", "제주성산일출봉"), card(2, "음식·카페", "#제주애월카페"),
-                card(3, "관광지", "서귀포시성산읍"), card(4, "음식·카페", "제주특별자치도제주시애월읍"),
-                card(5, "음식·카페", "제주새우도 맛집"));
-
-        var labels = stub.classify(301, cards).labels();
-        assertThat(labels.get(1L).region().key()).isEqualTo("동부");
-        assertThat(labels.get(1L).region().sourceSpan()).isEqualTo("성산");
-        assertThat(labels.get(2L).region().key()).isEqualTo("서부");
-        assertThat(labels.get(2L).region().sourceSpan()).isEqualTo("애월");
-        assertThat(labels.get(3L).region().key()).isEqualTo("동부");
-        assertThat(labels.get(4L).region().key()).isEqualTo("서부");
-        assertThat(labels.get(5L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
     }
 
     @Test

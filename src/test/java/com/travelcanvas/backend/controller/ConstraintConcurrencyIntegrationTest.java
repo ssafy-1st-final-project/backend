@@ -23,6 +23,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -42,7 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "AI_PAID_CALLS_ENABLED=false")
+@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=15"})
 @AutoConfigureMockMvc
 @ActiveProfiles({"local", "test-db"})
 class ConstraintConcurrencyIntegrationTest {
@@ -52,7 +54,7 @@ class ConstraintConcurrencyIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
-    @MockitoSpyBean private ConstraintModel model;
+    @MockitoBean private ConstraintModel model;
     @MockitoSpyBean private ItineraryPlanner planner;
     private final String providerId = UUID.randomUUID().toString();
     private long userId;
@@ -87,10 +89,22 @@ class ConstraintConcurrencyIntegrationTest {
                 """.formatted(placeId)), "cardId");
         setId = createdId(post("/api/v1/boards/{boardId}/candidate-sets", boardId)
                 .content("{\"cardIds\":[" + cardId + "]}"), "candidateSetId");
-        submit(post(INTERPRET, setId)).andExpect(status().isCreated());
+        when(model.name()).thenReturn("test-model");
+        when(model.call(anyString(), anyString())).thenReturn(dinnerResponse());
+        submit(post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"));
         windowId = jdbc.queryForObject("""
                 SELECT constraint_id FROM constraint_item WHERE candidate_set_id = ? AND type = 'TIME_WINDOW'
                 """, Long.class, setId);
+    }
+
+    private ConstraintModel.Answer dinnerResponse() {
+        return new ConstraintModel.Answer("""
+                {"constraints":[
+                  {"cardId":%d,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
+                  {"cardId":%d,"type":"DURATION","params":{"minutes":60},"sourceSpan":"1시간"}
+                ]}
+                """.formatted(cardId, cardId), 100, 50);
     }
 
     @AfterEach
@@ -184,7 +198,7 @@ class ConstraintConcurrencyIntegrationTest {
         doAnswer(invocation -> {
             modelStarted.countDown();
             assertThat(releaseModel.await(30, SECONDS)).as("조건 수정 완료 대기").isTrue();
-            return invocation.callRealMethod();
+            return dinnerResponse();
         }).when(model).call(anyString(), anyString());
 
         // 각 요청을 독립된 트랜잭션으로 실행해 모델 호출 중에는 보드 잠금이 풀리는지 확인한다.

@@ -80,16 +80,13 @@ public final class AiCallRunner {
 
     /** 단일 서버에서 정리와 해석이 동시에 실행될 때도 진행 중인 예약액까지 합산한다. */
     private synchronized Call reserve(Request request, String traceId) {
-        BigDecimal reserved = BigDecimal.ZERO;
-        String model = request.model().name();
-        if (!"stub".equals(model)) {
-            int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
-            reserved = cost(bytes + 512, request.maxOutput());
-            if (calls.totalCost().add(reserved).compareTo(limit) > 0) {
-                return null;
-            }
+        int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
+        BigDecimal reserved = cost(bytes + 512, request.maxOutput());
+        if (calls.totalCost().add(reserved).compareTo(limit) > 0) {
+            return null;
         }
-        var call = new Call(request.boardId(), request.purpose(), model, request.file(), request.hash(),
+        var call = new Call(request.boardId(), request.purpose(), request.model().name(),
+                request.file(), request.hash(),
                 reserved, traceId);
         calls.reserve(call);
         return call;

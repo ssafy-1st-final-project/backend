@@ -9,17 +9,13 @@ import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
-/** 시스템 메시지, 스텁과 원문 검증에서 같은 시간대 표를 쓴다. */
+/** 시스템 메시지와 원문 검증에서 같은 시간대 표를 쓴다. */
 final class TimeWindows {
     private static final Pattern CLOCK = Pattern.compile("(?:[01]\\d|2[0-3]):[0-5]\\d");
     private static final Pattern POINT = Pattern.compile(
             "(?<!\\d)(?<!\\d:)(?:(?<period>오전|오후|저녁|밤)에?\\s*)?(?<hour>\\d{1,2})"
                     + "(?::(?<digital>\\d{2})(?!\\d)|\\s*시(?!간)(?:\\s*(?:(?<minute>\\d{1,2})\\s*분|(?<half>반)))?)");
     private static final Pattern RANGE_SEPARATOR = Pattern.compile("\\s*(?:[~–-]|부터)\\s*");
-    private static final List<Meal> MEALS = List.of(
-            new Meal("BREAKFAST", Pattern.compile("아침(?:은|\\s*식사)")),
-            new Meal("LUNCH", Pattern.compile("점심(?:은|에|\\s*식사)?")),
-            new Meal("DINNER", Pattern.compile("저녁(?:은|\\s*식사)")));
     private static final List<Period> PERIODS = List.of(
             new Period("오전", Pattern.compile("오전(?:에|\\s*일찍)?"), "09:00", "12:00"),
             new Period("오후", Pattern.compile("오후에?"), "12:00", "17:00"),
@@ -27,9 +23,6 @@ final class TimeWindows {
             new Period("밤", Pattern.compile("(?<![가-힣])밤(?=에|쯤|늦게|부터|까지|[^가-힣]|$)에?"), "19:00", "23:59"));
 
     private record Period(String label, Pattern cue, String start, String end) {
-    }
-
-    private record Meal(String slot, Pattern cue) {
     }
 
     private TimeWindows() {
@@ -55,24 +48,15 @@ final class TimeWindows {
         return false;
     }
 
-    /** 식사와 명시한 시각 구간에 포함된 '저녁' 등은 넓은 시간대로 중복 제안하지 않는다. */
+    /** 명시된 시각 구간의 일부를 넓은 시간대의 근거로 인정하지 않는다. */
     static void collect(Input card, List<TimeExpression> result) {
         String text = card.nameDesc();
         addIntervals(card, result);
-        for (var meal : MEALS) {
-            var cue = meal.cue().matcher(text);
-            while (cue.find()) {
-                var value = new Condition("MEAL_SLOT", card.cardId(), Map.of("slot", meal.slot()), cue.group());
-                result.add(new TimeExpression(cue.start(), cue.end(), value));
-            }
-        }
         for (var period : PERIODS) {
             var cue = period.cue().matcher(text);
             while (cue.find()) {
                 String following = text.substring(cue.end()).stripLeading();
-                boolean meal = MEALS.stream().anyMatch(
-                        m -> m.cue().matcher(text).region(cue.start(), text.length()).lookingAt());
-                if (!meal && !POINT.matcher(following).lookingAt()) {
+                if (!POINT.matcher(following).lookingAt()) {
                     var value = window(card, cue.group(), period.start(), period.end());
                     result.add(new TimeExpression(cue.start(), cue.start() + period.label().length(), value));
                 }
@@ -103,7 +87,7 @@ final class TimeWindows {
             int from = digital ? first.start("hour") : first.start();
             int to = text.startsWith("까지", last.end()) ? last.end() + 2 : last.end();
             var value = window(card, text.substring(from, to), start, end);
-            result.add(new TimeExpression(first.start(), from, last.end(), value));
+            result.add(new TimeExpression(from, last.end(), value));
         }
     }
 
