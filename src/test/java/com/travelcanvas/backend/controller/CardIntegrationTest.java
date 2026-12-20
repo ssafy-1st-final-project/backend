@@ -34,10 +34,12 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,9 +87,9 @@ class CardIntegrationTest {
                 VALUES (721, 711, 701, 'M1', TRUE), (722, 711, 702, 'M2', FALSE), (723, 712, 703, 'M1', TRUE)
                 """);
         jdbc.update("""
-                INSERT INTO place (place_id, external_id, name, lat, lng, deactivated_at)
-                VALUES (731, 'card-place-731', '제주 관광지', 33.5, 126.5, NULL),
-                       (732, 'card-place-732', '이전 관광지', 33.5, 126.5, CURRENT_TIMESTAMP)
+                INSERT INTO place (place_id, external_id, name, address, lat, lng, deactivated_at)
+                VALUES (731, 'card-place-731', '제주 관광지', '제주시 애월읍', 33.5, 126.5, NULL),
+                       (732, 'card-place-732', '이전 관광지', NULL, 33.5, 126.5, CURRENT_TIMESTAMP)
                 """);
     }
 
@@ -134,12 +136,16 @@ class CardIntegrationTest {
         create(711, creator, json.writeValueAsString(request))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.placeId").value(731))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.imageUrl").value("/api/v1/images/" + request.imageId()));
         mvc.perform(get(DETAIL, 711).session(creator))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cards.length()").value(1))
                 .andExpect(jsonPath("$.cards[0].category").value("숙소"))
                 .andExpect(jsonPath("$.cards[0].nameDesc").value(request.nameDesc()))
+                .andExpect(jsonPath("$.cards[0].placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.cards[0].placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.cards[0].posX").value(-40))
                 .andExpect(jsonPath("$.cards[0].posY").value(75));
     }
@@ -187,6 +193,8 @@ class CardIntegrationTest {
                 """.formatted(imageId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.authorMemberId").value(721));
 
         var moved = update(cardId, creator, """
@@ -198,6 +206,8 @@ class CardIntegrationTest {
                 .andExpect(jsonPath("$.nameDesc").value("성산 카페"))
                 .andExpect(jsonPath("$.imageUrl").value("/api/v1/images/" + imageId))
                 .andExpect(jsonPath("$.placeId").value(731))
+                .andExpect(jsonPath("$.placeName").value("제주 관광지"))
+                .andExpect(jsonPath("$.placeAddress").value("제주시 애월읍"))
                 .andExpect(jsonPath("$.posX").value(-120))
                 .andExpect(jsonPath("$.posY").value(75));
         assertThat(readCards(member)).containsExactly(readCard(moved));
@@ -222,6 +232,8 @@ class CardIntegrationTest {
         assertThat(card.nameDesc()).isNull();
         assertThat(card.imageUrl()).isNull();
         assertThat(card.placeId()).isNull();
+        assertThat(card.placeName()).isNull();
+        assertThat(card.placeAddress()).isNull();
         assertThat(card.posX()).isEqualTo(-20);
         assertThat(card.posY()).isEqualTo(75);
         assertThat(card.version()).isOne();
@@ -288,6 +300,85 @@ class CardIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
     }
 
+    @Test
+    void removesDeletedCardFromBoardDetailWhilePreservingItsRecord() throws Exception {
+        var creator = session(701);
+        var removed = createCard(creator);
+        var kept = createCard(creator);
+        assertThat(readCards(creator)).containsExactly(removed, kept);
+        jdbc.update("UPDATE board SET updated_at = '2000-01-01 00:00:00' WHERE board_id = 711");
+
+        deleteCard(removed.cardId(), session(702))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        assertThat(readCards(creator)).containsExactly(kept);
+        assertThat(jdbc.queryForObject("""
+                SELECT version FROM card WHERE card_id = ? AND deactivated_at IS NOT NULL
+                """, Integer.class, removed.cardId())).isEqualTo(removed.version() + 1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM board WHERE board_id = 711 AND updated_at > '2000-01-01 00:00:00'
+                """, Long.class)).isOne();
+        deleteCard(removed.cardId(), creator).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        update(removed.cardId(), creator, """
+                {"version":0,"posX":20}
+                """).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+    }
+
+    @Test
+    void advancesAffectedCandidateSetsAndRemovesOnlyTheDeletedCardsConditions() throws Exception {
+        var creator = session(701);
+        long removed = createCard(creator).cardId();
+        long kept = createCard(creator).cardId();
+        jdbc.update("""
+                INSERT INTO candidate_set (candidate_set_id, board_id, created_by, revision, conditions_revision)
+                VALUES (741, 711, 701, 4, 4), (742, 711, 701, 2, 2), (743, 711, 701, 3, 3)
+                """);
+        jdbc.update("""
+                INSERT INTO candidate_item (candidate_set_id, card_id) VALUES (741, ?), (741, ?), (742, ?), (743, ?)
+                """, removed, kept, removed, kept);
+        jdbc.update("""
+                INSERT INTO constraint_item (candidate_set_id, card_id, type, params_json, origin)
+                VALUES (741, ?, 'DURATION', '{}', 'USER'), (741, ?, 'DURATION', '{}', 'USER')
+                """, removed, kept);
+
+        deleteCard(removed, creator).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForList("""
+                SELECT revision FROM candidate_set WHERE board_id = 711 ORDER BY candidate_set_id
+                """, Long.class)).containsExactly(5L, 3L, 3L);
+        assertThat(jdbc.queryForList("""
+                SELECT conditions_revision FROM candidate_set WHERE board_id = 711 ORDER BY candidate_set_id
+                """, Long.class)).containsExactly(4L, 2L, 3L);
+        assertThat(jdbc.queryForList("""
+                SELECT card_id FROM candidate_item WHERE candidate_set_id IN (741, 742, 743) ORDER BY candidate_set_id
+                """, Long.class)).containsExactly(kept, kept);
+        assertThat(jdbc.queryForList("""
+                SELECT card_id FROM constraint_item WHERE candidate_set_id = 741
+                """, Long.class)).containsExactly(kept);
+    }
+
+    @Test
+    void checksAuthenticationOnboardingMembershipAndCsrfBeforeDeleting() throws Exception {
+        var creator = session(701);
+        var card = createCard(creator);
+        long cardId = card.cardId();
+
+        deleteCard(cardId, new MockHttpSession()).andExpect(status().isUnauthorized());
+        deleteCard(cardId, session(704)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
+        deleteCard(cardId, session(703)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        mvc.perform(delete(CARD, cardId).session(creator))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+        deleteCard(Long.MAX_VALUE, creator).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        assertThat(readCards(creator)).containsExactly(card);
+    }
+
     private BoardDetailResponse.Card createCard(MockHttpSession session) throws Exception {
         return readCard(create(711, session, CATEGORY_ONLY).andExpect(status().isCreated()));
     }
@@ -323,6 +414,11 @@ class CardIntegrationTest {
         var csrf = csrf(session);
         return mvc.perform(patch(CARD, cardId).session(session).header(csrf.headerName(), csrf.token())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions deleteCard(long cardId, MockHttpSession session) throws Exception {
+        var csrf = csrf(session);
+        return mvc.perform(delete(CARD, cardId).session(session).header(csrf.headerName(), csrf.token()));
     }
 
     private String upload(long boardId, MockHttpSession session) throws Exception {

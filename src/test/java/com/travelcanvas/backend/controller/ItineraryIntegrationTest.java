@@ -113,6 +113,31 @@ class ItineraryIntegrationTest {
     }
 
     @Test
+    void usesThePlacesWeeklyHoursAndDateSpecificClosure() throws Exception {
+        jdbc.update("UPDATE board SET end_date = start_date WHERE board_id = 911");
+        jdbc.update("""
+                UPDATE place SET opening_hours_json = JSON_OBJECT(
+                    'FRIDAY', JSON_ARRAY(JSON_OBJECT('start', '14:00', 'end', '16:00')))
+                WHERE place_id = 1001
+                """);
+        jdbc.update("""
+                UPDATE place SET opening_hours_json = JSON_OBJECT(
+                    'FRIDAY', JSON_ARRAY(JSON_OBJECT('start', '09:00', 'end', '16:00')),
+                    '2027-01-15', JSON_ARRAY())
+                WHERE place_id = 1002
+                """);
+        long set = select(2);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+
+        var result = plan(set);
+        assertThat(result.at("/days/0/stops/0/cardId").asLong()).isEqualTo(2001);
+        assertThat(result.at("/days/0/stops/0/arriveAt").asString()).isEqualTo("14:00");
+        assertThat(result.at("/exclusions/0/cardId").asLong()).isEqualTo(2002);
+        assertThat(result.at("/exclusions/0/reasonCode").asString()).isEqualTo("CLOSED");
+        assertThat(result.path("unverifiedHoursCardIds").size()).isZero();
+    }
+
+    @Test
     void persistsEveryCandidateIncludingMissingLocationAndHonorsEdits() throws Exception {
         jdbc.update("UPDATE card SET place_id = NULL WHERE card_id = 2006");
         jdbc.update("UPDATE card SET name_desc = '첫날 오전에 2시간' WHERE card_id = 2001");

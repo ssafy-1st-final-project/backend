@@ -15,17 +15,22 @@ import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewBoard;
 import com.travelcanvas.backend.model.dao.BoardMapper.NewCard;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
+import com.travelcanvas.backend.model.dto.board.BoardCardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent;
 import com.travelcanvas.backend.model.dto.board.BoardCardEvent.Type;
+import com.travelcanvas.backend.model.dto.board.BoardDeletedEvent;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteLinkResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
+import com.travelcanvas.backend.model.dto.board.BoardMemberEvent;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
 import com.travelcanvas.backend.model.dto.board.CreateBoardResponse;
 import com.travelcanvas.backend.model.dto.board.JoinBoardResponse;
 import com.travelcanvas.backend.model.dto.card.CreateCardRequest;
 import com.travelcanvas.backend.model.dto.card.UpdateCardRequest;
 import com.travelcanvas.backend.model.service.ImageService;
+import com.travelcanvas.backend.model.service.place.PlaceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -48,6 +53,7 @@ public class BoardService {
     private final BoardMapper boards;
     private final BoardMemberMapper members;
     private final ImageService images;
+    private final PlaceService places;
     private final ApplicationEventPublisher events;
 
     /** 보드와 생성자 멤버를 함께 저장하고 초대 토큰을 반환한다. */
@@ -78,6 +84,17 @@ public class BoardService {
                 .build();
     }
 
+    /** 보드 멤버에게 현재 사용할 수 있는 초대 코드만 반환한다. */
+    @Transactional(readOnly = true)
+    public BoardInviteLinkResponse getInviteLink(long boardId, long userId) {
+        requireBoardMembership(boardId, userId);
+        String inviteToken = boards.findShareableInviteToken(boardId);
+        if (inviteToken == null) {
+            throw invitationNotFound();
+        }
+        return BoardInviteLinkResponse.builder().inviteToken(inviteToken).build();
+    }
+
     /** 보드를 잠가 동시 입장을 순서대로 처리하고 기존 멤버 정보를 재사용한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JoinResult joinByInvite(String inviteToken, long userId) {
@@ -94,6 +111,7 @@ public class BoardService {
                 throw new BoardException(Reason.UNAUTHENTICATED, "로그인이 필요합니다.");
             }
             membership = boards.findMembership(boardId, userId);
+            events.publishEvent(new BoardMemberEvent(boardId, toMemberResponse(membership)));
         }
         var response = JoinBoardResponse.builder()
                 .boardId(boardId).memberId(membership.memberId()).role(membership.role())
@@ -118,6 +136,10 @@ public class BoardService {
     /** 요청자의 보드 멤버 ID로 카드를 저장하고 보드의 최근 수정 시각을 갱신한다. */
     @Transactional
     public BoardDetailResponse.Card addCard(long boardId, long userId, CreateCardRequest request) {
+        // 보드 삭제와 같은 잠금을 잡아 비활성 보드에 새 카드가 저장되지 않게 한다.
+        if (boards.lockBoard(boardId) == null) {
+            throw new CardException(CardException.Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
+        }
         var author = boards.findCardAuthor(boardId, userId);
         if (author == null) {
             throw new CardException(CardException.Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
@@ -135,9 +157,7 @@ public class BoardService {
                 request.posY() == null ? 0 : request.posY());
         boards.insertCard(card);
         boards.updateModifiedAt(boardId);
-        var savedCard = toCardResponse(new BoardMapper.Card(card.getId(), boardId, card.getAuthorMemberId(),
-                card.getCategory(), card.getNameDesc(), card.getImageId(), card.getPlaceId(),
-                card.getPosX(), card.getPosY(), 0));
+        var savedCard = toCardResponse(boards.findActiveCard(card.getId()));
         events.publishEvent(new BoardCardEvent(Type.CARD_CREATED, boardId, savedCard));
         return savedCard;
     }
@@ -145,10 +165,7 @@ public class BoardService {
     /** 보드 멤버가 현재 버전의 카드 정보나 좌표를 수정하고 새 버전을 받는다. */
     @Transactional
     public BoardDetailResponse.Card updateCard(long cardId, long userId, UpdateCardRequest request) {
-        var current = boards.findActiveCard(cardId);
-        if (current == null) {
-            throw new CardException(CardException.Reason.NOT_FOUND, "카드를 찾을 수 없습니다.");
-        }
+        var current = requireActiveCard(cardId);
         if (!Boolean.TRUE.equals(members.isMember(current.boardId(), userId))) {
             throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 수정할 수 있습니다.");
         }
@@ -165,7 +182,9 @@ public class BoardService {
 
         var updated = applyCardChanges(current, request);
         // 조건 저장과 동일하게 보드부터 잠근다. 좌표·이미지만 바뀌면 해석을 유지한다.
-        boards.lockBoard(current.boardId());
+        if (boards.lockBoard(current.boardId()) == null) {
+            throw cardNotFound();
+        }
         // 읽은 뒤 저장할 때까지 다른 요청이 카드를 수정한 경우에도 덮어쓰지 않는다.
         if (boards.updateCard(updated) == 0) {
             throw cardVersionConflict();
@@ -179,6 +198,46 @@ public class BoardService {
         var eventType = request.hasContentChanges() ? Type.CARD_UPDATED : Type.CARD_MOVED;
         events.publishEvent(new BoardCardEvent(eventType, current.boardId(), savedCard));
         return savedCard;
+    }
+
+    /** 보드 멤버가 카드를 비활성화하고 영향을 받는 후보와 조건을 정리한다. */
+    @Transactional
+    public void deleteCard(long cardId, long userId) {
+        long boardId = requireActiveCard(cardId).boardId();
+        if (!isMember(boardId, userId)) {
+            throw new CardException(CardException.Reason.BOARD_FORBIDDEN, "보드 참여자만 카드를 삭제할 수 있습니다.");
+        }
+
+        // 후보 등록과 카드 수정에 쓰는 보드 잠금을 공유해 저장 순서를 맞춘다.
+        if (boards.lockBoard(boardId) == null || boards.deactivateCard(boardId, cardId) == 0) {
+            throw cardNotFound();
+        }
+        // 후보 행이 남아 있을 때 묶음의 버전을 올리고, 삭제 시 해당 후보의 조건도 함께 정리한다.
+        boards.invalidateInterpretations(cardId);
+        boards.removeCardFromCandidateSets(cardId);
+        boards.updateModifiedAt(boardId);
+        events.publishEvent(new BoardCardDeletedEvent(boardId, cardId));
+    }
+
+    /** 생성자가 보드와 소속 활성 카드를 비활성화하고 일정 관련 기록은 보존한다. */
+    @Transactional
+    public void deleteBoard(long boardId, long userId) {
+        if (boards.lockBoard(boardId) == null) {
+            throw boardNotFound();
+        }
+        if (boards.deactivateBoard(boardId, userId) == 0) {
+            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 생성자만 보드를 삭제할 수 있습니다.");
+        }
+        boards.deactivateBoardCards(boardId);
+        events.publishEvent(new BoardDeletedEvent(boardId, boards.findDeletionRecipientIds(boardId)));
+    }
+
+    private BoardMapper.Card requireActiveCard(long cardId) {
+        var card = boards.findActiveCard(cardId);
+        if (card == null) {
+            throw cardNotFound();
+        }
+        return card;
     }
 
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
@@ -196,17 +255,17 @@ public class BoardService {
     /** 요청자가 보드 멤버일 때만 캔버스를 여는 데 필요한 정보를 반환한다. */
     @Transactional(readOnly = true)
     public BoardDetailResponse getDetail(long boardId, long userId) {
-        Boolean member = members.isMember(boardId, userId);
-        if (member == null) {
-            throw new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
-        }
-        if (!member) {
-            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
-        }
-
+        requireBoardMembership(boardId, userId);
         var board = boards.findBoard(boardId);
-        var boardMembers = boards.findMembers(boardId).stream().map(BoardService::toMemberResponse).toList();
-        var cards = boards.findActiveCards(boardId).stream().map(BoardService::toCardResponse).toList();
+        if (board == null) {
+            throw boardNotFound();
+        }
+        var boardMembers = boards.findMembers(boardId);
+        long myMemberId = boardMembers.stream()
+                .filter(member -> Objects.equals(member.userId(), userId))
+                .mapToLong(BoardMapper.Member::memberId)
+                .findFirst().orElseThrow();
+        var cards = boards.findActiveCards(boardId).stream().map(this::toCardResponse).toList();
         return BoardDetailResponse.builder()
                 .boardId(board.boardId())
                 .title(board.title())
@@ -219,9 +278,24 @@ public class BoardService {
                 .lodgingName(board.lodgingName())
                 .createdAt(board.createdAt())
                 .updatedAt(board.updatedAt())
-                .members(boardMembers)
+                .myMemberId(myMemberId)
+                .members(boardMembers.stream().map(BoardService::toMemberResponse).toList())
                 .cards(cards)
                 .build();
+    }
+
+    private void requireBoardMembership(long boardId, long userId) {
+        Boolean member = members.isMember(boardId, userId);
+        if (member == null) {
+            throw boardNotFound();
+        }
+        if (!member) {
+            throw new BoardException(Reason.BOARD_FORBIDDEN, "보드 참여자만 보드를 열 수 있습니다.");
+        }
+    }
+
+    private static BoardException boardNotFound() {
+        return new BoardException(Reason.NOT_FOUND, "보드를 찾을 수 없습니다.");
     }
 
     private String validate(CreateBoardRequest request) {
@@ -251,7 +325,7 @@ public class BoardService {
         return date != null && date.getYear() >= MIN_MYSQL_YEAR && date.getYear() <= MAX_MYSQL_YEAR;
     }
 
-    private BoardMapper.Card applyCardChanges(BoardMapper.Card current, UpdateCardRequest request) {
+    private BoardMapper.CardUpdate applyCardChanges(BoardMapper.Card current, UpdateCardRequest request) {
         String category = current.category();
         if (request.category() != null) {
             category = readText(request.category(), "category");
@@ -274,8 +348,8 @@ public class BoardService {
         }
         int posX = request.posX() == null ? current.posX() : readInteger(request.posX(), "posX");
         int posY = request.posY() == null ? current.posY() : readInteger(request.posY(), "posY");
-        return new BoardMapper.Card(current.cardId(), current.boardId(), current.authorMemberId(),
-                category, nameDesc, imageId, placeId, posX, posY, current.version());
+        return new BoardMapper.CardUpdate(current.cardId(), current.boardId(), category, nameDesc, imageId,
+                placeId, posX, posY, current.version());
     }
 
     private static String readText(JsonNode value, String field) {
@@ -308,6 +382,10 @@ public class BoardService {
     private static CardException cardVersionConflict() {
         return new CardException(CardException.Reason.CARD_VERSION,
                 "카드가 먼저 수정되었어요. 최신 정보를 불러온 뒤 다시 시도해 주세요.", "version");
+    }
+
+    private static CardException cardNotFound() {
+        return new CardException(CardException.Reason.NOT_FOUND, "카드를 찾을 수 없습니다.");
     }
 
     private static void validateCategory(String category) {
@@ -360,7 +438,7 @@ public class BoardService {
                 .build();
     }
 
-    private static BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
+    private BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
         return BoardDetailResponse.Card.builder()
                 .cardId(card.cardId())
                 .authorMemberId(card.authorMemberId())
@@ -368,6 +446,10 @@ public class BoardService {
                 .nameDesc(card.nameDesc())
                 .imageUrl(card.imageId() == null ? null : "/api/v1/images/" + card.imageId())
                 .placeId(card.placeId())
+                .placeName(card.placeName())
+                .placeAddress(card.placeAddress())
+                .openingHours(card.placeId() == null ? null
+                        : places.describeOpeningHours(card.openingHoursRaw(), card.openingHoursJson()))
                 .posX(card.posX())
                 .posY(card.posY())
                 .version(card.version())

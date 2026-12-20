@@ -43,6 +43,44 @@ try {
 
 MySQL 8을 쓰려면 애플리케이션용 빈 DB를 만들고 `SPRING_PROFILES_ACTIVE=mysql`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 환경 변수로 설정합니다. Flyway가 기동 시 스키마를 적용합니다. HTTPS 배포에서는 `SESSION_COOKIE_SECURE=true`를 설정합니다.
 
+## TourAPI 제주 장소 적재
+
+[한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)에서 발급받은 인증키를
+`TOURAPI_SERVICE_KEY` 환경 변수 또는 Git에서 제외된 `Backend/.env`에 설정합니다.
+평소 서버 기동 시에는 호출하지 않습니다. `Backend/`에서 다음 명령을 실행하면 현재 연결된 DB에
+제주 숙박·음식점·관광지를 유형당 3곳 적재합니다.
+
+```bash
+./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true'
+```
+
+필요하면 같은 실행 인자에 `--travel-canvas.tour-api.places-per-type=10`을 추가합니다(1~50).
+같은 TourAPI 콘텐츠 ID를 다시 가져오면 기존 장소를 갱신하고, 보드와 카드가 참조하는 장소 ID를 유지합니다.
+표본을 조회할 때는 소개정보의 운영시간·휴무 원문을 저장하고, 이미 적재한 운영시간 JSON은 유지합니다.
+
+### 평가용 제주 장소 150곳
+
+[고정 장소 목록](eval/datasets/jeju-places.json)은 2026-12-19 TourAPI 국문 관광정보에서 수집한 관광지·음식점·카페
+각 50곳입니다. `externalId`는 TourAPI `contentId`이며, 주소·좌표·신분류 코드·운영시간 및 휴무 원문을 함께 보관합니다.
+음식점과 카페는 관광 타입 39에서 신분류로 나눴습니다. `FD030100`과 `FD05` 계열은 카페·디저트,
+그 외 `FD01`~`FD04` 계열은 음식점입니다.
+
+관광지는 제주시 도심·공항, 동부, 서부, 남부, 중산간·한라산에 10곳씩 선정했습니다.
+음식점과 카페는 제주시 도심·공항과 남부에서 각각 13곳, 동부와 서부에서 각각 12곳을 골랐습니다. 추자면은 제외했습니다.
+운영시간 원문을 대조해 121곳에 요일별 운영 구간을 기록했습니다. 요일의 빈 배열은 확인된 휴무이며,
+준비시간은 영업 구간을 나눠 반영합니다. 자정까지 개방하는 구간은 당일 분 단위 입력의 마지막 시각인
+`23:59`로 저장합니다. 입장 마감·마지막 주문 안내는 원문에 보관합니다.
+원문에서 주간 운영시간을 확정하기 어려운 29곳은 빈 객체로 기록했습니다. 시설별·계절별 시간, 월별·명절 휴무,
+출입 통제나 문의만 안내된 경우, 시간 오기와 휴무 정보 누락이 여기에 해당합니다.
+
+```bash
+./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true --travel-canvas.tour-api.dataset-file=eval/datasets/jeju-places.json'
+```
+
+`Backend/`에서 위 명령을 실행합니다. 저장된 장소 목록을 사용하므로 재실행에는 TourAPI 키가 필요하지 않습니다.
+고정 목록의 운영시간은 기존 `place.opening_hours_json`에 반영합니다. 기본 시간 `09:00–18:00`은
+미확인 날짜를 일정 계산에 넣을 때 적용합니다.
+
 ## Swagger UI
 
 Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실행 줄을 아래 명령으로 바꿉니다. `local,swagger` 프로필도 위와 같은 MySQL에 연결합니다.
@@ -106,6 +144,14 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 `card`는 HTTP 저장 응답과 같은 형식입니다. 수신한 카드의 버전이 현재 버전보다 높을 때 반영하고,
 연결이 끊겼다가 돌아오면 보드 상세를 다시 조회합니다.
 
+보드와 소속 카드의 비활성화가 커밋되면 해당 보드의 기존 구독자에게 `{type: "BOARD_DELETED", boardId}`를
+보냅니다. 각 보드 멤버의 내 보드 목록에도 `/topic/users/{userId}/boards`로 같은 메시지를 보냅니다.
+내 보드 목록의 주제는 해당 계정만 구독할 수 있습니다. 이벤트를 놓친 경우 내 보드 목록을 다시 조회하거나
+보드 상세 재조회에서 `404 ERR_NOT_FOUND`를 받습니다.
+
+새 멤버 입장이 커밋되면 같은 주제로 `{type: "MEMBER_JOINED", boardId, member}`를 보냅니다.
+`member`에는 보드 상세와 같은 `memberId`, `nickname`, `role`이 들어갑니다. 이미 참여한 멤버의 입장 요청에는 이벤트를 보내지 않습니다.
+
 ## 여행 보드 API
 
 온보딩을 마친 계정이 서버 세션으로 요청합니다. 생성 요청에는 로그인 후 발급받은 CSRF 토큰을 사용합니다.
@@ -114,7 +160,7 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 | --- | --- |
 | `POST /api/v1/boards` | `title`, `startDate`, `endDate`, `dayStart`, `dayEnd`를 보내면 `201`로 `boardId`, `inviteToken`을 반환합니다. 생성자를 첫 멤버로 함께 등록하고 상세 조회 주소를 `Location`에 넣습니다. |
 | `GET /api/v1/me/boards` | 참여한 보드를 최근 수정순으로 반환합니다. 응답의 `items`에는 `boardId`, `title`, `startDate`, `endDate`, `role`(`CREATOR` 또는 `MEMBER`), `memberCount`, `confirmed`, `updatedAt`이 들어갑니다. 참여한 보드가 없으면 빈 배열을 반환합니다. |
-| `GET /api/v1/boards/{boardId}` | 보드 정보, 멤버의 표시 이름과 역할, 활성 카드의 내용·위치·버전을 반환합니다. 이미지가 있는 카드에는 조회용 `imageUrl`이 포함됩니다. |
+| `GET /api/v1/boards/{boardId}` | 보드 정보, 현재 요청자의 `myMemberId`, 멤버의 표시 이름과 역할, 활성 카드의 내용·위치·버전을 반환합니다. 이미지가 있는 카드에는 조회용 `imageUrl`이 포함됩니다. |
 
 ```json
 {
@@ -131,11 +177,22 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 
 Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다. 목록의 멤버 수에는 활성 계정만 셉니다. 상세 조회는 기존 카드의 작성자를 표시할 수 있도록 탈퇴 회원을 `탈퇴한 사용자`로 반환합니다. 일정 확정이 연결되기 전에는 목록의 `confirmed`가 `false`입니다.
 
+## 여행 보드 삭제 API
+
+`DELETE /api/v1/boards/{boardId}`는 온보딩을 마친 생성자가 CSRF 헤더와 함께 본문 없이 요청합니다.
+성공하면 본문 없이 `204`를 반환합니다. 생성자 권한이 없으면 `403 ERR_BOARD_FORBIDDEN`, 보드가 없거나
+이미 비활성화됐으면 `404 ERR_NOT_FOUND`를 반환합니다.
+
+Flyway V9가 `board.deactivated_at`을 추가합니다. 삭제 시 보드와 소속 활성 카드를 한 트랜잭션에서
+같은 시각으로 비활성화하고 해당 카드의 버전을 올립니다. 기존 카드·멤버·이미지·후보·조건·정리·일정 기록을
+보존합니다. 비활성 보드는 목록에서 제외되며 상세 조회, 초대 조회·입장, 이미지 접근과 새 WebSocket 구독이 차단됩니다.
+
 ## 보드 초대 조회·입장 API
 
 | 요청 | 입력과 결과 |
 | --- | --- |
 | `GET /api/v1/invites/{inviteToken}` | 로그인 없이 조회할 수 있습니다. `200`과 `boardId`, `title`, `startDate`, `endDate`, `creatorNickname`, `alreadyMember`를 반환합니다. 참여 여부는 현재 세션으로 확인합니다. |
+| `GET /api/v1/boards/{boardId}/invite` | 보드 멤버에게 현재 공유할 수 있는 `inviteToken`을 반환합니다. 비멤버는 `403 ERR_BOARD_FORBIDDEN`을 받습니다. |
 | `POST /api/v1/invites/{inviteToken}/members` | 온보딩을 마친 계정이 CSRF 헤더와 함께 본문 없이 요청합니다. `boardId`, `memberId`, `role`을 반환합니다. 처음 입장하면 `201`과 보드 상세의 `Location` 헤더를 받고 이미 참여했다면 같은 멤버십으로 `200`을 받습니다. |
 
 초대 코드는 기본 만료 시각 없이 발급됩니다. 만료 시각이 설정된 링크는 그 시각부터 거부합니다.
@@ -173,9 +230,19 @@ Flyway V8은 V7으로 지정한 고정 만료 시각과 DB 기본값을 해제�
 `nameDesc`, `imageId`, `placeId`는 `null`을 보내 지울 수 있습니다.
 
 성공하면 `200`과 버전이 1 증가한 카드를 반환합니다. 같은 값은 보드 상세에서도 조회됩니다.
+장소를 연결한 카드는 생성·수정·보드 상세 응답에서 `placeId`, `placeName`, `placeAddress`, `openingHours`를
+함께 반환합니다. 장소 검색의 각 항목도 같은 `openingHours`를 담습니다. 이 객체에는 원문(`raw`)과
+미확인 여부(`unverified`)가 있으며, 미확인 장소에는 `defaultStart`와 `defaultEnd`가 포함됩니다.
 버전이 다르면 `409 ERR_CARD_VERSION`이 반환되므로 최신 카드를 조회한 뒤 다시 요청합니다.
 다른 보드의 카드에는 `403 ERR_BOARD_FORBIDDEN`, 없거나 비활성화된 카드에는 `404 ERR_NOT_FOUND`를 반환합니다.
 카테고리 오류에는 `400 ERR_CATEGORY_REQUIRED`, 다른 입력 오류에는 `400 ERR_INVALID_CARD`를 반환합니다.
+
+## 보드 카드 삭제 API
+
+`DELETE /api/v1/cards/{cardId}`는 온보딩을 마친 보드 멤버가 CSRF 헤더와 함께 요청합니다.
+성공하면 본문 없이 `204`를 반환합니다. 삭제한 카드는 보드 상세와 정리 미리보기에서 제외되며,
+카드가 포함된 후보와 조건을 정리하고 후보 묶음의 버전을 올립니다. 없거나 이미 비활성화된 카드는
+`404 ERR_NOT_FOUND`로 응답합니다.
 
 ## 보드 스크린샷 API
 
@@ -232,7 +299,7 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 - 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 입력이 바뀌면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
 - 순서가 없는 방문도 같은 날 양쪽 순서로 모두 배치할 수 없는지, 특정 구간에 필요한 명시적 체류시간이 가용 시간을 넘는지 확인합니다. 이 검사에 기본 체류시간과 영업·활동·이동시간을 포함하지 않습니다. 모든 방문 순서를 탐색하지 않으므로 복잡한 충돌 일부는 개별 제외로 표시될 수 있습니다.
 - [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소 ID와 중복을 제거한 후보 장소 ID를 받아 출발지 ID, 방향별 이동시간(분), 근사 여부를 제공합니다. 숙소 ID가 `null`이면 출발지는 제주공항입니다. 현재 경로 모듈의 구현 빈은 연결 전입니다. 이동 구간이 필요한데 행렬을 받지 못하거나 구간이 빠졌다면 초안을 저장하지 않고 `503 ERR_ROUTING_UNAVAILABLE`을 반환합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.
-- [V9](src/main/resources/db/migration/V9__create_itineraries.sql)는 시나리오별 예보와 초안 저장 테이블을 추가합니다. `board_forecast`에 예보가 없으면 날씨 조건을 확인하지 못한 후보에 `WEATHER_UNKNOWN`을 표시합니다.
+- [V10](src/main/resources/db/migration/V10__create_itineraries.sql)은 보드 비활성화 마이그레이션(V9) 다음에 시나리오별 예보와 초안 저장 테이블을 추가합니다. `board_forecast`에 예보가 없으면 날씨 조건을 확인하지 못한 후보에 `WEATHER_UNKNOWN`을 표시합니다.
 - 독립 채점기는 초안 저장 전에 시간·순서 위반과 카드 누락·중복을 확인합니다. 점수와 제외 사유의 일치 여부는 평가 시에만 계산합니다. 필수 방문 미배정은 중간 점수에서 1점, 선호 미방문은 기본 미배정 벌점의 두 배, 회피 희망 방문은 기본 미배정 벌점만큼 차감합니다. 가중치는 팀 검토 전 개발용입니다.
 
 JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리를 검증할 수 있습니다.

@@ -97,10 +97,17 @@ class SwaggerConfig {
             api.getPaths().get("/api/v1/me/boards").getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩을 완료해 주세요."));
-            api.getPaths().get("/api/v1/boards/{boardId}").getGet().getResponses()
+            var boardDetail = api.getPaths().get("/api/v1/boards/{boardId}");
+            boardDetail.getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("온보딩과 보드 참여 여부를 확인해 주세요."))
                     .addApiResponse("404", apiError("보드를 찾을 수 없습니다."));
+            var deleteBoard = boardDetail.getDelete();
+            deleteBoard.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
+            deleteBoard.getResponses()
+                    .addApiResponse("401", apiError("로그인이 필요합니다."))
+                    .addApiResponse("403", apiError("보드 생성자 권한, 온보딩과 CSRF 토큰을 확인해 주세요."))
+                    .addApiResponse("404", apiError("보드가 없거나 이미 삭제되었습니다. (ERR_NOT_FOUND)"));
 
             api.getPaths().get("/api/v1/places").getGet().getResponses()
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
@@ -182,6 +189,11 @@ class SwaggerConfig {
                         저장이 커밋되면 {type, boardId, card}를 발행합니다.
                         type은 CARD_CREATED, CARD_UPDATED, CARD_MOVED 중 하나입니다.
                         card는 보드 상세의 카드와 같은 형식입니다.
+                        카드 삭제가 커밋되면 {type: CARD_DELETED, boardId, cardId}를 발행합니다.
+                        보드 삭제가 커밋되면 {type: BOARD_DELETED, boardId}를 발행합니다.
+                        내 보드 목록은 본인만 구독할 수 있는 /topic/users/{userId}/boards에서 같은 삭제 이벤트를 받습니다.
+                        새 멤버 입장이 커밋되면 {type: MEMBER_JOINED, boardId, member}를 발행합니다.
+                        member는 보드 상세의 멤버와 같은 형식입니다.
                         """)
                 .responses(new ApiResponses()
                         .addApiResponse("101", new ApiResponse().description("WebSocket 연결 전환"))

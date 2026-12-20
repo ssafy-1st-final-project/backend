@@ -5,12 +5,13 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+import com.travelcanvas.backend.model.dto.place.PlaceOpeningHours;
 import lombok.Builder;
 
 @Builder
 public record BoardDetailResponse(long boardId, String title, String region, LocalDate startDate, LocalDate endDate,
                                   LocalTime dayStart, LocalTime dayEnd, Long lodgingPlaceId, String lodgingName,
-                                  LocalDateTime createdAt, LocalDateTime updatedAt, List<Member> members,
+                                  LocalDateTime createdAt, LocalDateTime updatedAt, long myMemberId, List<Member> members,
                                   List<Card> cards) {
 
     @Builder
@@ -19,6 +20,7 @@ public record BoardDetailResponse(long boardId, String title, String region, Loc
 
     @Builder
     public record Card(long cardId, long authorMemberId, String category, String nameDesc, String imageUrl,
-                       Long placeId, int posX, int posY, int version) {
+                       Long placeId, String placeName, String placeAddress, PlaceOpeningHours openingHours,
+                       int posX, int posY, int version) {
     }
 }

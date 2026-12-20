@@ -20,16 +20,18 @@ public interface BoardMapper {
 
     Invitation findInvitation(@Param("inviteToken") String inviteToken);
 
+    String findShareableInviteToken(@Param("boardId") long boardId);
+
     /** 유효한 초대의 보드를 잠가 입장 요청을 직렬화한다. */
     Long lockInvitedBoard(@Param("inviteToken") String inviteToken);
 
-    Membership findMembership(@Param("boardId") long boardId, @Param("userId") long userId);
+    Member findMembership(@Param("boardId") long boardId, @Param("userId") long userId);
 
     int nextAliasNumber(@Param("boardId") long boardId);
 
     int insertMember(@Param("boardId") long boardId, @Param("userId") long userId, @Param("alias") String alias);
 
-    /** 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
+    /** 활성 보드가 없으면 null, 미참여 보드이면 멤버 ID가 없는 결과를 반환한다. */
     CardAuthor findCardAuthor(@Param("boardId") long boardId, @Param("userId") long userId);
 
     void insertCard(NewCard card);
@@ -44,16 +46,31 @@ public interface BoardMapper {
 
     List<Member> findMembers(@Param("boardId") long boardId);
 
+    /** 비활성화된 보드에 기록된 활성 계정의 ID를 알림 전송에 사용한다. */
+    List<Long> findDeletionRecipientIds(@Param("boardId") long boardId);
+
     List<Card> findActiveCards(@Param("boardId") long boardId);
 
+    /** 저장 응답과 편집 검증에 사용할 현재 활성 카드를 읽는다. */
     Card findActiveCard(@Param("cardId") long cardId);
 
     /** 조회한 버전과 일치하는 활성 카드만 갱신하고 버전을 올린다. */
-    int updateCard(Card card);
+    int updateCard(CardUpdate card);
 
+    /** 활성 카드를 비활성화하고 버전을 올린다. */
+    int deactivateCard(@Param("boardId") long boardId, @Param("cardId") long cardId);
+
+    /** 활성 보드를 잠그고 없거나 비활성화된 보드는 null을 반환한다. */
     Long lockBoard(@Param("boardId") long boardId);
 
+    int deactivateBoard(@Param("boardId") long boardId, @Param("userId") long userId);
+
+    /** 아직 활성인 소속 카드에 보드의 비활성화 시각을 기록한다. */
+    void deactivateBoardCards(@Param("boardId") long boardId);
+
     void invalidateInterpretations(@Param("cardId") long cardId);
+
+    void removeCardFromCandidateSets(@Param("cardId") long cardId);
 
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,
                         long memberCount, LocalDateTime updatedAt) {
@@ -64,20 +81,22 @@ public interface BoardMapper {
                  LocalDateTime updatedAt) {
     }
 
-    record Member(long memberId, String nickname, String role) {
+    record Member(long memberId, Long userId, String nickname, String role) {
     }
 
     record Invitation(long boardId, String title, LocalDate startDate, LocalDate endDate, String creatorNickname) {
-    }
-
-    record Membership(long memberId, String role) {
     }
 
     record CardAuthor(long boardId, Long memberId) {
     }
 
     record Card(long cardId, long boardId, long authorMemberId, String category, String nameDesc, String imageId,
-                Long placeId, int posX, int posY, int version) {
+                Long placeId, String placeName, String placeAddress, String openingHoursRaw,
+                String openingHoursJson, int posX, int posY, int version) {
+    }
+
+    record CardUpdate(long cardId, long boardId, String category, String nameDesc, String imageId,
+                      Long placeId, int posX, int posY, int version) {
     }
 
     @Getter

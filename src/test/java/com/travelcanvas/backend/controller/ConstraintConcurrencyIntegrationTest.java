@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,6 +58,7 @@ class ConstraintConcurrencyIntegrationTest {
     private long userId;
     private Long placeId;
     private Long boardId;
+    private long cardId;
     private long setId;
     private long windowId;
 
@@ -80,7 +82,7 @@ class ConstraintConcurrencyIntegrationTest {
                 {"title":"제주","startDate":"2027-01-15","endDate":"2027-01-16",
                  "dayStart":"09:00","dayEnd":"21:00","lodgingPlaceId":%d}
                 """.formatted(placeId)), "boardId");
-        long cardId = createdId(post("/api/v1/boards/{boardId}/cards", boardId).content("""
+        cardId = createdId(post("/api/v1/boards/{boardId}/cards", boardId).content("""
                 {"category":"음식·카페","nameDesc":"성산 흑돼지, 저녁에 1시간","placeId":%d}
                 """.formatted(placeId)), "cardId");
         setId = createdId(post("/api/v1/boards/{boardId}/candidate-sets", boardId)
@@ -116,6 +118,35 @@ class ConstraintConcurrencyIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ERR_NO_FEASIBLE_PLAN"));
 
         assertStaleAfterConcurrentEdit();
+    }
+
+    @Test
+    void deletingTheBoardDuringPlanningPreventsDraftStorage() throws Exception {
+        deleteDuringPlanning(delete("/api/v1/boards/{id}", boardId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+    }
+
+    @Test
+    void deletingACandidateDuringPlanningInvalidatesTheDraft() throws Exception {
+        deleteDuringPlanning(delete("/api/v1/cards/{id}", cardId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_ITINERARY_STALE"));
+    }
+
+    private ResultActions deleteDuringPlanning(MockHttpServletRequestBuilder request) throws Exception {
+        doAnswer(invocation -> {
+            try (var edits = Executors.newSingleThreadExecutor()) {
+                edits.submit(() -> submit(request)).get(10, SECONDS).andExpect(status().isNoContent());
+            }
+            return invocation.callRealMethod();
+        }).when(planner).plan(any(PlanningInput.class));
+
+        var response = submit(post(PLAN, setId));
+        verify(planner).plan(any(PlanningInput.class));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
+        return response;
     }
 
     @Test

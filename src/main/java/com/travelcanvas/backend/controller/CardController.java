@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,5 +58,19 @@ public class CardController {
     BoardDetailResponse.Card update(@PathVariable long cardId, @AuthenticationPrincipal AccountPrincipal account,
                                     @RequestBody UpdateCardRequest request) {
         return boards.updateCard(cardId, account.userId(), request);
+    }
+
+    @DeleteMapping("/cards/{cardId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "보드 카드 삭제", description = "보드 참여자가 카드를 비활성화해 보드 상세와 일정 후보에서 제외합니다.")
+    @ApiResponse(responseCode = "204", description = "카드 삭제 완료")
+    @ApiResponse(responseCode = "401", description = "ERR_UNAUTHENTICATED",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "보드 참여, 온보딩 또는 CSRF 확인 실패",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "카드가 없거나 이미 삭제됨",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    void delete(@PathVariable long cardId, @AuthenticationPrincipal AccountPrincipal account) {
+        boards.deleteCard(cardId, account.userId());
     }
 }

@@ -4,6 +4,7 @@ import java.net.URI;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
 import com.travelcanvas.backend.model.dto.board.BoardDetailResponse;
+import com.travelcanvas.backend.model.dto.board.BoardInviteLinkResponse;
 import com.travelcanvas.backend.model.dto.board.BoardInviteResponse;
 import com.travelcanvas.backend.model.dto.board.BoardListResponse;
 import com.travelcanvas.backend.model.dto.board.CreateBoardRequest;
@@ -19,6 +20,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,6 +54,14 @@ public class BoardController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitation);
     }
 
+    @GetMapping("/boards/{boardId}/invite")
+    @Operation(summary = "보드 초대 링크 조회", description = "보드 멤버에게 현재 공유할 수 있는 초대 코드를 반환합니다.")
+    ResponseEntity<BoardInviteLinkResponse> inviteLink(@PathVariable long boardId,
+                                                       @AuthenticationPrincipal AccountPrincipal account) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(boards.getInviteLink(boardId, account.userId()));
+    }
+
     @PostMapping("/invites/{inviteToken}/members")
     @Operation(summary = "초대 링크로 보드 입장",
             description = "유효한 초대 코드로 멤버에 등록하거나 기존 멤버 정보를 반환합니다.")
@@ -76,5 +86,13 @@ public class BoardController {
     @Operation(summary = "여행 보드 상세 조회", description = "보드 멤버에게 보드 정보, 멤버와 활성 카드를 반환합니다.")
     BoardDetailResponse detail(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account) {
         return boards.getDetail(boardId, account.userId());
+    }
+
+    @DeleteMapping("/boards/{boardId}")
+    @Operation(summary = "여행 보드 삭제", description = "보드 생성자가 보드와 소속 활성 카드를 함께 비활성화합니다.")
+    @ApiResponse(responseCode = "204", description = "보드와 소속 카드 비활성화 완료")
+    ResponseEntity<Void> delete(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account) {
+        boards.deleteBoard(boardId, account.userId());
+        return ResponseEntity.noContent().build();
     }
 }

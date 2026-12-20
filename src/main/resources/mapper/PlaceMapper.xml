@@ -4,7 +4,7 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travelcanvas.backend.model.dao.PlaceMapper">
     <select id="searchActive" resultType="com.travelcanvas.backend.model.dao.PlaceMapper$Place">
-        SELECT place_id, name, address
+        SELECT place_id, name, address, opening_hours_raw, opening_hours_json
         FROM place
         WHERE deactivated_at IS NULL
         <if test="contentTypeId != ''">
@@ -17,4 +17,21 @@
         ORDER BY name, place_id
         LIMIT #{limit}
     </select>
+
+    <insert id="upsertTourPlace">
+        INSERT INTO place (source, external_id, name, address, lcls_code, content_type_id, lat, lng,
+                           opening_hours_raw, opening_hours_json)
+        VALUES ('TOURAPI', #{place.externalId}, #{place.name}, #{place.address}, #{place.classification},
+                #{place.contentTypeId}, #{place.latitude}, #{place.longitude}, #{place.openingHoursRaw},
+                #{openingHoursJson}) AS incoming
+        ON DUPLICATE KEY UPDATE
+            name = incoming.name,
+            address = incoming.address,
+            lcls_code = incoming.lcls_code,
+            content_type_id = incoming.content_type_id,
+            lat = incoming.lat,
+            lng = incoming.lng,
+            opening_hours_raw = incoming.opening_hours_raw,
+            opening_hours_json = COALESCE(incoming.opening_hours_json, place.opening_hours_json)
+    </insert>
 </mapper>

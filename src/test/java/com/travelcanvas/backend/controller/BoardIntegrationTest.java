@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.controller;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -143,11 +145,40 @@ class BoardIntegrationTest {
                 .andExpect(jsonPath("$.region").value("JEJU"))
                 .andExpect(jsonPath("$.startDate").value("2027-01-15"))
                 .andExpect(jsonPath("$.endDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.myMemberId").isNumber())
                 .andExpect(jsonPath("$.members[0].nickname").value("생성자"))
                 .andExpect(jsonPath("$.members[0].role").value("CREATOR"))
                 .andExpect(jsonPath("$.cards").isEmpty());
         create(creator, TRIP).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.inviteToken").value(not(created.inviteToken())));
+    }
+
+    @Test
+    void sharesTheExistingInviteOnlyWithBoardMembers() throws Exception {
+        var creator = session(601);
+        var invitee = session(602);
+        var response = create(creator, TRIP).andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
+        var sharePath = DETAIL + "/invite";
+        long boardId = created.boardId();
+
+        mvc.perform(get(sharePath, boardId)).andExpect(status().isUnauthorized());
+        mvc.perform(get(sharePath, boardId).session(invitee))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        mvc.perform(get(sharePath, boardId).session(creator))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.inviteToken").value(created.inviteToken()));
+
+        join(invitee, created.inviteToken()).andExpect(status().isCreated());
+        mvc.perform(get(sharePath, boardId).session(invitee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteToken").value(created.inviteToken()));
+        mvc.perform(get(DETAIL, boardId).session(invitee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteToken").doesNotExist())
+                .andExpect(jsonPath("$.members[1].userId").doesNotExist());
     }
 
     @Test
@@ -220,6 +251,94 @@ class BoardIntegrationTest {
     }
 
     @Test
+    void onlyTheCreatorCanDeleteAnActiveBoardWithCsrf() throws Exception {
+        long boardId = createBoardWithLodging(601);
+        jdbc.update("INSERT INTO member (board_id, user_id, alias) VALUES (?, 602, 'M2')", boardId);
+
+        deleteBoard(new MockHttpSession(), boardId).andExpect(status().isUnauthorized());
+        mvc.perform(delete(DETAIL, boardId).session(session(601)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_CSRF_INVALID"));
+        for (long userId : List.of(602L, 605L)) {
+            deleteBoard(session(userId), boardId)
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        }
+        deleteBoard(session(601), Long.MAX_VALUE)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        mvc.perform(get(DETAIL, boardId).session(session(601))).andExpect(status().isOk());
+    }
+
+    @Test
+    void deactivatesBoardAndActiveCardsAndPreservesTheirRecords() throws Exception {
+        var creator = session(601);
+        var member = session(602);
+        var response = create(creator, TRIP).andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
+        long boardId = created.boardId();
+        long otherBoard = createBoardWithLodging(601);
+        var oldDeletion = LocalDateTime.of(2026, 1, 15, 12, 0);
+        join(member, created.inviteToken()).andExpect(status().isCreated());
+        jdbc.update("""
+                INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, pos_x, pos_y, version)
+                SELECT 631, board_id, member_id, '기타', '유지할 카드 정보', 0, 0, 2
+                FROM member WHERE board_id = ? AND user_id = 601
+                """, boardId);
+        jdbc.update("""
+                INSERT INTO card (card_id, board_id, author_member_id, category, pos_x, pos_y, version, deactivated_at)
+                SELECT 632, board_id, member_id, '기타', 0, 0, 5, ? FROM member WHERE board_id = ? AND user_id = 602
+                """, oldDeletion, boardId);
+        jdbc.update("""
+                INSERT INTO card (card_id, board_id, author_member_id, category, pos_x, pos_y, version)
+                SELECT 633, board_id, member_id, '기타', 0, 0, 0 FROM member WHERE board_id = ? AND user_id = 601
+                """, boardId);
+        jdbc.update("INSERT INTO candidate_set (candidate_set_id, board_id, created_by) VALUES (641, ?, 601)", boardId);
+        jdbc.update("INSERT INTO candidate_item (candidate_set_id, card_id) VALUES (641, 631)");
+        jdbc.update("""
+                INSERT INTO constraint_item (candidate_set_id, card_id, type, params_json, origin)
+                VALUES (641, 631, 'DURATION', '{"minutes":30}', 'USER')
+                """);
+
+        deleteBoard(creator, boardId).andExpect(status().isNoContent());
+        mvc.perform(get(MY_BOARDS).session(creator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].boardId").value(otherBoard));
+        mvc.perform(get(MY_BOARDS).session(member)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(DETAIL, boardId).session(member))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        mvc.perform(get(DETAIL + "/invite", boardId).session(creator)).andExpect(status().isNotFound());
+        mvc.perform(get(INVITE, created.inviteToken())).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+        join(member, created.inviteToken()).andExpect(status().isNotFound());
+        deleteBoard(creator, boardId).andExpect(status().isNotFound());
+        var csrf = csrf(creator);
+        mvc.perform(post(DETAIL + "/cards", boardId).session(creator).header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"category\":\"기타\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        mvc.perform(post("/api/v1/candidate-sets/{id}/constraints", 641L)
+                        .session(creator).header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/images/{id}", boardId + "-00000000-0000-0000-0000-000000000000.png").session(member))
+                .andExpect(status().isNotFound());
+
+        var deletedAt = jdbc.queryForObject("SELECT deactivated_at FROM board WHERE board_id = ?",
+                LocalDateTime.class, boardId);
+        assertThat(deletedAt).isNotNull();
+        assertThat(jdbc.queryForList("SELECT deactivated_at FROM card WHERE board_id = ? ORDER BY card_id",
+                LocalDateTime.class, boardId)).containsExactly(deletedAt, oldDeletion, deletedAt);
+        assertThat(jdbc.queryForList("SELECT version FROM card WHERE board_id = ? ORDER BY card_id",
+                Integer.class, boardId)).containsExactly(3, 5, 1);
+        assertThat(jdbc.queryForObject("SELECT name_desc FROM card WHERE card_id = 631", String.class))
+                .isEqualTo("유지할 카드 정보");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE board_id = ?", Long.class, boardId))
+                .isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT revision FROM candidate_set WHERE candidate_set_id = 641", Long.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT card_id FROM candidate_item WHERE candidate_set_id = 641", Long.class))
+                .isEqualTo(631L);
+        assertThat(jdbc.queryForObject("SELECT origin FROM constraint_item WHERE candidate_set_id = 641", String.class))
+                .isEqualTo("USER");
+    }
+
+    @Test
     void readsAndJoinsInvitesWithoutConfiguredExpiryAfterFiveMinutes() throws Exception {
         var response = create(session(601), TRIP).andExpect(status().isCreated()).andReturn().getResponse();
         var created = json.readValue(response.getContentAsByteArray(), CreateBoardResponse.class);
@@ -272,6 +391,9 @@ class BoardIntegrationTest {
                 """, created.boardId());
         mvc.perform(get(INVITE, token)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
+        mvc.perform(get(DETAIL + "/invite", created.boardId()).session(session(601)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
         join(session(602), token).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_INVITE_NOT_FOUND"));
         mvc.perform(get(DETAIL, created.boardId()).session(session(601))).andExpect(status().isOk());
@@ -323,6 +445,11 @@ class BoardIntegrationTest {
     private ResultActions join(MockHttpSession session, String inviteToken) throws Exception {
         var csrf = csrf(session);
         return mvc.perform(post(JOIN, inviteToken).session(session).header(csrf.headerName(), csrf.token()));
+    }
+
+    private ResultActions deleteBoard(MockHttpSession session, long boardId) throws Exception {
+        var csrf = csrf(session);
+        return mvc.perform(delete(DETAIL, boardId).session(session).header(csrf.headerName(), csrf.token()));
     }
 
     private CsrfResponse csrf(MockHttpSession session) throws Exception {

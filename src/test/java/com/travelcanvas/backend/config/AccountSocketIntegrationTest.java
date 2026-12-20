@@ -176,41 +176,67 @@ class AccountSocketIntegrationTest {
                         {"version":1,"posX":0}
                         """);
                 assertThat(conflict.statusCode()).isEqualTo(409);
+
+                var deleted = change(member, "DELETE", cardPath, "application/json", "");
+                assertThat(deleted.statusCode()).isEqualTo(204);
+                var deletion = receiveBoardEvent(first, boardId, "CARD_DELETED");
+                assertThat(deletion.get("cardId").asLong()).isEqualTo(created.get("cardId").asLong());
+                assertThat(receiveBoardEvent(second, boardId, "CARD_DELETED")).isEqualTo(deletion);
+                assertThat(json.readTree(get(owner, "/boards/" + boardId).body()).get("cards").isEmpty()).isTrue();
+                assertThat(change(owner, "DELETE", cardPath, "application/json", "").statusCode()).isEqualTo(404);
                 second.expectNoMessage();
             }
         }
     }
 
     @Test
-    void concurrentInviteRequestsReturnOneMembership() throws Exception {
-        var board = createBoard(register("socket_inviter"));
+    void concurrentInviteRequestsReturnOneMembershipAndNotifyTheBoardOnce() throws Exception {
+        long ownerId = register("socket_inviter");
+        var board = createBoard(ownerId);
+        var otherBoard = createBoard(ownerId);
         long userId = register("socket_invitee");
         var path = "/invites/" + board.inviteToken() + "/members";
-        try (var first = browser(); var second = browser()) {
+        try (var owner = browser(); var first = browser(); var second = browser()) {
+            login(owner, "socket_inviter");
             login(first, "socket_invitee");
             login(second, "socket_invitee");
-            var firstRequest = changeRequest(first, "POST", path, "application/json", "");
-            var secondRequest = changeRequest(second, "POST", path, "application/json", "");
-            var firstJoin = first.sendAsync(firstRequest, HttpResponse.BodyHandlers.ofString());
-            var secondJoin = second.sendAsync(secondRequest, HttpResponse.BodyHandlers.ofString());
-            var firstResponse = firstJoin.get(5, TimeUnit.SECONDS);
-            var secondResponse = secondJoin.get(5, TimeUnit.SECONDS);
-            assertThat(List.of(firstResponse.statusCode(), secondResponse.statusCode()))
-                    .containsExactlyInAnyOrder(200, 201);
-            assertThat(firstResponse.body()).isEqualTo(secondResponse.body());
-            var joined = json.readValue(firstResponse.body(), JoinBoardResponse.class);
-            assertThat(joined.boardId()).isEqualTo(board.boardId());
-            assertThat(joined.role()).isEqualTo("MEMBER");
-            assertThat(jdbc.queryForList("""
-                    SELECT member_id FROM member WHERE board_id = ? AND user_id = ?
-                    """, Long.class, board.boardId(), userId)).containsExactly(joined.memberId());
+            try (var socket = connect(owner)) {
+                socket.subscribe("join-board", topic(board.boardId()));
+                socket.subscribe("unrelated-board", topic(otherBoard.boardId()));
+                awaitSubscriptions(topic(board.boardId()), "join-board");
+                awaitSubscriptions(topic(otherBoard.boardId()), "unrelated-board");
+
+                var firstRequest = changeRequest(first, "POST", path, "application/json", "");
+                var secondRequest = changeRequest(second, "POST", path, "application/json", "");
+                var firstJoin = first.sendAsync(firstRequest, HttpResponse.BodyHandlers.ofString());
+                var secondJoin = second.sendAsync(secondRequest, HttpResponse.BodyHandlers.ofString());
+                var firstResponse = firstJoin.get(5, TimeUnit.SECONDS);
+                var secondResponse = secondJoin.get(5, TimeUnit.SECONDS);
+                assertThat(List.of(firstResponse.statusCode(), secondResponse.statusCode()))
+                        .containsExactlyInAnyOrder(200, 201);
+                assertThat(firstResponse.body()).isEqualTo(secondResponse.body());
+                var joined = json.readValue(firstResponse.body(), JoinBoardResponse.class);
+                assertThat(joined.boardId()).isEqualTo(board.boardId());
+                assertThat(joined.role()).isEqualTo("MEMBER");
+                assertThat(jdbc.queryForList("""
+                        SELECT member_id FROM member WHERE board_id = ? AND user_id = ?
+                        """, Long.class, board.boardId(), userId)).containsExactly(joined.memberId());
+
+                var event = receiveBoardEvent(socket, board.boardId(), "MEMBER_JOINED");
+                var detail = json.readTree(get(first, "/boards/" + board.boardId()).body());
+                assertThat(detail.get("myMemberId").asLong()).isEqualTo(joined.memberId());
+                assertThat(event.get("member")).isEqualTo(detail.at("/members/1"));
+                assertThat(event.get("member").get("nickname").asText()).isEqualTo("socket_invitee");
+                socket.expectNoMessage();
+            }
         }
     }
 
     @Test
-    void skipsEventsWhenCardSaveRollsBack() throws Exception {
+    void skipsEventsWhenCardSaveOrDeletionRollsBack() throws Exception {
         long userId = register("socket_rollback");
         long boardId = createBoard(userId).boardId();
+        var saved = boards.addCard(boardId, userId, CreateCardRequest.builder().category("관광지").build());
         try (var client = browser()) {
             login(client, "socket_rollback");
             try (var socket = connect(client)) {
@@ -219,11 +245,89 @@ class AccountSocketIntegrationTest {
 
                 transactions.executeWithoutResult(status -> {
                     boards.addCard(boardId, userId, CreateCardRequest.builder().category("기타").build());
+                    boards.deleteCard(saved.cardId(), userId);
                     status.setRollbackOnly();
                 });
 
-                assertThat(boards.getDetail(boardId, userId).cards()).isEmpty();
+                assertThat(boards.getDetail(boardId, userId).cards()).containsExactly(saved);
                 socket.expectNoMessage();
+            }
+        }
+    }
+
+    @Test
+    void sendsCommittedBoardDeletionToItsSubscribersAndDeniesNewSubscriptions() throws Exception {
+        long ownerId = register("socket_deleted_board");
+        register("socket_board_peer");
+        var board = createBoard(ownerId);
+        long boardId = board.boardId();
+        long otherBoardId = createBoard(ownerId).boardId();
+        var destination = topic(boardId);
+        try (var owner = browser(); var member = browser()) {
+            login(owner, "socket_deleted_board");
+            login(member, "socket_board_peer");
+            assertThat(change(member, "POST", "/invites/" + board.inviteToken() + "/members",
+                    "application/json", "").statusCode()).isEqualTo(201);
+            var path = "/boards/" + boardId;
+            try (var first = connect(owner); var second = connect(member)) {
+                first.subscribe("owner-board-delete", destination);
+                second.subscribe("member-board-delete", destination);
+                first.subscribe("unrelated-board-delete", topic(otherBoardId));
+                awaitSubscriptions(destination, "owner-board-delete", "member-board-delete");
+                awaitSubscriptions(topic(otherBoardId), "unrelated-board-delete");
+
+                transactions.executeWithoutResult(status -> {
+                    boards.deleteBoard(boardId, ownerId);
+                    status.setRollbackOnly();
+                });
+                second.expectNoMessage();
+                assertThat(get(member, path).statusCode()).isEqualTo(200);
+
+                assertThat(change(owner, "DELETE", path, "application/json", "").statusCode()).isEqualTo(204);
+                var deletion = receiveBoardEvent(first, boardId, "BOARD_DELETED");
+                assertThat(receiveBoardEvent(second, boardId, "BOARD_DELETED")).isEqualTo(deletion);
+                assertThat(get(member, path).statusCode()).isEqualTo(404);
+                assertThat(change(owner, "DELETE", path, "application/json", "").statusCode()).isEqualTo(404);
+                first.expectNoMessage();
+                second.expectNoMessage();
+            }
+            expectSubscriptionDenied(member, destination);
+        }
+    }
+
+    @Test
+    void sendsBoardDeletionToMemberListsAndRejectsOtherAccountsTopic() throws Exception {
+        long ownerId = register("socket_list_owner");
+        long memberId = register("socket_list_member");
+        long outsiderId = register("socket_list_other");
+        var board = createBoard(ownerId);
+        var memberList = "/topic/users/" + memberId + "/boards";
+        var outsiderList = "/topic/users/" + outsiderId + "/boards";
+        try (var owner = browser(); var member = browser(); var outsider = browser()) {
+            login(owner, "socket_list_owner");
+            login(member, "socket_list_member");
+            login(outsider, "socket_list_other");
+            assertThat(change(member, "POST", "/invites/" + board.inviteToken() + "/members",
+                    "application/json", "").statusCode()).isEqualTo(201);
+            expectSubscriptionDenied(outsider, memberList);
+
+            try (var memberSocket = connect(member); var outsiderSocket = connect(outsider)) {
+                memberSocket.subscribe("member-list", memberList);
+                outsiderSocket.subscribe("outsider-list", outsiderList);
+                awaitSubscriptions(memberList, "member-list");
+                awaitSubscriptions(outsiderList, "outsider-list");
+                String path = "/boards/" + board.boardId();
+
+                transactions.executeWithoutResult(status -> {
+                    boards.deleteBoard(board.boardId(), ownerId);
+                    status.setRollbackOnly();
+                });
+                memberSocket.expectNoMessage();
+
+                assertThat(change(owner, "DELETE", path, "application/json", "").statusCode()).isEqualTo(204);
+                var event = receiveBoardEvent(memberSocket, memberList, board.boardId(), "BOARD_DELETED");
+                assertThat(event.size()).isEqualTo(2);
+                outsiderSocket.expectNoMessage();
             }
         }
     }
@@ -294,12 +398,21 @@ class AccountSocketIntegrationTest {
     }
 
     private void assertCardEvent(StompSocket socket, long boardId, String type, JsonNode card) throws Exception {
+        assertThat(receiveBoardEvent(socket, boardId, type).get("card")).isEqualTo(card);
+    }
+
+    private JsonNode receiveBoardEvent(StompSocket socket, long boardId, String type) throws Exception {
+        return receiveBoardEvent(socket, topic(boardId), boardId, type);
+    }
+
+    private JsonNode receiveBoardEvent(StompSocket socket, String destination, long boardId, String type)
+            throws Exception {
         var frame = socket.receive();
-        assertThat(frame).startsWith("MESSAGE\n").contains("\ndestination:" + topic(boardId) + "\n");
+        assertThat(frame).startsWith("MESSAGE\n").contains("\ndestination:" + destination + "\n");
         var event = json.readTree(frame.substring(frame.indexOf("\n\n") + 2, frame.lastIndexOf('\0')));
         assertThat(event.get("type").asText()).isEqualTo(type);
         assertThat(event.get("boardId").asLong()).isEqualTo(boardId);
-        assertThat(event.get("card")).isEqualTo(card);
+        return event;
     }
 
     private void expectSubscriptionDenied(HttpClient client, String destination) throws Exception {

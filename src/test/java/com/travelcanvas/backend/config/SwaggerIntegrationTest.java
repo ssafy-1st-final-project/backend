@@ -54,6 +54,10 @@ class SwaggerIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/cards'].post.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].get.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].delete.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].delete.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}'].delete.security[0].csrfToken").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.requestBody.required").value(true))
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/images'].post.requestBody.content"
                         + "['multipart/form-data'].schema.required[0]").value("file"))
