@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Timeout(10)
 class A0PlannerTest {
     private static final LocalDate DATE = LocalDate.of(2027, 1, 15);
-    private final A0Planner planner = new A0Planner();
+    private final ItineraryPlanner itineraries = new ItineraryPlanner();
+    private final A0Planner planner = new A0Planner(itineraries);
 
     private record Preview(Itinerary itinerary, PlanScorer.Evaluation evaluation) {
     }
@@ -59,14 +60,18 @@ class A0PlannerTest {
                 Path.of("target", "a0-preview.json").toFile(), new Preview(result, evaluation));
     }
 
+    private RoutePlan baselinePlan(Trip trip) {
+        return new RoutePlan(trip, VisitRules.compile(PlanningInput.baseline(trip)));
+    }
+
     @Test
     void fillsWaitingTimeWithoutMovingEitherVisitAndUpdatesTravelAndScore() {
         var trip = PlannerFixtures.waitingGap();
-        var solved = new RoutePlan(trip);
+        var solved = baselinePlan(trip);
         solved.routes.getFirst().visits.addAll(trip.candidates().subList(0, 2));
         solved.score = new RouteScoreCalculator().calculateScore(solved);
 
-        var result = planner.itinerary(solved);
+        var result = itineraries.itinerary(solved);
         assertThat(result.days().getFirst().stops()).containsExactly(
                 new Stop(12, LocalTime.of(9, 40), LocalTime.of(10, 40), 40),
                 new Stop(13, LocalTime.of(10, 47), LocalTime.of(11, 47), 7),
@@ -82,9 +87,9 @@ class A0PlannerTest {
     void fillsAnEmptyDayOnlyIfTheReturnFits() {
         for (int back : List.of(20, 21)) {
             var trip = singleVisit(back);
-            var empty = new RoutePlan(trip);
+            var empty = baselinePlan(trip);
             empty.score = new RouteScoreCalculator().calculateScore(empty);
-            var result = planner.itinerary(empty);
+            var result = itineraries.itinerary(empty);
             var grade = new PlanScorer().evaluate(trip, result);
             assertThat(grade.findings()).isEmpty();
             assertThat(grade.visited()).isEqualTo(back == 20 ? 1 : 0);

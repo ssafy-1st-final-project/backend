@@ -4,7 +4,12 @@ import java.util.regex.Pattern;
 
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.SpanId;
 import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceId;
+import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
@@ -32,6 +37,19 @@ public final class AiTracing implements AutoCloseable {
 
     public Trace start(String name) {
         return start(name, Source.REAL_USER, null, null);
+    }
+
+    /** HTTP 헤더 대신 직전 조건 해석 때 서버가 저장한 부모 ID만 이어 받는다. */
+    public Trace resumePlan(String traceId, String spanId) {
+        if (traceId == null || spanId == null || !TraceId.isValid(traceId) || !SpanId.isValid(spanId)) {
+            return start("plan");
+        }
+        var context = SpanContext.create(traceId, spanId, TraceFlags.getSampled(), TraceState.getDefault());
+        var metadata = Attributes.builder().put("langfuse.trace.name", "plan")
+                .put("langfuse.trace.metadata.data_origin", Source.REAL_USER.name()).build();
+        var calculation = provider.get(SCOPE).spanBuilder("itinerary")
+                .setParent(Context.root().with(Span.wrap(context))).setAllAttributes(metadata).startSpan();
+        return new Trace(calculation, metadata, Source.REAL_USER);
     }
 
     /** 출처와 실행 정보를 달리 지정하는 경로는 서버 내부 평가 실행기에서만 사용한다. */

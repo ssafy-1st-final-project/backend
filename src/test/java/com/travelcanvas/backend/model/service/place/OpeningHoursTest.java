@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.travelcanvas.backend.model.service.planner.A0Planner;
+import com.travelcanvas.backend.model.service.planner.ItineraryPlanner;
 import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.Trip.Window;
@@ -47,7 +48,7 @@ class OpeningHoursTest {
                 1, List.of(card), route);
         var late = new Trip(MONDAY, 1, new Window(LocalTime.of(18, 0), LocalTime.of(21, 0)),
                 1, List.of(card), route);
-        var planner = new A0Planner();
+        var planner = new A0Planner(new ItineraryPlanner());
 
         var stops = planner.plan(early).days().getFirst().stops();
         assertThat(stops).singleElement().satisfies(stop -> assertThat(stop.arriveAt()).isEqualTo(LocalTime.of(9, 0)));

@@ -25,6 +25,9 @@ public class RoutePlan {
     @ProblemFactProperty
     Trip trip;
 
+    @ProblemFactProperty
+    VisitRules rules;
+
     @ValueRangeProvider(id = "candidates")
     @ProblemFactCollectionProperty
     List<Candidate> candidates;
@@ -38,8 +41,9 @@ public class RoutePlan {
     public RoutePlan() {
     }
 
-    RoutePlan(Trip trip) {
+    RoutePlan(Trip trip, VisitRules rules) {
         this.trip = trip;
+        this.rules = rules;
         candidates = trip.candidates().stream().filter(card -> card.placeId() != null).toList();
         routes = new ArrayList<>();
         for (int i = 0; i < trip.dayCount(); i++) {

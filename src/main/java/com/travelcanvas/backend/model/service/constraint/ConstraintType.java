@@ -4,14 +4,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import com.travelcanvas.backend.model.service.constraint.ConstraintEvidence.Preference;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 
 /** 유형별 스키마, 허용 범위, 원문 검증과 재해석 시 같은 조건을 식별하는 기준. */
 enum ConstraintType {
-    MUST_VISIT(Preference.MUST_VISIT),
-    NICE_TO_HAVE(Preference.NICE_TO_HAVE),
-    AVOID(Preference.AVOID),
+    MUST_VISIT(Map::isEmpty),
+    NICE_TO_HAVE(Map::isEmpty),
+    AVOID(Map::isEmpty),
     TIME_WINDOW(p -> p.size() == 2 && p.get("start") instanceof String && p.get("end") instanceof String) {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
@@ -19,28 +18,16 @@ enum ConstraintType {
         }
 
         @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            var windows = TimeWindows.find(cards.get(item.cardId()), item.sourceSpan());
-            return windows.size() == 1 && (userEdit || windows.getFirst().params().equals(item.params()));
-        }
-
-        @Override
         boolean sameProposal(Condition edit, Condition proposal, Input card) {
             // PATCH 이후의 시각은 원문과 다를 수 있으므로 인용한 구절의 원래 시간대를 비교한다.
-            return TimeWindows.find(card, edit.sourceSpan()).stream()
-                    .anyMatch(window -> window.params().equals(proposal.params()));
+            return TimeExpression.find(card).stream().anyMatch(expression -> expression.quotedBy(card, edit)
+                    && expression.value().params().equals(proposal.params()));
         }
     },
     DAY_PIN(integer("day")) {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
             return number(params, "day") >= 1 && number(params, "day") <= tripDays;
-        }
-
-        @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            return NumericEvidence.supportsDay(cards.get(item.cardId()).nameDesc(), item.sourceSpan(),
-                    number(item.params(), "day"), userEdit);
         }
 
         @Override
@@ -53,12 +40,6 @@ enum ConstraintType {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
             return number(params, "minutes") >= 1 && number(params, "minutes") <= 1440;
-        }
-
-        @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            return NumericEvidence.supportsDuration(cards.get(item.cardId()).nameDesc(), item.sourceSpan(),
-                    number(item.params(), "minutes"));
         }
 
         @Override
@@ -75,13 +56,6 @@ enum ConstraintType {
         }
 
         @Override
-        boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-            var target = cards.get(number(item.params(), "afterCardId"));
-            return ConstraintEvidence.orderSpan(cards.get(item.cardId()), target,
-                    cards.values(), item.sourceSpan()) != null;
-        }
-
-        @Override
         boolean sameProposal(Condition edit, Condition proposal, Input card) {
             return number(edit.params(), "afterCardId") == number(proposal.params(), "afterCardId");
         }
@@ -90,20 +64,17 @@ enum ConstraintType {
     UNSUPPORTED(Map::isEmpty);
 
     private final Predicate<Map<String, Object>> shape;
-    private final Preference preference;
 
     ConstraintType(Predicate<Map<String, Object>> shape) {
         this.shape = shape;
-        this.preference = null;
-    }
-
-    ConstraintType(Preference preference) {
-        this.shape = Map::isEmpty;
-        this.preference = preference;
     }
 
     boolean hasShape(Map<String, Object> params) {
         return shape.test(params);
+    }
+
+    boolean editableParams() {
+        return this == TIME_WINDOW || this == DAY_PIN;
     }
 
     /** 열거값과 빈 매개변수는 스키마 검사가 허용 범위 검사까지 포함한다. */
@@ -111,9 +82,18 @@ enum ConstraintType {
         return hasShape(params);
     }
 
-    boolean supports(Condition item, Map<Long, Input> cards, boolean userEdit) {
-        return preference == null
-                || preference.find(cards.get(item.cardId()), item.sourceSpan(), cards.values()) != null;
+    /** 원문 의미는 모델이 해석하고 서버는 수치 환산과 후보 참조를 검증한다. */
+    boolean hasEvidence(Condition item, Map<Long, Input> cards, boolean userEdit) {
+        return switch (this) {
+            case DAY_PIN, TIME_WINDOW, DURATION ->
+                    TimeExpression.matchesValue(cards.get(item.cardId()), item, userEdit && editableParams());
+            case ORDER -> {
+                var target = cards.get(number(item.params(), "afterCardId"));
+                yield target != null && target.cardId() != item.cardId() && target.placeName() != null
+                        && !target.placeName().isBlank() && item.sourceSpan().contains(target.placeName());
+            }
+            case MUST_VISIT, NICE_TO_HAVE, AVOID, WEATHER, MEAL_SLOT, UNSUPPORTED -> true;
+        };
     }
 
     boolean sameProposal(Condition edit, Condition proposal, Input card) {
