@@ -70,6 +70,8 @@ public interface BoardMapper {
 
     void invalidateInterpretations(@Param("cardId") long cardId);
 
+    void invalidateItineraryDrafts(@Param("cardId") long cardId);
+
     void removeCardFromCandidateSets(@Param("cardId") long cardId);
 
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,

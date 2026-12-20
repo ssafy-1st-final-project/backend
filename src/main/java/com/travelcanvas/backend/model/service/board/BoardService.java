@@ -212,7 +212,8 @@ public class BoardService {
         if (boards.lockBoard(boardId) == null || boards.deactivateCard(boardId, cardId) == 0) {
             throw cardNotFound();
         }
-        // 후보 행이 남아 있을 때 묶음의 버전을 올리고, 삭제 시 해당 후보의 조건도 함께 정리한다.
+        // 후보 행을 삭제하기 전에 해당 묶음의 초안만 만료시킨다. 확정한 일정과 스냅샷은 보존한다.
+        boards.invalidateItineraryDrafts(cardId);
         boards.invalidateInterpretations(cardId);
         boards.removeCardFromCandidateSets(cardId);
         boards.updateModifiedAt(boardId);

@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -135,6 +136,28 @@ class ItineraryIntegrationTest {
         assertThat(result.at("/exclusions/0/cardId").asLong()).isEqualTo(2002);
         assertThat(result.at("/exclusions/0/reasonCode").asString()).isEqualTo("CLOSED");
         assertThat(result.path("unverifiedHoursCardIds").size()).isZero();
+    }
+
+    @Test
+    void deletingACardInvalidatesOnlyDraftsOfAffectedSets() throws Exception {
+        long affected = select(2);
+        long other = select(1);
+        submit(member, post(INTERPRET, affected)).andExpect(status().isCreated());
+        submit(member, post(INTERPRET, other)).andExpect(status().isCreated());
+        long confirmed = plan(affected).path("itineraryId").asLong();
+        jdbc.update("UPDATE itinerary SET status = 'CONFIRMED' WHERE itinerary_id = ?", confirmed);
+        long draft = plan(affected).path("itineraryId").asLong();
+        long unrelated = plan(other).path("itineraryId").asLong();
+
+        submit(member, delete("/api/v1/cards/2002")).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForList("""
+                SELECT status FROM itinerary WHERE itinerary_id IN (?, ?, ?) ORDER BY itinerary_id
+                """, String.class, confirmed, draft, unrelated)).containsExactly("CONFIRMED", "STALE", "DRAFT");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM itinerary_stop WHERE itinerary_id = ? AND card_id = 2002
+                AND card_snapshot_json IS NOT NULL
+                """, Long.class, confirmed)).isOne();
     }
 
     @Test
