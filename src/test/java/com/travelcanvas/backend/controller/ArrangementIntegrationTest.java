@@ -8,6 +8,8 @@ import com.travelcanvas.backend.model.dto.arrange.ArrangementRequest;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Point;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
+import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,10 +48,18 @@ class ArrangementIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
+    @MockitoBean private ArrangementModel model;
     private final MockHttpSession member = session(301);
 
     @BeforeEach
     void prepare() {
+        when(model.name()).thenReturn("test-model");
+        when(model.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"assignments":[
+                  {"cardId":332,"axis":"REGION","key":"동부","sourceSpan":"성산"},
+                  {"cardId":332,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"}
+                ]}
+                """, 100, 50));
         jdbc.update("""
                 INSERT INTO user_account (user_id, provider, provider_user_id, nickname, onboarded)
                 VALUES (301, 'KAKAO', '31001', '작성자', TRUE), (302, 'KAKAO', '31002', '다른 사람', TRUE),
@@ -109,22 +122,26 @@ class ArrangementIntegrationTest {
             }
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM arrangement WHERE arrangement_id = ? AND requested_by = 301
-                    AND board_id = 301 AND status = 'PREVIEW' AND model = 'stub'
+                    AND board_id = 301 AND status = 'PREVIEW' AND model = 'test-model'
                     """, Long.class, body.arrangementId())).isOne();
         }
         assertThat(jdbc.queryForList("SELECT * FROM card WHERE board_id = 301 ORDER BY card_id")).isEqualTo(before);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301 AND purpose = 'ARRANGE'
-                AND model = 'stub' AND est_cost_usd = 0 AND LENGTH(prompt_hash) = 64 AND status = 'SUCCESS'
+                AND model = 'test-model' AND est_cost_usd = 0.000700 AND LENGTH(prompt_hash) = 64 AND status = 'SUCCESS'
                 """, Long.class)).isEqualTo(2);
     }
 
     @Test
     void laysOutThirtyActiveCardsWithoutOmissionsOrOverlappingTargets() throws Exception {
+        jdbc.update("""
+                INSERT INTO place (place_id, external_id, name, address, lat, lng)
+                VALUES (322, 'arr-2', '애월 기념품', '제주시 애월읍', 33, 126)
+                """);
         for (long id = 336; id <= 361; id++) {
             jdbc.update("""
-                    INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, pos_x, pos_y)
-                    VALUES (?, 301, 311, '쇼핑', '애월 기념품', 0, 0)
+                    INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, place_id, pos_x, pos_y)
+                    VALUES (?, 301, 311, '쇼핑', '애월 기념품', 322, 0, 0)
                     """, id);
         }
         var response = request(member, 301, "REGION").andExpect(status().isCreated()).andReturn().getResponse();

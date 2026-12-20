@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Assignment;
@@ -25,7 +26,7 @@ import static com.travelcanvas.backend.model.service.arrange.JejuRules.UNKNOWN;
 @RequiredArgsConstructor
 public class ArrangementClassifier {
     private final JejuRules rules;
-    private final ArrangementModel model;
+    private final Optional<ArrangementModel> model;
     private final ArrangementPrompt prompt;
     private final AiCallRunner calls;
     private final AiTracing tracing;
@@ -45,8 +46,9 @@ public class ArrangementClassifier {
             try (var step = trace.step("rules")) {
                 classifyByRules(cards, baseline, inputs);
             }
-            if (!inputs.isEmpty()) {
-                var request = new AiCallRunner.Request(boardId, "ARRANGE", model, ArrangementPrompt.FILE,
+            if (model.isPresent() && !inputs.isEmpty()) {
+                var activeModel = model.orElseThrow();
+                var request = new AiCallRunner.Request(boardId, "ARRANGE", activeModel, ArrangementPrompt.FILE,
                         prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
                         json.writeValueAsString(inputs.values()));
                 var result = calls.run(trace, request, raw -> validate(raw, inputs));
@@ -55,7 +57,7 @@ public class ArrangementClassifier {
                     baseline.replaceAll((id, labels) -> new Labels(
                             accepted.getOrDefault(new Slot(id, REGION), labels.region()),
                             accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
-                    return new Result(baseline, "AI", model.name(), prompt.hash);
+                    return new Result(baseline, "AI", activeModel.name(), prompt.hash);
                 }
             }
             return new Result(baseline, "RULE_ONLY", null, null);

@@ -6,6 +6,7 @@ import java.util.Map;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,10 +51,13 @@ class ConstraintValidatorTest {
     }
 
     @Test
-    void leavesPreferenceMeaningToTheModel() {
-        var input = List.of(new Input(1, "관광지", "산책 코스는 꼭 안 가도 돼", null));
-        var proposal = new Condition("MUST_VISIT", 1, Map.of(), "꼭 안 가도 돼");
-        assertThat(validate(List.of(proposal), input)).containsExactly(proposal);
+    void checksTheQuoteWithoutReinterpretingPreferencesWeatherOrMeals() {
+        var input = List.of(new Input(1, "관광지", "비 오면 꼭 안 가도 돼. 점심은 여기", null));
+        var visit = new Condition("MUST_VISIT", 1, Map.of(), "꼭");
+        var weather = new Condition("WEATHER", 1, Map.of("weather", "CLEAR"), "비 오면");
+        var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "DINNER"), "점심은");
+        var invented = new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH"), "점심 식사");
+        assertThat(validate(List.of(visit, weather, meal, invented), input)).containsExactly(visit, weather, meal);
     }
 
     @Test
@@ -70,7 +74,7 @@ class ConstraintValidatorTest {
     void requiresAnotherCandidateAndItsNameButDoesNotInferDirection() {
         var source = new Input(1, "관광지", "섭지코지는 성산일출봉 뒤에", "섭지코지");
         var reversed = order(2, source.nameDesc());
-        var rows = List.of(reversed, order(1, source.nameDesc()), order(2, "섭지코지는"),
+        var rows = List.of(reversed, order(1, source.nameDesc()), order(2, "성산"),
                 order(3, source.nameDesc()), order(99, source.nameDesc()));
         assertThat(validate(rows, List.of(source, cards.get(1), cards.get(2)))).containsExactly(reversed);
     }
@@ -123,14 +127,35 @@ class ConstraintValidatorTest {
         assertThat(validate(List.of(first, wrong, choice), input)).containsExactly(first, choice);
     }
 
+    @ParameterizedTest
+    @CsvSource({"1.5시간, 90, 5시간, 300", "1시간 반, 90, 1시간, 60", "0.75시간, 45, 75시간, 4500"})
+    void requiresTheEntireNumberAndUnitForFractionalHours(String span, int minutes, String part, int wrong) {
+        var input = List.of(new Input(1, "체험", span + " 체류", null));
+        var stay = new Condition("DURATION", 1, Map.of("minutes", minutes), span);
+        var partial = new Condition("DURATION", 1, Map.of("minutes", minutes), part);
+        var incorrect = new Condition("DURATION", 1, Map.of("minutes", wrong), span);
+        assertThat(validate(List.of(partial, incorrect, stay), input)).containsExactly(stay);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0.01시간, 1", "24시간 반, 1470", "12345678901234567890.5시간, 300", "1.5분, 5"})
+    void rejectsInexactOrOutOfRangeDurations(String span, int minutes) {
+        var input = List.of(new Input(1, "체험", span, null));
+        var proposed = new Condition("DURATION", 1, Map.of("minutes", minutes), span);
+        assertThat(validate(List.of(proposed), input)).isEmpty();
+    }
+
     @Test
-    void attributesOnlyConditionsAboutTheCurrentCard() {
-        var source = new Input(1, "관광지", "우도는 첫날 오전. 여긴 둘째 날 오후", "섭지코지");
-        var input = List.of(source, new Input(2, "관광지", null, "우도"));
-        var secondDay = new Condition("DAY_PIN", 1, Map.of("day", 2), "둘째 날");
-        var afternoon = new Condition("TIME_WINDOW", 1, Map.of("start", "12:00", "end", "17:00"), "오후");
-        var raw = ConstraintModel.stub(json).call("", json.writeValueAsString(input));
-        assertThat(validator.validate(raw.json(), input, 3)).containsExactlyInAnyOrder(secondDay, afternoon);
+    void deduplicatesEquivalentDurationsAndTimeWindowsOnlyOnTheSameCard() {
+        var input = List.of(new Input(1, "관광지", "저녁에 2시간(120분)", null),
+                new Input(2, "체험", "2시간", null));
+        var first = new Condition("DURATION", 1, Map.of("minutes", 120), "2시간");
+        var sameStay = new Condition("DURATION", 1, first.params(), "120분");
+        var otherCard = new Condition("DURATION", 2, first.params(), "2시간");
+        var evening = new Condition("TIME_WINDOW", 1, Map.of("start", "17:00", "end", "21:00"), "저녁에");
+        var sameWindow = new Condition("TIME_WINDOW", 1, evening.params(), "저녁");
+        assertThat(validate(List.of(first, sameStay, otherCard, evening, sameWindow), input))
+                .containsExactly(first, otherCard, evening);
     }
 
     @Test

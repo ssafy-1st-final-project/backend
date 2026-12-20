@@ -16,21 +16,21 @@ import tools.jackson.databind.json.JsonMapper;
 public class JejuRules {
     static final String REGION = "REGION";
     static final String THEME = "THEME";
-    static final String MOUNTAIN = "중산간·한라산";
+    private static final String MOUNTAIN = "중산간·한라산";
     static final String UNKNOWN = "UNCLASSIFIED";
     static final Assignment UNCLASSIFIED = Assignment.builder().key(UNKNOWN).origin(UNKNOWN).build();
     private static final Pattern DISTRICT = Pattern.compile("([가-힣]+?)(?:[1-9]|[일이삼사])동$");
     private static final Pattern TOUR_CODE = Pattern.compile("[A-Z]{2}(?:[0-9]{2}|[0-9]{6})?");
-    final Standards standards;
+    private final Standards standards;
 
     public JejuRules(JsonMapper json) throws IOException {
         var file = new ClassPathResource("eval/standards/jeju-arrangement.json");
         standards = json.readValue(file.getContentAsByteArray(), Standards.class);
     }
 
-    record Standards(Map<String, List<String>> regions, Map<String, List<String>> themes,
-                     Map<String, String> categories, Map<String, String> tourCodes,
-                     Map<String, String> contentTypes) {
+    private record Standards(Map<String, List<String>> regions, Map<String, List<String>> themes,
+                             Map<String, String> categories, Map<String, String> tourCodes,
+                             Map<String, String> contentTypes) {
     }
 
     public record Labels(Assignment region, Assignment theme) {

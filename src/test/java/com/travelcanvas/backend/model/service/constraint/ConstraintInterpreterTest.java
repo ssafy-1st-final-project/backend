@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.service.constraint;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
@@ -49,7 +50,8 @@ class ConstraintInterpreterTest {
             invocation.<Call>getArgument(0).setId(13L);
             return null;
         }).when(calls).reserve(any());
-        interpreter = new ConstraintInterpreter(model, new ConstraintValidator(json), new ConstraintPrompt(),
+        interpreter = new ConstraintInterpreter(Optional.of(model), new ConstraintValidator(json),
+                new ConstraintPrompt(),
                 new AiCallRunner(calls, BigDecimal.ONE), json, tracing);
     }
 

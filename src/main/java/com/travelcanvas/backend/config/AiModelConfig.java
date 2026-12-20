@@ -2,34 +2,43 @@ package com.travelcanvas.backend.config;
 
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
-import com.travelcanvas.backend.model.service.arrange.JejuRules;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
-import tools.jackson.databind.json.JsonMapper;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 @Configuration(proxyBeanMethods = false)
+@Conditional(AiModelConfig.PaidCallsEnabled.class)
 class AiModelConfig {
     private static final String OPENAI_BASE_URL = "https://api.openai.com";
     private final String apiKey;
 
-    /** 정리와 조건 해석 모두 유료 호출을 명시적으로 켠 경우에만 키를 사용한다. */
-    AiModelConfig(@Value("${AI_PAID_CALLS_ENABLED:false}") String enabled,
-                  @Value("${OPENAI_API_KEY:}") String key) {
-        apiKey = "true".equalsIgnoreCase(enabled) ? key : "";
+    AiModelConfig(@Value("${OPENAI_API_KEY}") String apiKey) {
+        this.apiKey = apiKey;
+    }
+
+    /** 스위치와 키가 모두 준비된 경우에만 두 모델을 등록한다. */
+    static final class PaidCallsEnabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var env = context.getEnvironment();
+            return "true".equalsIgnoreCase(env.getProperty("AI_PAID_CALLS_ENABLED"))
+                    && !env.getProperty("OPENAI_API_KEY", "").isBlank();
+        }
     }
 
     @Bean
-    ArrangementModel arrangementModel(JejuRules rules, JsonMapper json, ArrangementPrompt prompt) {
-        return apiKey.isBlank() ? ArrangementModel.stub(rules, json)
-                : ArrangementModel.openAi(apiKey, OPENAI_BASE_URL, prompt);
+    ArrangementModel arrangementModel(ArrangementPrompt prompt) {
+        return ArrangementModel.openAi(apiKey, OPENAI_BASE_URL, prompt);
     }
 
     @Bean
-    ConstraintModel constraintModel(JsonMapper json, ConstraintPrompt prompt) {
-        return apiKey.isBlank() ? ConstraintModel.stub(json)
-                : ConstraintModel.openAi(apiKey, OPENAI_BASE_URL, prompt);
+    ConstraintModel constraintModel(ConstraintPrompt prompt) {
+        return ConstraintModel.openAi(apiKey, OPENAI_BASE_URL, prompt);
     }
 }
