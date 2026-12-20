@@ -16,8 +16,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BoardLayout {
     private static final int COLUMNS = 3;
-    private static final int COLUMN_STEP = 200;
-    private static final int ROW_STEP = 260;
+    // 캔버스의 폭 220px 카드와 고정 이미지·본문 영역 사이에 여백을 둔다.
+    private static final int COLUMN_STEP = 248;
+    private static final int ROW_STEP = 292;
     private static final int GROUP_GAP = 80;
 
     public record Layout(List<Group> groups, List<PreviewRow> rows) {

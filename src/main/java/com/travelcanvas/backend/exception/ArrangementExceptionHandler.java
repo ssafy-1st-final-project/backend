@@ -25,6 +25,10 @@ class ArrangementExceptionHandler {
                     .body(error.message("보드 참여자만 정리할 수 있습니다.").build());
             case NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(error.message("보드를 찾을 수 없습니다.").build());
+            case ARRANGEMENT_NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(error.code("ERR_NOT_FOUND").message("정리 미리보기를 찾을 수 없습니다.").build());
+            case ARRANGEMENT_STALE -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(error.message("이미 처리한 정리입니다. 새 미리보기를 열어 주세요.").build());
         };
     }
 
