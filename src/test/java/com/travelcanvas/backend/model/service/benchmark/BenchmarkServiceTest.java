@@ -23,6 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @ActiveProfiles({"local", "test-db"})
@@ -37,9 +42,12 @@ class BenchmarkServiceTest {
     @Autowired private BenchmarkCallMapper ledger;
 
     private BenchmarkService service(Path temp) {
+        return service(temp, new BenchmarkScores(null, ""));
+    }
+
+    private BenchmarkService service(Path temp, BenchmarkScores scores) {
         var store = new BenchmarkStore(temp.toString(), json);
-        var worker = new BenchmarkWorker(dataset, store, arrangement, plan, ledger, tracing,
-                new BenchmarkScores(null, ""), json);
+        var worker = new BenchmarkWorker(dataset, store, arrangement, plan, ledger, tracing, scores, json);
         return new BenchmarkService(store, worker, dataset, budget, Optional.empty());
     }
 
@@ -134,6 +142,57 @@ class BenchmarkServiceTest {
         assertThat(recovered.reason()).isEqualTo("INTERRUPTED");
         assertThat(recovered.items().getFirst().traceId()).isEqualTo(done.items().getFirst().traceId());
         assertThat(recovered.items().getLast().status()).isEqualTo("STOPPED");
+    }
+
+    @Test
+    void retainsCsvAndResendsOnlyMissingScores(@TempDir Path temp) throws Exception {
+        var sender = mock(BenchmarkScores.class);
+        when(sender.publish(any(), any())).thenReturn("FAILED", "SENT");
+        var runner = service(temp, sender);
+        var before = state();
+        var request = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var result = runner.start(request, null, false);
+        var row = result.items().getFirst();
+        assertThat(row.scoreStatus()).isEqualTo("FAILED");
+        assertThat(result.status()).isEqualTo("COMPLETED");
+        var id = result.runId();
+        var reopened = service(temp, sender);
+        assertThat(BenchmarkCsv.render(reopened.get(id)))
+                .isEqualTo(Files.readString(temp.resolve("results/" + id + ".csv")))
+                .contains(row.traceId(), "FAILED");
+        var retry = reopened.resend(id).items().getFirst();
+        assertThat(retry.traceId()).isEqualTo(row.traceId());
+        assertThat(retry.scoreStatus()).isEqualTo("SENT");
+        reopened.resend(id);
+        verify(sender, times(2)).publish(any(), any());
+        assertThat(state()).isEqualTo(before);
+    }
+
+    @Test
+    void recoversAPendingReservationWithoutRepeatingTheRequest(@TempDir Path temp) throws Exception {
+        var store = new BenchmarkStore(temp.toString(), json);
+        var runner = service(temp);
+        var req = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var done = runner.start(req, null, false);
+        var row = done.items().getFirst().toBuilder().status("RUNNING").method("A1").build();
+        var active = done.toBuilder().status("RUNNING").mode("LIVE").items(List.of(row)).build();
+        store.save(active);
+        jdbc.update("""
+                INSERT INTO ai_call_log (purpose, provider, model, prompt_file, prompt_hash, input_tokens,
+                                         output_tokens, est_cost_usd, est_cost_credits, latency_ms, status,
+                                         trace_id, eval_run_id)
+                VALUES ('PLAN_A1', 'GMS', 'demo', 'demo', 'demo', 0, 0, 0, 33.12, 0, 'PENDING', ?, ?)
+                """, row.traceId(), done.runId().toString());
+        try {
+            var seen = state();
+            var recovered = runner.get(done.runId());
+            assertThat(recovered.items().getFirst().status()).isEqualTo("UNCERTAIN");
+            assertThat(recovered.cost()).isEqualByComparingTo("33.12");
+            assertThat(runner.start(req, null, false)).isEqualTo(recovered);
+            assertThat(state()).isEqualTo(seen);
+        } finally {
+            jdbc.update("DELETE FROM ai_call_log WHERE trace_id = ?", row.traceId());
+        }
     }
 
     private List<Integer> state() {
