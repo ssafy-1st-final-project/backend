@@ -566,6 +566,31 @@ class ConstraintIntegrationTest {
     }
 
     @Test
+    void keepsEditedStayWhenReanalysisProposesDifferentMinutesAndAddsAnotherCondition() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        jdbc.update("UPDATE card SET name_desc = '체험 1시간, 관람 30분. 꼭 방문' WHERE card_id = 842");
+        respond("""
+                {"cardId":842,"type":"DURATION","params":{"minutes":60},"sourceSpan":"1시간"}
+                """);
+        long set = select();
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        long id = durationId(set);
+        submit(member, patch(EDIT, id).content("{\"params\":{\"minutes\":75}}")).andExpect(status().isOk());
+
+        respond("""
+                {"cardId":842,"type":"DURATION","params":{"minutes":30},"sourceSpan":"30분"}
+                """, """
+                {"cardId":842,"type":"MUST_VISIT","params":{},"sourceSpan":"꼭"}
+                """);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842 && @.type == 'DURATION')].params.minutes",
+                        contains(75)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'MUST_VISIT')].origin", contains("LLM")));
+        assertThat(durationId(set)).isEqualTo(id);
+        assertMarketVisit(set, "10:15");
+    }
+
+    @Test
     void reinterpretingRetiresAnOldDisabledDefaultAndRestoresTheCategoryRule() throws Exception {
         respond(EVENING);
         long setId = select();
@@ -700,6 +725,32 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)));
         assertRetired(id, false);
         submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"첫날,1,1일차,1,2", "마지막 날,-1,2일차,2,1", "2일차,2,마지막 날,-1,1"})
+    void keepsEditedDayWhenModelQuotesAnotherNameForTheSameDay(
+            String original, int firstDay, String next, int nextDay, int edited) throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", original + "(" + next + ") 방문");
+        String proposal = """
+                {"cardId":842,"type":"DAY_PIN","params":{"day":%d},"sourceSpan":"%s"}
+                """;
+        respond(proposal.formatted(firstDay, original));
+        long set = select();
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        long id = constraintId(set, "DAY_PIN");
+        submit(member, patch(EDIT, id).content("""
+                {"params":{"day":%d}}
+                """.formatted(edited))).andExpect(status().isOk());
+
+        respond(proposal.formatted(nextDay, next));
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(edited)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].origin", contains("USER")));
+        assertThat(constraintId(set, "DAY_PIN")).isEqualTo(id);
+        submit(member, post("/api/v1/candidate-sets/{setId}/itineraries", set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.days[" + (edited - 1) + "].stops[*].cardId", contains(842)));
     }
 
     @Test

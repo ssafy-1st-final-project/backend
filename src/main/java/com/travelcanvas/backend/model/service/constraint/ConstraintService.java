@@ -141,9 +141,12 @@ public class ConstraintService {
                     retired.add(row.constraintId());
                     continue;
                 }
+                // 체류시간을 직접 수정하거나 끈 후보에는 새 자동 체류시간을 적용하지 않는다.
+                proposals.removeIf(edit::sameSubject);
+                continue;
             }
-            proposals.removeIf(p -> edit.sameSubject(p)
-                    && (edit.sourceSpan() == null || type.sameProposal(edit, p, cards.get(edit.cardId()))));
+            proposals.removeIf(p -> edit.sameSubject(p) && (edit.sourceSpan() == null
+                    || type.sameProposal(edit, p, cards.get(edit.cardId()), before.tripDays())));
         }
         if (!retired.isEmpty()) {
             mapper.retireEdits(setId, retired);
@@ -171,12 +174,11 @@ public class ConstraintService {
         if (!validator.hasEvidence(type, edit, cards, true)) {
             return false;
         }
-        if (type == ConstraintType.DURATION) {
-            return generated.stream().filter(edit::sameSubject).anyMatch(p -> type.sameProposal(edit, p, card));
-        }
         // 입력이 바뀌고 기존 날짜·시간대가 선택지에 포함되면 이전 수정을 자동 적용하지 않는다.
-        if (type.editableParams() && !before.selection().hasCurrentConditions()
-                && generated.stream().filter(edit::sameSubject).noneMatch(p -> type.sameProposal(edit, p, card))) {
+        if ((type == ConstraintType.TIME_WINDOW || type == ConstraintType.DAY_PIN)
+                && !before.selection().hasCurrentConditions()
+                && generated.stream().filter(edit::sameSubject)
+                        .noneMatch(p -> type.sameProposal(edit, p, card, before.tripDays()))) {
             return generated.stream().noneMatch(p -> p.cardId() == edit.cardId() && "UNSUPPORTED".equals(p.type())
                     && p.sourceSpan().contains(edit.sourceSpan()) && TimeExpression.hasMultipleValues(card, edit, p));
         }
