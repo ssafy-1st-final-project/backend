@@ -43,8 +43,10 @@ public class ConstraintController {
 
     @PostMapping(path = "/boards/{boardId}/candidate-sets", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "숙소를 제외한 일정 후보 선택")
-    @ApiResponse(responseCode = "201", description = "후보 묶음과 위치 없는 카드 목록", useReturnTypeSchema = true)
+    @Operation(summary = "숙소를 제외한 일정 후보 저장", description = "저장 시점의 카테고리·이름·설명·장소를 복사합니다. "
+            + "이후 원본 변경이나 삭제는 저장된 후보와 일정에 영향을 주지 않습니다.")
+    @ApiResponse(responseCode = "201", description = "후보 묶음과 저장한 카드 정보, 위치 없는 카드 목록",
+            useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "ERR_INVALID_CANDIDATE",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     CandidateSetResponse create(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account,

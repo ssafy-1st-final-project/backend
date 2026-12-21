@@ -13,7 +13,7 @@ public final class CategoryRules {
     }
 
     public static boolean ineligible(Candidate card) {
-        return card.inactive() || "숙소".equals(card.category());
+        return "숙소".equals(card.category());
     }
 
     public static int stayMinutes(String category) {

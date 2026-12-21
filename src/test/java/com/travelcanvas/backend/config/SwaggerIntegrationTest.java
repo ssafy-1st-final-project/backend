@@ -89,6 +89,11 @@ class SwaggerIntegrationTest {
                         .value("#/components/schemas/PlanConflictResponse"))
                 .andExpect(jsonPath("$.paths['/api/v1/candidate-sets/{candidateSetId}/itineraries']"
                         + ".post.responses['503'].description").value("ERR_ROUTING_UNAVAILABLE"))
+                .andExpect(jsonPath("$.paths['/api/v1/itineraries/{itineraryId}/confirm']"
+                        + ".post.responses['200'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/ItineraryConfirmationResponse"))
+                .andExpect(jsonPath("$.paths['/api/v1/itineraries/{itineraryId}/confirm']"
+                        + ".post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/constraints/{constraintId}'].patch.security[0].csrfToken")
                         .isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/boards/{boardId}/arrangements'].post.security[0].csrfToken")

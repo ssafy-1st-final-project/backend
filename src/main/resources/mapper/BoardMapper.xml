@@ -85,21 +85,6 @@
         WHERE board_id = #{boardId} AND deactivated_at IS NULL
     </update>
 
-    <update id="invalidateInterpretations">
-        UPDATE candidate_set SET revision = revision + 1
-        WHERE candidate_set_id IN (SELECT candidate_set_id FROM candidate_item WHERE card_id = #{cardId})
-    </update>
-
-    <update id="invalidateItineraryDrafts">
-        UPDATE itinerary SET status = 'STALE'
-        WHERE status = 'DRAFT'
-          AND candidate_set_id IN (SELECT candidate_set_id FROM candidate_item WHERE card_id = #{cardId})
-    </update>
-
-    <delete id="removeCardFromCandidateSets">
-        DELETE FROM candidate_item WHERE card_id = #{cardId}
-    </delete>
-
     <update id="updateCard">
         UPDATE card
         SET category = #{category}, name_desc = #{nameDesc}, image_path = #{imageId}, place_id = #{placeId},

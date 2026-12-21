@@ -17,6 +17,7 @@ import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dao.ConstraintMapper;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.dao.ItineraryMapper;
+import com.travelcanvas.backend.model.dto.itinerary.ItineraryConfirmationResponse;
 import com.travelcanvas.backend.model.dto.itinerary.ItineraryResponse;
 import com.travelcanvas.backend.model.dto.itinerary.ItineraryResponse.CardSnapshot;
 import com.travelcanvas.backend.model.dto.itinerary.ItineraryResponse.Day;
@@ -98,13 +99,37 @@ public class ItineraryService {
         });
     }
 
-    private Snapshot snapshot(long boardId, long setId, long userId) {
+    /** 저장한 초안 자체를 확정한다. 원본 카드나 현재 조건으로 다시 계산하지 않는다. */
+    public ItineraryConfirmationResponse confirm(long itineraryId, long userId) {
+        // MySQL REPEATABLE READ에서 권한 조회가 보드 잠금 전의 상태를 읽지 않도록 보드 ID는 먼저 찾는다.
+        Long boardId = mapper.boardForItinerary(itineraryId);
+        if (boardId == null) {
+            throw new ConstraintException(Reason.NOT_FOUND, "일정을 찾을 수 없습니다.");
+        }
+        return transactions.execute(transaction -> {
+            lockForMember(boardId, userId);
+            String status = mapper.lockStatus(itineraryId, boardId);
+            if (status == null) {
+                throw new ConstraintException(Reason.NOT_FOUND, "일정을 찾을 수 없습니다.");
+            }
+            if (!"CONFIRMED".equals(status) && mapper.confirmDraft(itineraryId) != 1) {
+                throw new ConstraintException(Reason.ITINERARY_STALE, "확정할 수 없는 초안입니다. 다시 계산해 주세요.");
+            }
+            return ItineraryConfirmationResponse.builder().itineraryId(itineraryId).status("CONFIRMED").build();
+        });
+    }
+
+    private void lockForMember(long boardId, long userId) {
         if (boards.lockBoard(boardId) == null) {
             throw new ConstraintException(Reason.NOT_FOUND);
         }
         if (!Boolean.TRUE.equals(members.isMember(boardId, userId))) {
             throw new ConstraintException(Reason.BOARD_FORBIDDEN);
         }
+    }
+
+    private Snapshot snapshot(long boardId, long setId, long userId) {
+        lockForMember(boardId, userId);
         var selection = sets.selection(setId);
         if (selection == null) {
             throw new ConstraintException(Reason.NOT_FOUND);
@@ -164,7 +189,7 @@ public class ItineraryService {
         }
     }
 
-    /** 계산 시점의 카드 표시 정보와 사유 문구를 초안에 담는다. */
+    /** 후보 저장 시점의 카드 표시 정보와 계산된 사유 문구를 초안에 담는다. */
     private static ItineraryResponse response(ItineraryInput input, Itinerary plan, boolean approximate,
                                               List<Long> unverified) {
         var snapshots = new HashMap<Long, CardSnapshot>();
@@ -190,7 +215,7 @@ public class ItineraryService {
                 .approximateTravel(approximate).unverifiedHoursCardIds(unverified).build();
     }
 
-    /** 방문·제외 모두 원본 카드가 바뀌어도 계산 당시 정보를 표시할 수 있게 저장한다. */
+    /** 방문·제외 모두 저장한 후보의 표시 정보를 함께 보존한다. */
     private ItineraryResponse save(long setId, ItineraryResponse result) {
         var score = result.score();
         var draft = new ItineraryMapper.Draft(setId, score.hard(), score.medium(), score.soft(),

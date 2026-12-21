@@ -181,17 +181,13 @@ public class BoardService {
         }
 
         var updated = applyCardChanges(current, request);
-        // 조건 저장과 동일하게 보드부터 잠근다. 좌표·이미지만 바뀌면 해석을 유지한다.
+        // 후보 저장과 카드 수정이 같은 보드 잠금을 사용해 복사할 시점을 정한다.
         if (boards.lockBoard(current.boardId()) == null) {
             throw cardNotFound();
         }
         // 읽은 뒤 저장할 때까지 다른 요청이 카드를 수정한 경우에도 덮어쓰지 않는다.
         if (boards.updateCard(updated) == 0) {
             throw cardVersionConflict();
-        }
-        if (!current.category().equals(updated.category()) || !Objects.equals(current.nameDesc(), updated.nameDesc())
-                || !Objects.equals(current.placeId(), updated.placeId())) {
-            boards.invalidateInterpretations(cardId);
         }
         boards.updateModifiedAt(current.boardId());
         var savedCard = toCardResponse(boards.findActiveCard(cardId));
@@ -200,7 +196,7 @@ public class BoardService {
         return savedCard;
     }
 
-    /** 보드 멤버가 카드를 비활성화하고 영향을 받는 후보와 조건을 정리한다. */
+    /** 원본 카드만 비활성화하고 이미 저장한 후보와 일정은 보존한다. */
     @Transactional
     public void deleteCard(long cardId, long userId) {
         long boardId = requireActiveCard(cardId).boardId();
@@ -212,10 +208,6 @@ public class BoardService {
         if (boards.lockBoard(boardId) == null || boards.deactivateCard(boardId, cardId) == 0) {
             throw cardNotFound();
         }
-        // 후보 행을 삭제하기 전에 해당 묶음의 초안만 만료시킨다. 확정한 일정과 스냅샷은 보존한다.
-        boards.invalidateItineraryDrafts(cardId);
-        boards.invalidateInterpretations(cardId);
-        boards.removeCardFromCandidateSets(cardId);
         boards.updateModifiedAt(boardId);
         events.publishEvent(new BoardCardDeletedEvent(boardId, cardId));
     }

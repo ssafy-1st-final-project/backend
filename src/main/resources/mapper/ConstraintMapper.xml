@@ -5,16 +5,15 @@
         INSERT INTO candidate_set (board_id, created_by) VALUES (#{boardId}, #{createdBy})
     </insert>
     <insert id="insertCandidates">
-        INSERT INTO candidate_item (candidate_set_id, card_id) VALUES
-        <foreach collection="ids" item="id" separator=",">(#{setId}, #{id})</foreach>
+        INSERT INTO candidate_item (candidate_set_id, card_id, category, name_desc, place_id, place_name) VALUES
+        <foreach collection="cards" item="card" separator=",">
+            (#{setId}, #{card.cardId}, #{card.category}, #{card.nameDesc}, #{card.placeId}, #{card.placeName})
+        </foreach>
     </insert>
-    <sql id="cardColumns">
-        c.card_id, c.category, c.name_desc, c.place_id, p.name AS place_name, c.deactivated_at IS NOT NULL AS inactive
-    </sql>
     <select id="selectedCards" resultType="com.travelcanvas.backend.model.dao.ConstraintMapper$Candidate">
-        SELECT <include refid="cardColumns"/>
+        SELECT c.card_id, c.category, c.name_desc, c.place_id, p.name AS place_name
         FROM card c LEFT JOIN place p ON p.place_id = c.place_id
-        WHERE c.board_id = #{boardId} AND c.card_id IN
+        WHERE c.board_id = #{boardId} AND c.deactivated_at IS NULL AND c.card_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY c.card_id
     </select>
@@ -30,13 +29,10 @@
         WHERE s.candidate_set_id = #{setId}
     </select>
     <select id="candidates" resultType="com.travelcanvas.backend.model.dao.ConstraintMapper$Candidate">
-        SELECT <include refid="cardColumns"/>
-        FROM candidate_item i
-        JOIN candidate_set s ON i.candidate_set_id = s.candidate_set_id
-        JOIN card c ON c.card_id = i.card_id AND c.board_id = s.board_id
-        LEFT JOIN place p ON p.place_id = c.place_id
-        WHERE i.candidate_set_id = #{setId}
-        ORDER BY c.card_id
+        SELECT card_id, category, name_desc, place_id, place_name
+        FROM candidate_item
+        WHERE candidate_set_id = #{setId}
+        ORDER BY card_id
     </select>
     <delete id="deleteGenerated">
         DELETE FROM constraint_item WHERE candidate_set_id = #{setId} AND origin IN ('LLM', 'CATEGORY_RULE')

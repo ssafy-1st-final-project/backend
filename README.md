@@ -253,8 +253,8 @@ Flyway V8은 V7으로 지정한 고정 만료 시각과 DB 기본값을 해제�
 ## 보드 카드 삭제 API
 
 `DELETE /api/v1/cards/{cardId}`는 온보딩을 마친 보드 멤버가 CSRF 헤더와 함께 요청합니다.
-성공하면 본문 없이 `204`를 반환합니다. 삭제한 카드는 보드 상세와 정리 미리보기에서 제외되며,
-카드가 포함된 후보와 조건을 정리하고 후보 묶음의 버전을 올립니다. 없거나 이미 비활성화된 카드는
+성공하면 본문 없이 `204`를 반환합니다. 삭제한 카드는 보드 상세와 정리 미리보기, 새 후보 선택에서 제외됩니다.
+기존 후보 묶음과 조건, 일정 초안, 확정 일정은 유지합니다. 없거나 이미 비활성화된 카드는
 `404 ERR_NOT_FOUND`로 응답합니다.
 
 ## 보드 스크린샷 API
@@ -315,11 +315,15 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 
 | 순서 | 요청 | 확인할 결과 |
 | --- | --- | --- |
-| 1 | `POST /api/v1/boards/{boardId}/candidate-sets`에 `{"cardIds":[101,102]}` 전송 | 201과 `candidateSetId`, 선택한 카드와 위치가 없는 카드의 ID 목록. 중복·숙소·비활성·타 보드 카드는 400 |
+| 1 | `POST /api/v1/boards/{boardId}/candidate-sets`에 `{"cardIds":[101,102]}` 전송 | 201과 `candidateSetId`, `cardIds`, `missingLocationCardIds`, `candidates`. 중복·숙소·비활성·타 보드 카드는 400 |
 | 2 | `POST /api/v1/candidate-sets/{candidateSetId}/constraints`를 본문 없이 호출 | 201과 `mode`, `constraints`, `missingLocationCardIds`. 재호출해도 유효한 사용자 수정은 유지됨 |
 | 3 | `PATCH /api/v1/constraints/{constraintId}`에 `{"enabled":false}` 또는 `{"params":{"start":"18:00","end":"21:00"}}` 전송 | 200과 수정한 조건. 원문 근거를 보존하고 출처를 USER로 변경. 날짜는 `{"params":{"day":2}}`처럼 첫날부터 1로 계산 |
 | 3 | `PATCH /api/v1/candidate-sets/{candidateSetId}/candidates/{cardId}/conditions/{type}`에 `params` 전송 | 200과 저장한 조건. 제안이 없는 `TIME_WINDOW`, `DAY_PIN`, `DURATION`을 직접 지정 |
 | 3 | `PATCH /api/v1/candidate-sets/{candidateSetId}/candidates/{cardId}/required-visit`에 `{"enabled":true}` 또는 `{"enabled":false}` 전송 | 200과 `MUST_VISIT` 조건. 기존 모델 제안이 없는 카드에도 사용자 조건을 저장 |
+
+저장한 후보는 응답의 `candidates`로 표시합니다. 각 항목은 요청 순서대로 `cardId`, `category`, `nameDesc`, `placeId`, `placeName`을 담습니다. 이후 보드에서 카드가 바뀌거나 사라져도 저장한 묶음과 표시 내용은 유지합니다. 위치 보완 등 변경 사항을 반영하려면 후보 묶음을 새로 저장합니다. 운영시간과 이동시간은 저장한 장소 ID로 계산 시점에 조회합니다.
+
+[Flyway V12](src/main/resources/db/migration/V12__snapshot_candidate_cards.sql)는 기존 후보에 이관 시점의 값을 복사합니다. 과거에 삭제된 후보나 이미 만료된 초안은 복구하지 않습니다. 기존 서버는 새 필수 열에 값을 쓰지 않으므로 이전 버전의 쓰기를 중지한 뒤 새 서버를 시작합니다.
 
 음식·카페 카드에 ‘성산 흑돼지, 저녁에’를 입력하면 기본 설정에서는 카테고리 체류시간 60분만 제안합니다. 유료 호출을 활성화하면 모델이 ‘저녁에’를 근거로 17~21시 시간대를 추가로 제안할 수 있습니다. [조건 유형과 출력 예시](src/main/resources/prompts/interpret-v1.txt)를 참고하세요.
 
@@ -328,16 +332,17 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 - 방문 의도·부정·선택, 이동과 체류의 구분, 방문 순서는 모델이 해석합니다. 서버는 후보 참조와 원문 인용, 날짜·시간대 기준과 단위 환산을 검사합니다. ‘이동 2시간’을 체류 120분으로 잘못 제안하면 확인 화면에 남고 사용자가 끄기 전까지 계산에 반영됩니다. 같은 인용을 180분으로 환산하면 폐기합니다.
 - 한 카드에서 동일한 시간대나 체류시간이 반복되면 한 건만 저장합니다.
 - `RULE_ONLY`의 `reason`은 설명 없음(`NO_TEXT`), 유료 호출 비활성화 또는 키 누락(`AI_DISABLED`), 비용 한도(`BUDGET_BLOCKED`), 모델 실패(`MODEL_FAILED`), 스키마 오류로 한 번 재시도한 뒤에도 실패(`INVALID_OUTPUT`)를 구분합니다. 기본 체류시간은 `CATEGORY_RULE`로 남습니다.
-- 모델 호출 중에는 보드 잠금을 해제합니다. 저장할 때 보드 멤버십, 후보와 버전을 다시 확인합니다. 카드의 카테고리·설명·장소를 바꾸면 해석을 갱신해야 합니다. `409 ERR_CANDIDATE_SET_STALE`이면 후보 상태를 다시 확인하세요.
+- 모델 호출 중에는 보드 잠금을 해제합니다. 저장할 때 보드 멤버십, 후보와 버전을 다시 확인합니다. 원본 카드가 바뀌어도 해석은 계속됩니다. 같은 묶음의 조건 변경 등으로 `409 ERR_CANDIDATE_SET_STALE`을 받으면 최신 조건을 확인하세요.
 - 재해석하면 자동 조건만 교체합니다. 사용자가 끄거나 수정한 조건은 규칙 모드에서도 기존 ID·값·활성 여부를 유지합니다. 근거·참조·값이 유효하지 않은 수정은 `retired_at`을 기록해 현재 조건에서 제외합니다. 현재 조건을 읽을 때는 `conditions_revision = revision`이고 `retired_at IS NULL`인 행만 사용합니다.
 - 이전에 중복 저장된 동일 카드·동일 분의 체류시간은 재해석할 때 정리합니다. 유효한 사용자 수정 중 비활성 조건을 우선하고, 상태가 같으면 ID가 가장 작은 한 건을 유지합니다. 나머지는 이력으로 남깁니다.
 - 선호 조건은 원문에서 선호를 드러내는 표현과 부정 여부를 확인합니다. 방문 순서는 원문 속 장소명 전체를 대조합니다. 예를 들어 ‘갔다가 성산일출봉’에서 ‘성산’을 별도 목적지로 추가하지 않습니다.
 
-## 일정 초안 계산 (F12)
+## 일정 초안 계산과 확정 (F12·F13)
 
 보드 멤버가 조건을 확인한 뒤 CSRF 헤더와 함께 `POST /api/v1/candidate-sets/{candidateSetId}/itineraries`를 본문 없이 호출합니다. 해석이 끝난 후보의 최신 활성 조건을 사용하며 모델을 다시 호출하지 않습니다. 성공하면 `201`과 새 초안, 날짜별 방문·복귀 시간, 제외된 카드의 사유 코드와 설명을 반환합니다.
 
-- 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 입력이 바뀌면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
+- 보드 멤버가 CSRF 헤더와 함께 `POST /api/v1/itineraries/{itineraryId}/confirm`을 본문 없이 호출하면 초안을 그대로 확정합니다. 같은 요청을 반복해도 `200`과 `{"itineraryId":7,"status":"CONFIRMED"}` 형식으로 응답합니다. 다시 계산하면 새 초안을 만듭니다.
+- 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 조건 등 입력이 바뀌거나 이전 버전에서 만료된 초안을 확정하려 하면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
 - 순서가 없는 방문도 같은 날 양쪽 순서로 모두 배치할 수 없는지, 특정 구간에 필요한 명시적 체류시간이 가용 시간을 넘는지 확인합니다. 이 검사에 기본 체류시간과 영업·활동·이동시간을 포함하지 않습니다. 모든 방문 순서를 탐색하지 않으므로 복잡한 충돌 일부는 개별 제외로 표시될 수 있습니다.
 - [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소 ID와 중복을 제거한 후보 장소 ID를 받아 출발지 ID, 방향별 이동시간(분), 근사 여부를 제공합니다. 숙소 ID가 `null`이면 출발지는 제주공항입니다. 현재 경로 모듈의 구현 빈은 연결 전입니다. 이동 구간이 필요한데 행렬을 받지 못하거나 구간이 빠졌다면 초안을 저장하지 않고 `503 ERR_ROUTING_UNAVAILABLE`을 반환합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.
 - [V10](src/main/resources/db/migration/V10__create_itineraries.sql)은 보드 비활성화 마이그레이션(V9) 다음에 시나리오별 예보와 초안 저장 테이블을 추가합니다. `board_forecast`에 예보가 없으면 날씨 조건을 확인하지 못한 후보에 `WEATHER_UNKNOWN`을 표시합니다.
@@ -401,7 +406,7 @@ Get-Content -Raw -Encoding UTF8 target/a0-preview.json
 
 위치가 있는 후보를 최대한 많이 방문한 뒤 이동시간을 줄이도록 미배정 1건에 여행 전체 활동시간(분)보다 1점 큰 벌점을 둡니다. 예시에서는 2일 × 300분에 1을 더한 601점입니다. 위치 없는 105번은 솔버에 넣지 않습니다. 나머지 미배정 2건과 이동 105분을 합쳐 `hard=0, medium=0, soft=-1307`이 됩니다.
 
-솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다. 보드 데이터 조회, 일정 저장·확정과 설명 문구는 후속 연동 범위입니다.
+솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다.
 
 ## 카카오 설정
 

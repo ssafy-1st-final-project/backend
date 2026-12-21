@@ -62,7 +62,7 @@ public class CardController {
 
     @DeleteMapping("/cards/{cardId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "보드 카드 삭제", description = "보드 참여자가 카드를 비활성화해 보드 상세와 일정 후보에서 제외합니다.")
+    @Operation(summary = "보드 카드 삭제", description = "보드 상세와 새 후보 선택에서 제외합니다. 이미 저장한 후보와 일정은 유지합니다.")
     @ApiResponse(responseCode = "204", description = "카드 삭제 완료")
     @ApiResponse(responseCode = "401", description = "ERR_UNAUTHENTICATED",
             content = @Content(schema = @Schema(implementation = ApiError.class)))

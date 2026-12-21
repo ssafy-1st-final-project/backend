@@ -26,6 +26,12 @@ public interface ItineraryMapper {
 
     void insertExclusions(@Param("id") long id, @Param("rows") List<Exclusion> rows);
 
+    Long boardForItinerary(@Param("id") long id);
+
+    String lockStatus(@Param("id") long id, @Param("boardId") long boardId);
+
+    int confirmDraft(@Param("id") long id);
+
     record Settings(LocalTime dayStart, LocalTime dayEnd, Long lodgingId, String traceId, String spanId) {
     }
 

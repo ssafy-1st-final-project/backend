@@ -291,7 +291,10 @@ class BoardIntegrationTest {
                 SELECT 633, board_id, member_id, '기타', 0, 0, 0 FROM member WHERE board_id = ? AND user_id = 601
                 """, boardId);
         jdbc.update("INSERT INTO candidate_set (candidate_set_id, board_id, created_by) VALUES (641, ?, 601)", boardId);
-        jdbc.update("INSERT INTO candidate_item (candidate_set_id, card_id) VALUES (641, 631)");
+        jdbc.update("""
+                INSERT INTO candidate_item (candidate_set_id, card_id, category, name_desc)
+                SELECT 641, card_id, category, name_desc FROM card WHERE card_id = 631
+                """);
         jdbc.update("""
                 INSERT INTO constraint_item (candidate_set_id, card_id, type, params_json, origin)
                 VALUES (641, 631, 'DURATION', '{"minutes":30}', 'USER')
