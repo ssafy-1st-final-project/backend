@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.TravelTimeCacheMapper">
+    <select id="find" resultType="com.travelcanvas.backend.model.dao.TravelTimeCacheMapper$CachedLeg">
+        SELECT origin_place_id, dest_place_id, duration_sec
+        FROM travel_time_cache
+        WHERE profile = #{profile}
+          AND origin_place_id IN
+        <foreach collection="placeIds" item="placeId" open="(" separator="," close=")">
+            #{placeId}
+        </foreach>
+          AND dest_place_id IN
+        <foreach collection="placeIds" item="placeId" open="(" separator="," close=")">
+            #{placeId}
+        </foreach>
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO travel_time_cache (origin_place_id, dest_place_id, profile, duration_sec, fetched_at)
+        VALUES
+        <foreach collection="legs" item="leg" separator=",">
+            (#{leg.originPlaceId}, #{leg.destPlaceId}, #{profile}, #{leg.durationSec}, #{fetchedAt})
+        </foreach>
+        ON DUPLICATE KEY UPDATE
+            duration_sec = CASE WHEN fetched_at &lt;= VALUES(fetched_at) THEN VALUES(duration_sec) ELSE duration_sec END,
+            fetched_at = GREATEST(fetched_at, VALUES(fetched_at))
+    </insert>
+</mapper>
