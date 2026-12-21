@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.service.itinerary;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,19 +60,42 @@ public class ItineraryService {
         var before = snapshot.input();
         before.validate();
         try (var trace = tracing.resumePlan(snapshot.traceId(), snapshot.spanId())) {
-            ItineraryResponse result;
             try {
-                result = solve(before, trace);
-            } catch (PlanConflictException conflict) {
-                // 충돌 조건도 계산 도중 교체될 수 있다. 이전 조건 ID를 사용자에게 돌려주지 않는다.
-                transactions.executeWithoutResult(status -> verify(boardId, setId, userId, before));
-                throw conflict;
+                var result = solveAndSave(boardId, setId, userId, before, trace);
+                trace.outcome("SUCCESS");
+                return result;
+            } catch (RuntimeException failure) {
+                markFailure(trace, failure);
+                throw failure;
             }
-            return transactions.execute(status -> {
-                verify(boardId, setId, userId, before);
-                return save(setId, result);
-            });
         }
+    }
+
+    private ItineraryResponse solveAndSave(long boardId, long setId, long userId, ItineraryInput before,
+                                           AiTracing.Trace trace) {
+        ItineraryResponse result;
+        try {
+            result = solve(before, trace);
+        } catch (PlanConflictException conflict) {
+            // 충돌 조건도 계산 도중 교체될 수 있다. 이전 조건 ID를 사용자에게 돌려주지 않는다.
+            transactions.executeWithoutResult(status -> verify(boardId, setId, userId, before));
+            throw conflict;
+        }
+        return transactions.execute(status -> {
+            verify(boardId, setId, userId, before);
+            return save(setId, result);
+        });
+    }
+
+    /** 예외 메시지와 충돌한 조건 ID는 추적에 남기지 않는다. */
+    private static void markFailure(AiTracing.Step step, RuntimeException failure) {
+        step.fail();
+        step.outcome(switch (failure) {
+            case RoutingUnavailableException ignored -> "ROUTING_UNAVAILABLE";
+            case PlanConflictException ignored -> "NO_FEASIBLE_PLAN";
+            case ConstraintException constraint -> constraint.getReason().name();
+            default -> "FAILED";
+        });
     }
 
     private Snapshot snapshot(long boardId, long setId, long userId) {
@@ -115,15 +139,25 @@ public class ItineraryService {
         var prepared = input.prepare(json, matrix);
         Itinerary plan;
         try (var step = trace.step("solver")) {
+            step.count("candidate_count", input.cards().size());
+            step.count("day_count", prepared.input().trip().dayCount());
+            step.count("active_constraint_count", prepared.input().rules().size());
             try {
                 plan = planner.plan(prepared.input());
                 if (!scorer.feasible(prepared.input(), plan)) {
                     throw new IllegalStateException("일정 검산에 실패했습니다.");
                 }
             } catch (RuntimeException failure) {
-                step.fail();
+                markFailure(step, failure);
                 throw failure;
             }
+            step.count("visited_count", plan.days().stream().mapToLong(day -> day.stops().size()).sum());
+            step.count("excluded_count", plan.exclusions().size());
+            for (var reason : Itinerary.Reason.values()) {
+                long count = plan.exclusions().stream().filter(item -> item.reasonCode() == reason).count();
+                step.count("excluded_" + reason.name().toLowerCase(Locale.ROOT) + "_count", count);
+            }
+            step.outcome("SUCCESS");
         }
         try (var step = trace.step("explain")) {
             return response(input, plan, matrix.approximate(), prepared.unverified());

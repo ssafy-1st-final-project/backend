@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.model.service.tracing;
 
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import io.opentelemetry.api.common.Attributes;
@@ -23,16 +24,25 @@ import lombok.RequiredArgsConstructor;
 public final class AiTracing implements AutoCloseable {
     private static final String SCOPE = "travel-canvas.ai";
     private final SdkTracerProvider provider;
+    private final Consumer<String> onTrace;
+
+    public AiTracing(SdkTracerProvider provider) {
+        this(provider, ignored -> { });
+    }
 
     public enum Source { REAL_USER, EXTERNAL_AUTHOR, TEAM_SYNTHETIC }
     public enum Failure { FAILED, INVALID_OUTPUT, BUDGET_BLOCKED }
 
     /** 외부 전송을 끄더라도 비용 장부에 남길 트레이스 ID는 발급한다. */
     public static AiTracing local() {
+        return local(ignored -> { });
+    }
+
+    public static AiTracing local(Consumer<String> onTrace) {
         // 처리기가 없으면 SDK가 ID를 만들지 않는다. 전송 대상과 샘플링을 모두 끄고 ID만 만든다.
         var processor = SimpleSpanProcessor.create(SpanExporter.composite());
         return new AiTracing(SdkTracerProvider.builder().addSpanProcessor(processor)
-                .setSampler(Sampler.alwaysOff()).build());
+                .setSampler(Sampler.alwaysOff()).build(), onTrace);
     }
 
     public Trace start(String name) {
@@ -82,6 +92,7 @@ public final class AiTracing implements AutoCloseable {
             this.parent = Context.root().with(root);
             this.metadata = metadata;
             this.source = source;
+            onTrace.accept(traceId());
         }
 
         public Step step(String name) {
@@ -120,6 +131,15 @@ public final class AiTracing implements AutoCloseable {
         public void usage(int inputTokens, int outputTokens) {
             span.setAttribute("gen_ai.usage.input_tokens", inputTokens);
             span.setAttribute("gen_ai.usage.output_tokens", outputTokens);
+        }
+
+        /** 검증 결과는 서버에서 정한 항목별 건수와 사유 코드로만 기록한다. */
+        public void count(String key, long value) {
+            span.setAttribute("langfuse.observation.metadata." + key, value);
+        }
+
+        public void outcome(String code) {
+            span.setAttribute("langfuse.observation.metadata.outcome", code);
         }
 
         /** 모델에 사용한 텍스트만 받는다. 합성 자료라도 이미지 표현이 섞이면 원문을 모두 생략한다. */

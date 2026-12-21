@@ -38,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -111,7 +112,25 @@ class ConstraintIntegrationTest {
     void rejectsNonNumericCandidateSetIdBeforeInterpretation() throws Exception {
         submit(member, post(INTERPRET, "invalid"))
                 .andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist("X-Trace-Id"))
                 .andExpect(jsonPath("$.code").value("ERR_VALIDATION"));
+    }
+
+    @Test
+    void browserCanMatchInterpretationToTheLedgerAndFollowingPlanWithoutChoosingTheTrace() throws Exception {
+        respond(EVENING);
+        var selected = submit(member, post(SELECT).content("{\"cardIds\":[841]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        long setId = json.readTree(selected.getContentAsByteArray()).path("candidateSetId").asLong();
+        String supplied = "a".repeat(32);
+        String traceId = submit(member, post(INTERPRET, setId).header("X-Trace-Id", supplied))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("X-Trace-Id");
+        assertThat(traceId).matches("[0-9a-f]{32}").isNotEqualTo(supplied);
+        assertThat(jdbc.queryForObject("SELECT trace_id FROM ai_call_log WHERE trace_id = ?", String.class, traceId))
+                .isEqualTo(traceId);
+        submit(member, post("/api/v1/candidate-sets/{setId}/itineraries", setId).header("X-Trace-Id", supplied))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("X-Trace-Id", traceId));
     }
 
     @Test

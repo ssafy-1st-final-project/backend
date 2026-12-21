@@ -30,6 +30,7 @@ public class ConstraintInterpreter {
     /** 카테고리 기본값은 검증된 체류시간이 있는 카드에서만 대체한다. */
     public Result interpret(long boardId, List<Input> inputs, int tripDays) {
         try (var trace = tracing.start("plan")) {
+            trace.count("candidate_count", inputs.size());
             var defaults = new LinkedHashMap<Long, Condition>();
             try (var step = trace.step("category-rules")) {
                 for (var card : inputs) {
@@ -41,6 +42,7 @@ public class ConstraintInterpreter {
             boolean hasText = inputs.stream().anyMatch(card -> card.nameDesc() != null && !card.nameDesc().isBlank());
             if (!hasText || model.isEmpty()) {
                 String reason = hasText ? "AI_DISABLED" : "NO_TEXT";
+                trace.outcome(reason);
                 return new Result(List.copyOf(defaults.values()), reason, trace.traceId(), trace.spanId());
             }
             var conditions = new ArrayList<Condition>();
@@ -52,7 +54,7 @@ public class ConstraintInterpreter {
                 var request = new AiCallRunner.Request(boardId, "INTERPRET", activeModel, ConstraintPrompt.FILE,
                         prompt.hash(system), system, prompt.schema, ConstraintPrompt.MAX_OUTPUT, payload);
                 var result = calls.run(trace, request,
-                        raw -> validator.validate(raw, inputs, tripDays));
+                        (raw, step) -> validator.validate(raw, inputs, tripDays, step));
                 reason = result.reason();
                 if (result.value() != null) {
                     conditions.addAll(result.value());
@@ -68,6 +70,7 @@ public class ConstraintInterpreter {
                 }
             }
             conditions.addAll(defaults.values());
+            trace.outcome(reason == null ? "AI" : reason);
             return new Result(List.copyOf(conditions), reason, trace.traceId(), trace.spanId());
         }
     }

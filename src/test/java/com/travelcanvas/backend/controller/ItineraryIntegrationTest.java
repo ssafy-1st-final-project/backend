@@ -16,6 +16,12 @@ import com.travelcanvas.backend.model.service.constraint.Condition;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider.Matrix;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +29,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -39,6 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import static io.opentelemetry.api.common.AttributeKey.longKey;
+import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -63,17 +74,35 @@ class ItineraryIntegrationTest {
     private static final String PLAN = "/api/v1/candidate-sets/{setId}/itineraries";
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
     private static final String REQUIRED_VISIT = "/api/v1/candidate-sets/{setId}/candidates/{cardId}/required-visit";
+    private static final String METADATA = "langfuse.observation.metadata.";
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TraceConfig {
+        @Bean
+        InMemorySpanExporter spans() {
+            return InMemorySpanExporter.create();
+        }
+
+        @Bean
+        @Primary
+        AiTracing testTracing(InMemorySpanExporter spans) {
+            return new AiTracing(SdkTracerProvider.builder()
+                    .addSpanProcessor(SimpleSpanProcessor.create(spans)).build());
+        }
+    }
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
     @Autowired private ConstraintMapper constraints;
+    @Autowired private InMemorySpanExporter spans;
     @MockitoBean private ConstraintModel model;
     @MockitoBean private TravelTimeProvider routing;
     private final MockHttpSession member = session(901);
 
     @BeforeEach
     void prepare() {
+        spans.reset();
         jdbc.update("""
                 INSERT INTO user_account (user_id, provider, provider_user_id, nickname, onboarded)
                 VALUES (901, 'KAKAO', '91001', '일행', TRUE), (902, 'KAKAO', '91002', '다른 회원', TRUE)
@@ -243,6 +272,21 @@ class ItineraryIntegrationTest {
             }
         }
         assertThat(ids).containsExactlyInAnyOrder(2001L, 2002L, 2003L, 2004L, 2005L);
+        var itinerary = span("itinerary");
+        var solver = span("solver");
+        assertThat(itinerary.getParentSpanId()).isEqualTo(span("plan").getSpanId());
+        assertThat(solver.getParentSpanId()).isEqualTo(itinerary.getSpanId());
+        assertThat(itinerary.getAttributes().get(stringKey(METADATA + "outcome"))).isEqualTo("SUCCESS");
+        var attributes = solver.getAttributes();
+        assertThat(attributes.get(stringKey(METADATA + "outcome"))).isEqualTo("SUCCESS");
+        assertThat(attributes.get(longKey(METADATA + "candidate_count"))).isEqualTo(6L);
+        assertThat(attributes.get(longKey(METADATA + "day_count"))).isEqualTo(3L);
+        assertThat(attributes.get(longKey(METADATA + "active_constraint_count"))).isEqualTo(3L);
+        assertThat(attributes.get(longKey(METADATA + "visited_count"))).isEqualTo(5L);
+        assertThat(attributes.get(longKey(METADATA + "excluded_count"))).isEqualTo(1L);
+        assertThat(attributes.get(longKey(METADATA + "excluded_no_location_count"))).isEqualTo(1L);
+        assertThat(attributes.get(longKey(METADATA + "excluded_closed_count"))).isZero();
+        assertThat(attributes.toString()).doesNotContain("첫날", "장소", "cardId", "constraintId");
         var id = result.path("itineraryId").asLong();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_day WHERE itinerary_id = ?",
                 Long.class, id)).isEqualTo(3);
@@ -273,6 +317,8 @@ class ItineraryIntegrationTest {
         var response = submit(member, post(PLAN, set)).andExpect(status().is(422))
                 .andExpect(jsonPath("$.code").value("ERR_NO_FEASIBLE_PLAN"))
                 .andExpect(jsonPath("$.constraintIds.length()").value(2)).andReturn().getResponse();
+        assertFailure(span("solver"), "NO_FEASIBLE_PLAN");
+        assertFailure(span("itinerary"), "NO_FEASIBLE_PLAN");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
                 Long.class, set)).isZero();
         for (var id : json.readTree(response.getContentAsByteArray()).path("constraintIds")) {
@@ -400,6 +446,9 @@ class ItineraryIntegrationTest {
             submit(member, post(PLAN, set)).andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.code").value("ERR_ROUTING_UNAVAILABLE"));
         }
+        assertThat(spans.getFinishedSpanItems()).filteredOn(s -> s.getName().equals("itinerary"))
+                .hasSize(2).allSatisfy(s -> assertFailure(s, "ROUTING_UNAVAILABLE"));
+        assertThat(spans.getFinishedSpanItems()).extracting(SpanData::getName).doesNotContain("solver");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
                 Long.class, set)).isZero();
     }
@@ -458,6 +507,17 @@ class ItineraryIntegrationTest {
             count += day.path("stops").size();
         }
         assertThat(count).isEqualTo(30);
+    }
+
+    private SpanData span(String name) {
+        return spans.getFinishedSpanItems().stream().filter(span -> span.getName().equals(name))
+                .findFirst().orElseThrow();
+    }
+
+    private void assertFailure(SpanData span, String outcome) {
+        assertThat(span.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
+        assertThat(span.getAttributes().get(stringKey(METADATA + "outcome"))).isEqualTo(outcome);
+        assertThat(span.getAttributes().toString()).doesNotContain("오전에", "저녁에", "장소", "constraintIds");
     }
 
     private void modelReturns(Condition... conditions) {

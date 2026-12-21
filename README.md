@@ -357,6 +357,28 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 
 일반 요청과 외부 작성 자료는 메타데이터만 전송합니다. 입력과 출력 본문은 서버 내부에서 지정한 팀 합성 자료에만 허용합니다. 카드 이미지와 계정 정보는 모델 입력에서 제외합니다. 자동 테스트는 고정 응답과 로컬 모의 서버를 사용합니다.
 
+### 브라우저 요청을 Langfuse에서 찾기
+
+1. [Langfuse 프로젝트 설정](https://langfuse.com/faq/all/where-are-langfuse-api-keys)에서 프로젝트용 키를 발급합니다. 해당 백엔드가 실행되는 환경에 두 키와 [프로젝트 리전 주소](https://langfuse.com/security/data-regions)를 설정합니다. 개인 개발 환경에서는 Git에서 제외한 `Backend/.env`에 발급 화면의 세 줄을 붙여 넣고 서버를 다시 시작합니다. Langfuse 설정은 값 양쪽의 따옴표를 제거합니다. 프런트 환경 변수에는 넣지 않습니다.
+2. 시작 로그의 `Langfuse export enabled`는 전송기를 만들었다는 뜻입니다. 실제 수신 여부는 아래 ID로 확인합니다. 모델 호출 스위치가 꺼져 있어도 규칙 모드 추적은 가능합니다.
+3. 브라우저 개발자 도구의 Network에서 `POST …/constraints` 응답 헤더 `X-Trace-Id`를 복사해 Langfuse에서 찾습니다. 이어서 `POST …/itineraries`를 호출하면 같은 ID에 계산 단계가 붙습니다. 다시 해석하면 새 ID가 생깁니다. 정리 미리보기 `POST …/arrangements`는 별도의 ID를 발급합니다.
+4. 후보 묶음 생성과 추적 시작 전의 인증·입력 오류에는 이 헤더가 없습니다. 로컬 전용 모드에서도 ID가 발급되므로 헤더만으로 Cloud 수신을 판단하지 않습니다.
+
+| 관찰할 단계 | 확인할 내용 |
+| --- | --- |
+| `plan` | `candidate_count`와 `outcome`을 확인합니다. `NO_TEXT`는 설명이 없는 경우, `AI_DISABLED`는 모델이 꺼진 경우입니다. |
+| `INTERPRET` → `validate` | 시도별 모델·토큰과 `proposed_count`, `accepted_count`를 확인합니다. 카테고리 기본값과 사용자 수정은 이 수에 포함하지 않습니다. |
+| `validate` | `proposed_must_visit`이 0이면 그 응답에 필수 방문 제안이 없었습니다. 제안보다 `accepted_must_visit`이 작으면 검증에서 제외됐습니다. 폐기 사유는 전체 조건 기준으로 `rejected_missing_card`, `rejected_evidence`, `rejected_range`, `rejected_duplicate`, `rejected_schema`에 집계합니다. 응답 구조 자체가 깨진 경우 `INVALID_OUTPUT`과 재시도를 먼저 확인합니다. |
+| `itinerary` → `solver` → `explain` | `active_constraint_count`는 솔버에 전달한 명시 조건 수입니다. `visited_count`와 `excluded_count`, `excluded_no_location_count` 등으로 방문과 제외를 구분합니다. 경로를 구하지 못하면 `itinerary`에 `ROUTING_UNAVAILABLE`이 남고 솔버 단계에 도달하지 않습니다. |
+
+유형별 건수와 폐기 사유는 요청 단위 집계입니다. 여러 카드 중 특정 카드가 빠진 이유는 같은 입력을 합성 사례로 재현해 확인합니다.
+
+로컬에서 다음 명령으로 브라우저 응답 헤더 연결, 검증·솔버 집계, 원문 차단과 수신기 오류 처리를 검사합니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=AiTracingConfigTest,AiTracingTest,ConstraintInterpreterTest,ConstraintIntegrationTest,ItineraryIntegrationTest,SwaggerIntegrationTest" test
+```
+
 ## A0 일정 생성과 독립 채점 (WBS 6.1)
 
 JDK 21에서 `Backend/`를 작업 폴더로 두고 다음 명령을 실행합니다. DB, OSRM, AI 키 없이 [고정 입력](src/test/resources/planner/a0-jeju.json)을 사용합니다.
