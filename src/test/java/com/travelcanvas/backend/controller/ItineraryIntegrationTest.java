@@ -44,6 +44,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -60,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ItineraryIntegrationTest {
     private static final String PLAN = "/api/v1/candidate-sets/{setId}/itineraries";
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
+    private static final String REQUIRED_VISIT = "/api/v1/candidate-sets/{setId}/candidates/{cardId}/required-visit";
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
@@ -108,6 +111,33 @@ class ItineraryIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DURATION')].params.minutes", contains(30)));
         var result = plan(set);
         assertThat(result.path("exclusions").size()).isZero();
+    }
+
+    @Test
+    void userCanChangeRequiredVisitPriorityWithoutCallingTheModelAgain() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 1001, end_date = start_date, day_end = '10:00' "
+                + "WHERE board_id = 911");
+        jdbc.update("UPDATE card SET place_id = 1001 WHERE card_id IN (2001, 2002)");
+        jdbc.update("UPDATE card SET name_desc = '꼭 방문' WHERE card_id = 2001");
+        modelReturns(new Condition("MUST_VISIT", 2001, Map.of(), "꼭"));
+        long set = select(2);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        assertThat(plan(set).at("/days/0/stops/0/cardId").asLong()).isEqualTo(2001);
+
+        submit(member, patch(REQUIRED_VISIT, set, 2003).content("{\"enabled\":true}"))
+                .andExpect(status().isNotFound());
+        submit(member, patch(REQUIRED_VISIT, set, 2001).content("{\"enabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sourceSpan").value("꼭"))
+                .andExpect(jsonPath("$.enabled").value(false));
+        for (int i = 0; i < 2; i++) {
+            submit(member, patch(REQUIRED_VISIT, set, 2002).content("{\"enabled\":true}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.origin").value("USER"))
+                    .andExpect(jsonPath("$.enabled").value(true));
+        }
+        assertThat(constraints.conditions(set).stream().filter(item -> item.cardId() == 2002
+                && "MUST_VISIT".equals(item.type())).toList()).hasSize(1);
+        assertThat(plan(set).at("/days/0/stops/0/cardId").asLong()).isEqualTo(2002);
+        verify(model, times(1)).call(anyString(), anyString());
     }
 
     @ParameterizedTest

@@ -7,6 +7,7 @@ import com.travelcanvas.backend.model.dto.constraint.ConstraintResponse;
 import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
 import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
 import com.travelcanvas.backend.model.dto.constraint.UpdateConstraintRequest;
+import com.travelcanvas.backend.model.dto.constraint.UpdateRequiredVisitRequest;
 import com.travelcanvas.backend.model.service.constraint.ConstraintService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -66,8 +67,8 @@ public class ConstraintController {
     }
 
     @PatchMapping(path = "/constraints/{constraintId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "조건 활성화 변경 또는 시간대·날짜 수정",
-            description = "카테고리 기본 체류시간은 읽기 전용입니다. 설명에서 해석한 체류시간을 끄면 "
+    @Operation(summary = "조건 활성화 변경 또는 시간대·날짜·체류시간 수정",
+            description = "체류시간은 분 단위로 저장합니다. 설명에서 해석한 체류시간을 끄면 "
                     + "일정 계산에 카테고리 기본값을 사용합니다.")
     @ApiResponse(responseCode = "200", description = "수정한 조건", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",
@@ -77,5 +78,38 @@ public class ConstraintController {
     ConstraintResponse update(@PathVariable long constraintId, @AuthenticationPrincipal AccountPrincipal account,
                               @RequestBody UpdateConstraintRequest request) {
         return service.update(constraintId, account.userId(), request);
+    }
+
+    @PatchMapping(path = "/candidate-sets/{candidateSetId}/candidates/{cardId}/required-visit",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "후보의 필수 방문 여부 저장", description = "해석 제안이 없어도 사용자가 지정할 수 있습니다.")
+    @ApiResponse(responseCode = "200", description = "저장한 필수 방문 조건", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "ERR_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "ERR_CANDIDATE_SET_STALE",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    ConstraintResponse updateRequiredVisit(@PathVariable long candidateSetId, @PathVariable long cardId,
+                                           @AuthenticationPrincipal AccountPrincipal account,
+                                           @RequestBody UpdateRequiredVisitRequest request) {
+        return service.updateRequiredVisit(candidateSetId, cardId, account.userId(), request);
+    }
+
+    @PatchMapping(path = "/candidate-sets/{candidateSetId}/candidates/{cardId}/conditions/{type}",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "후보에 시간대·날짜·체류시간 직접 지정", description = "제안이 없는 조건을 params로 저장합니다.")
+    @ApiResponse(responseCode = "200", description = "저장한 조건", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "ERR_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "ERR_CANDIDATE_SET_STALE",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    ConstraintResponse setCandidateCondition(@PathVariable long candidateSetId, @PathVariable long cardId,
+                                             @PathVariable String type,
+                                             @AuthenticationPrincipal AccountPrincipal account,
+                                             @RequestBody UpdateConstraintRequest request) {
+        return service.setCandidateCondition(candidateSetId, cardId, type, account.userId(), request);
     }
 }

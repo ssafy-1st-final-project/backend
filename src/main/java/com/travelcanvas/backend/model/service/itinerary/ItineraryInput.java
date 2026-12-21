@@ -50,7 +50,7 @@ record ItineraryInput(Selection selection, LocalTime dayStart, LocalTime dayEnd,
 
     /** 해석 시점의 현재 조건 중 사용자가 활성화한 항목만 전달한다. */
     Prepared prepare(JsonMapper json, Matrix travel) {
-        // 카테고리 기본 체류시간은 Candidate.duration()에서 적용한다. 원문에 지정한 체류만 충돌 조건이다.
+        // 카테고리 기본값은 Candidate.duration()에서 적용한다. 해석하거나 직접 지정한 체류는 충돌 조건이다.
         var rules = conditions.stream().filter(item -> item.enabled() && !"UNSUPPORTED".equals(item.type()))
                 .filter(item -> !item.isCategoryDuration())
                 .map(item -> rule(json, item)).toList();
