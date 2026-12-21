@@ -1,0 +1,67 @@
+{
+  "id": "dev04",
+  "title": "서귀포 폭포와 야경",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 2,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"정방폭포를 먼저 보고 천지연폭포에 가자","placeId":126437,"placeName":"정방폭포","address":"제주특별자치도 서귀포시 칠십리로214번길 37 (동홍동)","lclsCode":"NA010300","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"밤에 야경 감상","placeId":126438,"placeName":"천지연폭포","address":"제주특별자치도 서귀포시 서홍동 666-1","lclsCode":"NA010300","contentTypeId":"12"},
+    {"cardId":3,"category":"관광지","nameDesc":"시간이 되면 들러요","placeId":129617,"placeName":"쇠소깍","address":"제주특별자치도 서귀포시 쇠소깍로 104 (하효동)","lclsCode":"NA010400","contentTypeId":"12"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"밥은 여기서","placeId":2755053,"placeName":"가람돌솥밥","address":"제주특별자치도 서귀포시 중문관광로 332 (대포동)","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"비 올 때만 커피","placeId":4053764,"placeName":"담소요","address":"제주특별자치도 서귀포시 남원읍 신례천로 193","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":6,"category":"음식·카페","nameDesc":"위미 전망 좋은 식당","placeId":null},
+    {"cardId":7,"category":"관광지","nameDesc":"이중섭거리 전시","placeId":null},
+    {"cardId":8,"category":"체험","nameDesc":"남원 감귤 따기","placeId":null},
+    {"cardId":9,"category":"기타","nameDesc":"쇠소깍 카약 체험","placeId":null},
+    {"cardId":10,"category":"숙소","nameDesc":"중문관광단지 호텔","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"사진에 있는 곳","placeId":null},
+    {"cardId":12,"category":"관광지","nameDesc":"어리목 등산","placeId":null},
+    {"cardId":13,"category":"쇼핑","nameDesc":null,"placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 137348,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":126437,"hours":{"2027-04-05":[{"start":"09:00","end":"17:30"}],"2027-04-06":[{"start":"09:00","end":"17:30"}]}},
+      {"cardId":2,"category":"관광지","placeId":126438,"hours":{"2027-04-05":[{"start":"09:00","end":"22:00"}],"2027-04-06":[{"start":"09:00","end":"22:00"}]}},
+      {"cardId":3,"category":"관광지","placeId":129617,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2755053,"hours":{"2027-04-05":[{"start":"08:30","end":"21:00"}],"2027-04-06":[{"start":"08:30","end":"21:00"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":4053764,"hours":{"2027-04-05":[{"start":"09:00","end":"17:30"}],"2027-04-06":[]}},
+      {"cardId":6,"category":"음식·카페","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "126437": {"126438":3,"129617":10,"137348":3,"2755053":27,"4053764":16},
+      "126438": {"126437":3,"129617":13,"137348":1,"2755053":25,"4053764":18},
+      "129617": {"126437":10,"126438":13,"137348":12,"2755053":37,"4053764":11},
+      "137348": {"126437":3,"126438":1,"129617":12,"2755053":25,"4053764":17},
+      "2755053": {"126437":27,"126438":25,"129617":37,"137348":25,"4053764":39},
+      "4053764": {"126437":16,"126438":18,"129617":11,"137348":17,"2755053":39}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"TIME_WINDOW","cardId":2,"params":{"start":"19:00","end":"23:59"},"sourceSpan":"밤"},
+      {"type":"WEATHER","cardId":5,"params":{"weather":"RAIN"},"sourceSpan":"비 올 때만"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:03","departAt":"10:03","travelMin":3},{"cardId":2,"arriveAt":"10:06","departAt":"11:06","travelMin":3},{"cardId":5,"arriveAt":"11:24","departAt":"12:24","travelMin":18}],"returnTravelMin":17},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:12","departAt":"10:12","travelMin":12},{"cardId":4,"arriveAt":"10:49","departAt":"11:49","travelMin":37}],"returnTravelMin":25}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":7,"axis":"THEME","key":"문화·역사","sourceSpan":"전시"},
+      {"cardId":8,"axis":"REGION","key":"남부","sourceSpan":"남원"},
+      {"cardId":10,"axis":"REGION","key":"남부","sourceSpan":"중문관광단지"},
+      {"cardId":12,"axis":"REGION","key":"중산간·한라산","sourceSpan":"어리목"}
+    ]
+  }
+}

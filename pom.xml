@@ -46,7 +46,6 @@
             <groupId>com.langfuse</groupId>
             <artifactId>langfuse-java</artifactId>
             <version>0.3.0</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>
@@ -133,6 +132,10 @@
             <resource>
                 <directory>eval/standards</directory>
                 <targetPath>eval/standards</targetPath>
+            </resource>
+            <resource>
+                <directory>eval/datasets/dev</directory>
+                <targetPath>eval/datasets/dev</targetPath>
             </resource>
         </resources>
         <plugins>

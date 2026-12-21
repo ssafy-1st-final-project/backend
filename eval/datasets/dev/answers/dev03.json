@@ -1,0 +1,31 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"DAY_PIN","cardId":1,"params":{"day":1},"sourceSpan":"첫날"},
+    {"type":"TIME_WINDOW","cardId":1,"params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전"},
+    {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"꼭"},
+    {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"DINNER"},"sourceSpan":"저녁 식사"},
+    {"type":"DURATION","cardId":4,"params":{"minutes":45},"sourceSpan":"45분"}
+  ],
+  "exclusions": {"6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"서부","theme":"자연·풍경"},
+    "2": {"region":"서부","theme":"자연·풍경"},
+    "3": {"region":"서부","theme":"맛집"},
+    "4": {"region":"서부","theme":"카페·디저트"},
+    "5": {"region":"서부","theme":"자연·풍경"},
+    "6": {"region":"서부","theme":"자연·풍경"},
+    "7": {"region":"서부","theme":"카페·디저트"},
+    "8": {"region":"서부","theme":"자연·풍경"},
+    "9": {"region":"서부","theme":"자연·풍경"},
+    "10": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "11": {"region":"남부","theme":"체험·액티비티"},
+    "12": {"region":"UNCLASSIFIED","theme":"카페·디저트"},
+    "13": {"region":"서부","theme":"자연·풍경"},
+    "14": {"region":"UNCLASSIFIED","theme":"맛집"},
+    "15": {"region":"서부","theme":"숙박"},
+    "16": {"region":"서부","theme":"쇼핑"},
+    "17": {"region":"UNCLASSIFIED","theme":"자연·풍경"},
+    "18": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

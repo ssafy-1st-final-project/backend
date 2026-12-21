@@ -1,0 +1,30 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
+    {"type":"AVOID","cardId":1,"params":{},"sourceSpan":"별로"},
+    {"type":"AVOID","cardId":2,"params":{},"sourceSpan":"가지 말자"},
+    {"type":"DAY_PIN","cardId":3,"params":{"day":1},"sourceSpan":"첫날"},
+    {"type":"TIME_WINDOW","cardId":4,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁쯤"},
+    {"type":"UNSUPPORTED","cardId":5,"params":{},"sourceSpan":"분위기 좋은 데로"}
+  ],
+  "exclusions": {"2":"USER_AVOID","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"제주시 도심·공항","theme":"자연·풍경"},
+    "2": {"region":"제주시 도심·공항","theme":"자연·풍경"},
+    "3": {"region":"제주시 도심·공항","theme":"카페·디저트"},
+    "4": {"region":"제주시 도심·공항","theme":"맛집"},
+    "5": {"region":"제주시 도심·공항","theme":"문화·역사"},
+    "6": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "7": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "8": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "9": {"region":"남부","theme":"문화·역사"},
+    "10": {"region":"서부","theme":"자연·풍경"},
+    "11": {"region":"남부","theme":"체험·액티비티"},
+    "12": {"region":"UNCLASSIFIED","theme":"맛집"},
+    "13": {"region":"서부","theme":"쇼핑"},
+    "14": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "15": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "16": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

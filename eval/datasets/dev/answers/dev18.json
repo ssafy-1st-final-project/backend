@@ -1,0 +1,39 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"무조건"},
+    {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑은 날"},
+    {"type":"ORDER","cardId":2,"params":{"afterCardId":3},"sourceSpan":"보고 나서 광치기해변"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후에"},
+    {"type":"MUST_VISIT","cardId":4,"params":{},"sourceSpan":"꼭"},
+    {"type":"DURATION","cardId":5,"params":{"minutes":90},"sourceSpan":"1.5시간"},
+    {"type":"UNSUPPORTED","cardId":6,"params":{},"sourceSpan":"둘째 날 또는 마지막 날"}
+  ],
+  "exclusions": {"8":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"동부","theme":"자연·풍경"},
+    "2": {"region":"동부","theme":"자연·풍경"},
+    "3": {"region":"동부","theme":"자연·풍경"},
+    "4": {"region":"동부","theme":"맛집"},
+    "5": {"region":"동부","theme":"카페·디저트"},
+    "6": {"region":"동부","theme":"카페·디저트"},
+    "7": {"region":"동부","theme":"자연·풍경"},
+    "8": {"region":"동부","theme":"자연·풍경"},
+    "9": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "10": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "11": {"region":"UNCLASSIFIED","theme":"맛집"},
+    "12": {"region":"동부","theme":"체험·액티비티"},
+    "13": {"region":"동부","theme":"카페·디저트"},
+    "14": {"region":"남부","theme":"문화·역사"},
+    "15": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "16": {"region":"남부","theme":"쇼핑"},
+    "17": {"region":"서부","theme":"카페·디저트"},
+    "18": {"region":"서부","theme":"자연·풍경"},
+    "19": {"region":"남부","theme":"체험·액티비티"},
+    "20": {"region":"서부","theme":"숙박"},
+    "21": {"region":"남부","theme":"맛집"},
+    "22": {"region":"동부","theme":"문화·역사"},
+    "23": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "24": {"region":"동부","theme":"자연·풍경"}
+  }
+}

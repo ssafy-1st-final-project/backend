@@ -1,0 +1,27 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"LUNCH"},"sourceSpan":"점심으로"},
+    {"type":"TIME_WINDOW","cardId":2,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
+    {"type":"DURATION","cardId":2,"params":{"minutes":120},"sourceSpan":"2시간"},
+    {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침식사"},
+    {"type":"DAY_PIN","cardId":4,"params":{"day":2},"sourceSpan":"둘째 날"},
+    {"type":"TIME_WINDOW","cardId":4,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후"},
+    {"type":"UNSUPPORTED","cardId":5,"params":{},"sourceSpan":"사진 찍기 좋은 곳이면 좋겠다"}
+  ],
+  "exclusions": {"1":"WINDOW_CONFLICT","2":"WINDOW_CONFLICT","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"제주시 도심·공항","theme":"맛집"},
+    "2": {"region":"제주시 도심·공항","theme":"맛집"},
+    "3": {"region":"제주시 도심·공항","theme":"맛집"},
+    "4": {"region":"제주시 도심·공항","theme":"문화·역사"},
+    "5": {"region":"제주시 도심·공항","theme":"자연·풍경"},
+    "6": {"region":"제주시 도심·공항","theme":"맛집"},
+    "7": {"region":"남부","theme":"문화·역사"},
+    "8": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "9": {"region":"제주시 도심·공항","theme":"숙박"},
+    "10": {"region":"남부","theme":"쇼핑"},
+    "11": {"region":"서부","theme":"자연·풍경"},
+    "12": {"region":"서부","theme":"카페·디저트"}
+  }
+}

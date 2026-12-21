@@ -1,0 +1,73 @@
+{
+  "id": "dev13",
+  "title": "해변과 카페의 서로 다른 위치",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 2,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"애월 해변인 줄 알았어","placeId":127490,"placeName":"협재해수욕장","address":"제주특별자치도 제주시 한림읍 한림로 329-10","lclsCode":"NA020900","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"성산 쪽이라고 들었는데 여기서 꼭 사진 찍자","placeId":3037793,"placeName":"금능돌담해변길","address":"제주특별자치도 제주시 한림읍 금능9길 24","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":3,"category":"관광지","nameDesc":"가지 말자","placeId":2759120,"placeName":"고스트타운","address":"제주특별자치도 제주시 애월읍 부룡수길 35-14","lclsCode":"VE020100","contentTypeId":"12"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"저녁은 이 식당에서 먹자","placeId":1881664,"placeName":"독개물항","address":"제주특별자치도 제주시 한림읍 한림로 478","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"커피 마시고 고내포구로 출발","placeId":2851902,"placeName":"노을리","address":"제주특별자치도 제주시 애월읍 애월해안로 654","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":6,"category":"관광지","nameDesc":"산책 0.5시간 동안","placeId":2791433,"placeName":"고내포구","address":"제주특별자치도 제주시 애월읍 고내리 1111-4","lclsCode":"NA020700","contentTypeId":"12"},
+    {"cardId":7,"category":"관광지","nameDesc":null,"placeId":null},
+    {"cardId":8,"category":"숙소","nameDesc":"제주공항 주변 호텔","placeId":null},
+    {"cardId":9,"category":"관광지","nameDesc":"금능 바다 풍경","placeId":null},
+    {"cardId":10,"category":"기타","nameDesc":"카멜리아힐 꽃 산책","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":12,"category":"기타","nameDesc":null,"placeId":null},
+    {"cardId":13,"category":"숙소","nameDesc":"중문관광단지 호텔","placeId":null},
+    {"cardId":14,"category":"관광지","nameDesc":"성읍민속마을 역사 체험관 전시","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 1894633,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":127490,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"관광지","placeId":3037793,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"관광지","placeId":2759120,"hours":{"2027-04-05":[{"start":"10:00","end":"22:00"}],"2027-04-06":[{"start":"10:00","end":"22:00"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":1881664,"hours":{"2027-04-05":[{"start":"09:00","end":"21:00"}],"2027-04-06":[{"start":"09:00","end":"21:00"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":2851902,"hours":{"2027-04-05":[{"start":"09:00","end":"21:00"}],"2027-04-06":[{"start":"09:00","end":"21:00"}]}},
+      {"cardId":6,"category":"관광지","placeId":2791433,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":7,"category":"관광지","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "127490": {"1881664":3,"1894633":1,"2759120":29,"2791433":25,"2851902":32,"3037793":3},
+      "1881664": {"127490":3,"1894633":3,"2759120":26,"2791433":22,"2851902":29,"3037793":5},
+      "1894633": {"127490":1,"1881664":3,"2759120":29,"2791433":25,"2851902":32,"3037793":3},
+      "2759120": {"127490":29,"1881664":26,"1894633":29,"2791433":5,"2851902":4,"3037793":31},
+      "2791433": {"127490":25,"1881664":22,"1894633":25,"2759120":5,"2851902":8,"3037793":27},
+      "2851902": {"127490":32,"1881664":29,"1894633":32,"2759120":4,"2791433":8,"3037793":34},
+      "3037793": {"127490":3,"1881664":5,"1894633":3,"2759120":31,"2791433":27,"2851902":34}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"꼭"},
+      {"type":"AVOID","cardId":3,"params":{},"sourceSpan":"가지 말자"},
+      {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁은 이 식당에서 먹자"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:01","departAt":"10:01","travelMin":1},{"cardId":2,"arriveAt":"10:04","departAt":"11:04","travelMin":3},{"cardId":5,"arriveAt":"11:38","departAt":"12:38","travelMin":34},{"cardId":6,"arriveAt":"12:46","departAt":"13:46","travelMin":8}],"returnTravelMin":25},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"10:00","departAt":"11:00","travelMin":29},{"cardId":4,"arriveAt":"11:26","departAt":"12:26","travelMin":26}],"returnTravelMin":3}
+    ],
+    "exclusions": [
+      {"cardId":7,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":8,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주공항"},
+      {"cardId":9,"axis":"REGION","key":"서부","sourceSpan":"금능"},
+      {"cardId":10,"axis":"REGION","key":"서부","sourceSpan":"카멜리아힐"},
+      {"cardId":11,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"},
+      {"cardId":13,"axis":"REGION","key":"남부","sourceSpan":"중문관광단지"},
+      {"cardId":14,"axis":"REGION","key":"동부","sourceSpan":"성읍민속마을"}
+    ]
+  }
+}

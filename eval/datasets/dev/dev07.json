@@ -1,0 +1,74 @@
+{
+  "id": "dev07",
+  "title": "의견이 갈린 해안도로",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 2,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"한 명은 꼭, 한 명은 별로래","placeId":2794676,"placeName":"도두동 무지개해안도로","address":"제주 제주시 도두일동 1734","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"여기는 가지 말자","placeId":228853,"placeName":"용두암","address":"제주특별자치도 제주시 용두암길 15 (용담이동)","lclsCode":"NA020800","contentTypeId":"12"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"첫날에 케이크 먹자","placeId":3038449,"placeName":"더힐링타임","address":"제주특별자치도 제주시 서해안로 652 (용담삼동)","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"저녁쯤?","placeId":2359240,"placeName":"88돼지","address":"제주특별자치도 제주시 제원길 7","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":5,"category":"관광지","nameDesc":"분위기 좋은 데로","placeId":1960087,"placeName":"귤림서원","address":"제주특별자치도 제주시 이도일동","lclsCode":"HS010900","contentTypeId":"12"},
+    {"cardId":6,"category":"기타","nameDesc":"제주","placeId":null},
+    {"cardId":7,"category":"음식·카페","nameDesc":null,"placeId":null},
+    {"cardId":8,"category":"관광지","nameDesc":"한라산 등산","placeId":null},
+    {"cardId":9,"category":"기타","nameDesc":"서귀포 시내 미술관","placeId":null},
+    {"cardId":10,"category":"관광지","nameDesc":"금능 바다 풍경","placeId":null},
+    {"cardId":11,"category":"체험","nameDesc":"중문 서핑 강습","placeId":null},
+    {"cardId":12,"category":"음식·카페","nameDesc":"흑돼지 식당","placeId":null},
+    {"cardId":13,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":14,"category":"기타","nameDesc":null,"placeId":null},
+    {"cardId":15,"category":"기타","nameDesc":"제주 시내 어디였더라","placeId":null},
+    {"cardId":16,"category":"음식·카페","nameDesc":"메뉴 이름이 기억이 안 나","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 138597,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":2794676,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"관광지","placeId":228853,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":3038449,"hours":{"2027-04-05":[{"start":"10:00","end":"18:30"}],"2027-04-06":[{"start":"10:00","end":"18:30"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2359240,"hours":{"2027-04-05":[{"start":"00:00","end":"04:00"},{"start":"16:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"04:00"},{"start":"16:00","end":"23:59"}]}},
+      {"cardId":5,"category":"관광지","placeId":1960087,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":6,"category":"기타","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "138597": {"228853":2,"1960087":6,"2359240":7,"2794676":7,"3038449":1},
+      "228853": {"138597":2,"1960087":4,"2359240":8,"2794676":8,"3038449":2},
+      "1960087": {"138597":6,"228853":4,"2359240":9,"2794676":11,"3038449":5},
+      "2359240": {"138597":7,"228853":8,"1960087":9,"2794676":6,"3038449":7},
+      "2794676": {"138597":7,"228853":8,"1960087":11,"2359240":6,"3038449":7},
+      "3038449": {"138597":1,"228853":2,"1960087":5,"2359240":7,"2794676":7}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
+      {"type":"AVOID","cardId":2,"params":{},"sourceSpan":"가지 말자"},
+      {"type":"UNSUPPORTED","cardId":5,"params":{},"sourceSpan":"분위기 좋은 데로"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:07","departAt":"10:07","travelMin":7},{"cardId":2,"arriveAt":"10:15","departAt":"11:15","travelMin":8},{"cardId":5,"arriveAt":"11:19","departAt":"12:19","travelMin":4}],"returnTravelMin":6},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"10:00","departAt":"11:00","travelMin":1},{"cardId":4,"arriveAt":"16:00","departAt":"17:00","travelMin":7}],"returnTravelMin":7}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":8,"axis":"REGION","key":"중산간·한라산","sourceSpan":"한라산"},
+      {"cardId":8,"axis":"THEME","key":"자연·풍경","sourceSpan":"등산"},
+      {"cardId":9,"axis":"REGION","key":"남부","sourceSpan":"서귀포 시내"},
+      {"cardId":10,"axis":"REGION","key":"서부","sourceSpan":"금능"},
+      {"cardId":11,"axis":"REGION","key":"남부","sourceSpan":"중문"},
+      {"cardId":12,"axis":"THEME","key":"맛집","sourceSpan":"식당"},
+      {"cardId":13,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"}
+    ]
+  }
+}

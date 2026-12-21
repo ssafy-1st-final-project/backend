@@ -1,0 +1,24 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
+    {"type":"DURATION","cardId":1,"params":{"minutes":75},"sourceSpan":"75분"},
+    {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"},
+    {"type":"DAY_PIN","cardId":3,"params":{"day":2},"sourceSpan":"둘째 날"}
+  ],
+  "exclusions": {"5":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"제주시 도심·공항","theme":"자연·풍경"},
+    "2": {"region":"제주시 도심·공항","theme":"맛집"},
+    "3": {"region":"제주시 도심·공항","theme":"문화·역사"},
+    "4": {"region":"제주시 도심·공항","theme":"자연·풍경"},
+    "5": {"region":"제주시 도심·공항","theme":"맛집"},
+    "6": {"region":"동부","theme":"자연·풍경"},
+    "7": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "8": {"region":"제주시 도심·공항","theme":"쇼핑"},
+    "9": {"region":"동부","theme":"숙박"},
+    "10": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "11": {"region":"서부","theme":"카페·디저트"},
+    "12": {"region":"남부","theme":"쇼핑"}
+  }
+}

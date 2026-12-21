@@ -1,0 +1,30 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
+    {"type":"DURATION","cardId":3,"params":{"minutes":40},"sourceSpan":"40분"},
+    {"type":"TIME_WINDOW","cardId":4,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후에"},
+    {"type":"NICE_TO_HAVE","cardId":5,"params":{},"sourceSpan":"시간 나면"}
+  ],
+  "exclusions": {"6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"동부","theme":"자연·풍경"},
+    "2": {"region":"동부","theme":"자연·풍경"},
+    "3": {"region":"동부","theme":"맛집"},
+    "4": {"region":"동부","theme":"카페·디저트"},
+    "5": {"region":"동부","theme":"자연·풍경"},
+    "6": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "7": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "8": {"region":"동부","theme":"숙박"},
+    "9": {"region":"동부","theme":"체험·액티비티"},
+    "10": {"region":"남부","theme":"체험·액티비티"},
+    "11": {"region":"서부","theme":"쇼핑"},
+    "12": {"region":"남부","theme":"맛집"},
+    "13": {"region":"남부","theme":"체험·액티비티"},
+    "14": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "15": {"region":"동부","theme":"문화·역사"},
+    "16": {"region":"동부","theme":"카페·디저트"},
+    "17": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "18": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

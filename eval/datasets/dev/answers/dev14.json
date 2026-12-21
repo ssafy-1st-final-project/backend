@@ -1,0 +1,32 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑을 때만"},
+    {"type":"DAY_PIN","cardId":2,"params":{"day":3},"sourceSpan":"셋째 날"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"19:00","end":"23:59"},"sourceSpan":"밤"},
+    {"type":"AVOID","cardId":4,"params":{},"sourceSpan":"들르지 말자"},
+    {"type":"MEAL_SLOT","cardId":5,"params":{"slot":"LUNCH"},"sourceSpan":"점심은 횟집에서"}
+  ],
+  "exclusions": {"4":"USER_AVOID","7":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "2": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "3": {"region":"남부","theme":"자연·풍경"},
+    "4": {"region":"남부","theme":"자연·풍경"},
+    "5": {"region":"남부","theme":"맛집"},
+    "6": {"region":"남부","theme":"카페·디저트"},
+    "7": {"region":"동부","theme":"자연·풍경"},
+    "8": {"region":"서부","theme":"카페·디저트"},
+    "9": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "10": {"region":"제주시 도심·공항","theme":"숙박"},
+    "11": {"region":"남부","theme":"체험·액티비티"},
+    "12": {"region":"UNCLASSIFIED","theme":"카페·디저트"},
+    "13": {"region":"남부","theme":"맛집"},
+    "14": {"region":"남부","theme":"문화·역사"},
+    "15": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "16": {"region":"중산간·한라산","theme":"맛집"},
+    "17": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "18": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "19": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

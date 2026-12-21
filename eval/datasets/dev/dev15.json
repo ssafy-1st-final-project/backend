@@ -1,0 +1,74 @@
+{
+  "id": "dev15",
+  "title": "구좌에서 표선까지",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 4,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"여기 먼저 보고 가시리국산화풍력발전단지 가자","placeId":1887381,"placeName":"갈마못(갈뫼못)","address":"제주특별자치도 서귀포시 표선면 성읍리","lclsCode":"NA020400","contentTypeId":"12"},
+    {"cardId":2,"category":"체험","nameDesc":"전망 보러 무조건","placeId":3026711,"placeName":"가시리국산화풍력발전단지","address":"제주특별자치도 서귀포시 표선면 녹산로 464-78","lclsCode":"EX060900","contentTypeId":"12"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"12시부터 14시까지 가능한지","placeId":404126,"placeName":"굼부리식당","address":"제주특별자치도 서귀포시 표선면 중산간동로 4589","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"1시간 15분 동안 얘기하기","placeId":3303893,"placeName":"목장카페 밭디","address":"제주특별자치도 서귀포시 표선면 번영로 2486","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"커피는 둘째 날에만","placeId":2763762,"placeName":"구좌상회","address":"제주특별자치도 제주시 조천읍 선교로 198-5","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":6,"category":"음식·카페","nameDesc":"제주시청 근처 국밥","placeId":null},
+    {"cardId":7,"category":"관광지","nameDesc":"성산일출봉 산책","placeId":null},
+    {"cardId":8,"category":"기타","nameDesc":"한담 디저트 가게","placeId":null},
+    {"cardId":9,"category":"관광지","nameDesc":"사려니숲길 트레킹","placeId":null},
+    {"cardId":10,"category":"숙소","nameDesc":"한림 펜션","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":12,"category":"쇼핑","nameDesc":null,"placeId":null},
+    {"cardId":13,"category":"관광지","nameDesc":"표선 해변","placeId":null},
+    {"cardId":14,"category":"기타","nameDesc":"성판악에서 등산","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 3082119,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":1887381,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"체험","placeId":3026711,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":404126,"hours":{"2027-04-05":[{"start":"10:00","end":"16:00"}],"2027-04-06":[{"start":"10:00","end":"16:00"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":3303893,"hours":{"2027-04-05":[{"start":"09:00","end":"18:00"}],"2027-04-06":[{"start":"09:00","end":"18:00"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":2763762,"hours":{"2027-04-05":[{"start":"10:30","end":"18:00"}],"2027-04-06":[]}},
+      {"cardId":6,"category":"음식·카페","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "404126": {"1887381":2,"2763762":30,"3026711":14,"3082119":10,"3303893":8},
+      "1887381": {"404126":2,"2763762":31,"3026711":15,"3082119":10,"3303893":9},
+      "2763762": {"404126":30,"1887381":31,"3026711":22,"3082119":40,"3303893":23},
+      "3026711": {"404126":14,"1887381":15,"2763762":22,"3082119":21,"3303893":8},
+      "3082119": {"404126":10,"1887381":10,"2763762":40,"3026711":21,"3303893":17},
+      "3303893": {"404126":8,"1887381":9,"2763762":23,"3026711":8,"3082119":17}
+    }
+  },
+  "weather": {"2027-04-05":"RAIN","2027-04-06":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"무조건"},
+      {"type":"DAY_PIN","cardId":5,"params":{"day":2},"sourceSpan":"둘째 날"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:10","departAt":"10:10","travelMin":10},{"cardId":2,"arriveAt":"10:25","departAt":"11:55","travelMin":15},{"cardId":5,"arriveAt":"12:17","departAt":"13:17","travelMin":22}],"returnTravelMin":40},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"10:00","departAt":"11:00","travelMin":10},{"cardId":4,"arriveAt":"11:08","departAt":"12:08","travelMin":8}],"returnTravelMin":17}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시청"},
+      {"cardId":6,"axis":"THEME","key":"맛집","sourceSpan":"국밥"},
+      {"cardId":7,"axis":"REGION","key":"동부","sourceSpan":"성산일출봉"},
+      {"cardId":7,"axis":"THEME","key":"자연·풍경","sourceSpan":"산책"},
+      {"cardId":8,"axis":"THEME","key":"카페·디저트","sourceSpan":"디저트"},
+      {"cardId":9,"axis":"REGION","key":"중산간·한라산","sourceSpan":"사려니숲길"},
+      {"cardId":9,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"},
+      {"cardId":11,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"},
+      {"cardId":13,"axis":"REGION","key":"동부","sourceSpan":"표선"},
+      {"cardId":14,"axis":"REGION","key":"중산간·한라산","sourceSpan":"성판악"}
+    ]
+  }
+}

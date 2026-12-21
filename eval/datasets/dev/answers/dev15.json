@@ -1,0 +1,27 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"ORDER","cardId":1,"params":{"afterCardId":2},"sourceSpan":"먼저 보고 가시리국산화풍력발전단지"},
+    {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"무조건"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"12:00","end":"14:00"},"sourceSpan":"12시부터 14시"},
+    {"type":"DURATION","cardId":4,"params":{"minutes":75},"sourceSpan":"1시간 15분"},
+    {"type":"DAY_PIN","cardId":5,"params":{"day":2},"sourceSpan":"둘째 날"}
+  ],
+  "exclusions": {"5":"WINDOW_CONFLICT","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"동부","theme":"자연·풍경"},
+    "2": {"region":"동부","theme":"체험·액티비티"},
+    "3": {"region":"동부","theme":"맛집"},
+    "4": {"region":"동부","theme":"카페·디저트"},
+    "5": {"region":"동부","theme":"카페·디저트"},
+    "6": {"region":"제주시 도심·공항","theme":"맛집"},
+    "7": {"region":"동부","theme":"자연·풍경"},
+    "8": {"region":"서부","theme":"카페·디저트"},
+    "9": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "10": {"region":"서부","theme":"숙박"},
+    "11": {"region":"서부","theme":"쇼핑"},
+    "12": {"region":"UNCLASSIFIED","theme":"쇼핑"},
+    "13": {"region":"동부","theme":"자연·풍경"},
+    "14": {"region":"중산간·한라산","theme":"자연·풍경"}
+  }
+}

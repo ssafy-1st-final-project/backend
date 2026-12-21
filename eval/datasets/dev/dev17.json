@@ -1,0 +1,77 @@
+{
+  "id": "dev17",
+  "title": "현무암과 숲 체험",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 3,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"여기서 120분 동안 관람","placeId":2819599,"placeName":"고배기동산","address":"제주특별자치도 서귀포시 안덕면 광평리","lclsCode":"NA010200","contentTypeId":"12"},
+    {"cardId":2,"category":"체험","nameDesc":"오전 또는 오후","placeId":128444,"placeName":"낙천아홉굿마을","address":"제주특별자치도 제주시 한경면 낙수로 97","lclsCode":"EX030100","contentTypeId":"12"},
+    {"cardId":3,"category":"관광지","nameDesc":"체력이 남으면 오름도 가자","placeId":1885754,"placeName":"가시오름","address":"제주 서귀포시 대정읍 동일리 1706","lclsCode":"NA010100","contentTypeId":"12"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"저녁에 먹자","placeId":2847823,"placeName":"달팽이식당","address":"제주특별자치도 서귀포시 안덕면 일주서로 1322-1","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"여긴 빼고 싶다","placeId":2861390,"placeName":"그레이그로브","address":"제주특별자치도 서귀포시 안덕면 형제해안로 70","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":6,"category":"쇼핑","nameDesc":"동문시장에서 기념품","placeId":null},
+    {"cardId":7,"category":"기타","nameDesc":"서귀포 맛집","placeId":null},
+    {"cardId":8,"category":"체험","nameDesc":"우도에서 스노클링","placeId":null},
+    {"cardId":9,"category":"관광지","nameDesc":"한라산 등산","placeId":null},
+    {"cardId":10,"category":"숙소","nameDesc":"제주공항 주변 호텔","placeId":null},
+    {"cardId":11,"category":"관광지","nameDesc":"금능 바다 풍경","placeId":null},
+    {"cardId":12,"category":"관광지","nameDesc":"이중섭거리 전시","placeId":null},
+    {"cardId":13,"category":"기타","nameDesc":"사진에 있는 곳","placeId":null},
+    {"cardId":14,"category":"음식·카페","nameDesc":"영실 국밥집","placeId":null},
+    {"cardId":15,"category":"체험","nameDesc":null,"placeId":null},
+    {"cardId":16,"category":"기타","nameDesc":"제주 시내 어디였더라","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 3076467,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":2819599,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"체험","placeId":128444,"hours":{"2027-04-05":[{"start":"09:00","end":"17:00"}],"2027-04-06":[{"start":"09:00","end":"17:00"}]}},
+      {"cardId":3,"category":"관광지","placeId":1885754,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2847823,"hours":{"2027-04-05":[{"start":"11:00","end":"15:50"}],"2027-04-06":[{"start":"11:00","end":"15:50"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":2861390,"hours":{"2027-04-05":[],"2027-04-06":[{"start":"12:00","end":"18:00"}]}},
+      {"cardId":6,"category":"쇼핑","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "128444": {"1885754":19,"2819599":30,"2847823":31,"2861390":27,"3076467":24},
+      "1885754": {"128444":19,"2819599":33,"2847823":25,"2861390":12,"3076467":12},
+      "2819599": {"128444":30,"1885754":33,"2847823":15,"2861390":29,"3076467":24},
+      "2847823": {"128444":31,"1885754":25,"2819599":15,"2861390":17,"3076467":13},
+      "2861390": {"128444":27,"1885754":12,"2819599":29,"2847823":17,"3076467":6},
+      "3076467": {"128444":24,"1885754":12,"2819599":24,"2847823":13,"2861390":6}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"DURATION","cardId":1,"params":{"minutes":120},"sourceSpan":"120분"},
+      {"type":"UNSUPPORTED","cardId":2,"params":{},"sourceSpan":"오전 또는 오후"},
+      {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁에 먹자"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:24","departAt":"11:24","travelMin":24},{"cardId":2,"arriveAt":"11:54","departAt":"13:24","travelMin":30}],"returnTravelMin":24},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:12","departAt":"10:12","travelMin":12},{"cardId":4,"arriveAt":"11:00","departAt":"12:00","travelMin":25},{"cardId":5,"arriveAt":"12:17","departAt":"13:17","travelMin":17}],"returnTravelMin":6}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"동문시장"},
+      {"cardId":7,"axis":"REGION","key":"남부","sourceSpan":"서귀포"},
+      {"cardId":7,"axis":"THEME","key":"맛집","sourceSpan":"맛집"},
+      {"cardId":8,"axis":"REGION","key":"동부","sourceSpan":"우도"},
+      {"cardId":9,"axis":"REGION","key":"중산간·한라산","sourceSpan":"한라산"},
+      {"cardId":9,"axis":"THEME","key":"자연·풍경","sourceSpan":"등산"},
+      {"cardId":10,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주공항"},
+      {"cardId":11,"axis":"REGION","key":"서부","sourceSpan":"금능"},
+      {"cardId":12,"axis":"THEME","key":"문화·역사","sourceSpan":"전시"},
+      {"cardId":14,"axis":"THEME","key":"맛집","sourceSpan":"국밥"}
+    ]
+  }
+}

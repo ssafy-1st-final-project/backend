@@ -1,0 +1,71 @@
+{
+  "id": "dev01",
+  "title": "제주시 유적과 바닷길",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 2,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"용두암 꼭 75분 관람","placeId":228853,"placeName":"용두암","address":"제주특별자치도 제주시 용두암길 15 (용담이동)","lclsCode":"NA020800","contentTypeId":"12"},
+    {"cardId":2,"category":"음식·카페","nameDesc":"여기서 점심 식사","placeId":4083815,"placeName":"고국수","address":"제주특별자치도 제주시 용문로14길 4 (용담이동)","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":3,"category":"관광지","nameDesc":"둘째 날에 가자","placeId":126460,"placeName":"관덕정(제주)","address":"제주특별자치도 제주시 관덕로 19","lclsCode":"HS010100","contentTypeId":"12"},
+    {"cardId":4,"category":"관광지","nameDesc":"무지개해안도로 풍경","placeId":2794676,"placeName":"도두동 무지개해안도로","address":"제주 제주시 도두일동 1734","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"제주시청 근처 국밥","placeId":null},
+    {"cardId":6,"category":"관광지","nameDesc":"성산일출봉 산책","placeId":null},
+    {"cardId":7,"category":"기타","nameDesc":"제주","placeId":null},
+    {"cardId":8,"category":"쇼핑","nameDesc":"동문시장에서 기념품","placeId":null},
+    {"cardId":9,"category":"숙소","nameDesc":"함덕 숙소","placeId":null},
+    {"cardId":10,"category":"음식·카페","nameDesc":null,"placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"애월 바다 전망 카페","placeId":null},
+    {"cardId":12,"category":"쇼핑","nameDesc":"매일올레시장에서 장보기","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 2876795,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":228853,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"음식·카페","placeId":4083815,"hours":{"2027-04-05":[{"start":"09:00","end":"15:30"},{"start":"17:00","end":"20:30"}],"2027-04-06":[{"start":"09:00","end":"15:30"},{"start":"17:00","end":"20:30"}]}},
+      {"cardId":3,"category":"관광지","placeId":126460,"hours":{"2027-04-05":[{"start":"09:00","end":"18:00"}],"2027-04-06":[{"start":"09:00","end":"18:00"}]}},
+      {"cardId":4,"category":"관광지","placeId":2794676,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "126460": {"228853":2,"2794676":10,"2876795":10,"4083815":3},
+      "228853": {"126460":2,"2794676":8,"2876795":9,"4083815":2},
+      "2794676": {"126460":10,"228853":8,"2876795":6,"4083815":7},
+      "2876795": {"126460":10,"228853":9,"2794676":6,"4083815":8},
+      "4083815": {"126460":3,"228853":2,"2794676":7,"2876795":8}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"DURATION","cardId":1,"params":{"minutes":75},"sourceSpan":"75분"},
+      {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
+      {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"},
+      {"type":"DAY_PIN","cardId":3,"params":{"day":2},"sourceSpan":"둘째 날"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:09","departAt":"10:24","travelMin":9},{"cardId":2,"arriveAt":"11:00","departAt":"12:00","travelMin":2}],"returnTravelMin":8},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:10","departAt":"10:10","travelMin":10},{"cardId":4,"arriveAt":"10:20","departAt":"11:20","travelMin":10}],"returnTravelMin":6}
+    ],
+    "exclusions": [
+      {"cardId":5,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":5,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시청"},
+      {"cardId":5,"axis":"THEME","key":"맛집","sourceSpan":"국밥"},
+      {"cardId":6,"axis":"REGION","key":"동부","sourceSpan":"성산일출봉"},
+      {"cardId":6,"axis":"THEME","key":"자연·풍경","sourceSpan":"산책"},
+      {"cardId":8,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"동문시장"},
+      {"cardId":9,"axis":"REGION","key":"동부","sourceSpan":"함덕"},
+      {"cardId":11,"axis":"REGION","key":"서부","sourceSpan":"애월"},
+      {"cardId":11,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":12,"axis":"REGION","key":"남부","sourceSpan":"매일올레시장"}
+    ]
+  }
+}
