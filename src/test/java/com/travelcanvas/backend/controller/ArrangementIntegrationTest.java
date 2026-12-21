@@ -29,6 +29,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -144,6 +145,12 @@ class ArrangementIntegrationTest {
                 """, Long.class)).isEqualTo(2);
     }
 
+    @AfterTransaction
+    void removeCallLogsCommittedByBatchWorkers() {
+        // 병렬 호출의 장부는 테스트 스레드 트랜잭션과 별도로 커밋된다.
+        jdbc.update("DELETE FROM ai_call_log WHERE board_id = 301 AND purpose = 'ARRANGE' AND model = 'test-model'");
+    }
+
     @Test
     void laysOutThirtyActiveCardsWithoutOmissionsOrOverlappingTargets() throws Exception {
         jdbc.update("""
@@ -160,6 +167,9 @@ class ArrangementIntegrationTest {
         assertTrace(response.getHeader("X-Trace-Id"), StatusCode.UNSET, "AI");
         var body = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
         assertThat(body.groups()).extracting(ArrangementResponse.Group::cardCount).containsExactly(2, 26, 2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301 AND status = 'SUCCESS' AND trace_id = ?
+                """, Long.class, response.getHeader("X-Trace-Id"))).isEqualTo(3);
         assertThat(body.items()).hasSize(30);
         assertThat(body.items()).extracting(ArrangementResponse.Item::cardId).doesNotHaveDuplicates()
                 .doesNotContain(335L);

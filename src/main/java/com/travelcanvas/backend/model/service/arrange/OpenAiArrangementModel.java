@@ -1,5 +1,7 @@
 package com.travelcanvas.backend.model.service.arrange;
 
+import java.time.Duration;
+
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 
 final class OpenAiArrangementModel implements ArrangementModel {
@@ -7,7 +9,7 @@ final class OpenAiArrangementModel implements ArrangementModel {
     private final StructuredChatClient client;
 
     OpenAiArrangementModel(String key, String baseUrl, String model, String schema) {
-        client = new StructuredChatClient(key, baseUrl, model, schema, MAX_OUTPUT);
+        client = new StructuredChatClient(key, baseUrl, model, schema, MAX_OUTPUT, Duration.ofSeconds(10));
     }
 
     @Override
