@@ -1,0 +1,64 @@
+package com.travelcanvas.backend.model.service.benchmark;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.TreeMap;
+
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+
+record BenchmarkVersion(String gitCommit, String methodHash, String standardsHash, String promptHash) {
+    /** 패키지 실행 시에도 클래스와 기준·프롬프트 리소스의 실제 바이트를 추적한다. */
+    static BenchmarkVersion current() throws IOException {
+        var commit = System.getenv("GIT_COMMIT");
+        if (commit == null || !commit.matches("[a-f0-9]{40}")) {
+            commit = git("rev-parse", "HEAD");
+            if (!git("status", "--porcelain", "--", "src", "pom.xml", "eval/datasets/dev",
+                    "eval/standards").isEmpty()) {
+                commit += "-dirty";
+            }
+        }
+        return new BenchmarkVersion(commit, hash("com/travelcanvas/backend/model/service/", "**/*.class"),
+                hash("eval/standards/", "*.json"), hash("prompts/", "*"));
+    }
+
+    private static String git(String... args) throws IOException {
+        var builder = new ProcessBuilder("git").redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.command().addAll(java.util.List.of(args));
+        var process = builder.start();
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+        try {
+            if (process.waitFor() != 0) {
+                throw new IOException("Git 버전 확인 실패");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IOException(ex);
+        }
+        return output;
+    }
+
+    private static String hash(String folder, String pattern) throws IOException {
+        var resolver = new PathMatchingResourcePatternResolver();
+        var entries = new TreeMap<String, byte[]>();
+        for (var resource : resolver.getResources("classpath*:" + folder + pattern)) {
+            var path = resource.getURL().toString();
+            entries.put(path.substring(path.lastIndexOf(folder)), resource.getContentAsByteArray());
+        }
+        if (entries.isEmpty()) {
+            throw new IOException("평가 기준을 확인할 수 없습니다.");
+        }
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            entries.forEach((path, value) -> {
+                digest.update(path.getBytes(StandardCharsets.UTF_8));
+                digest.update(value);
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+}
