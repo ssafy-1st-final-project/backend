@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.api.common.Attributes;
@@ -28,21 +29,35 @@ class AiTracingConfig {
     /** 키가 없거나 테스트 중이면 전송기를 생성하지 않는다. 인증 정보는 지정된 클라우드로만 보낸다. */
     @Bean
     AiTracing aiTracing(Environment env) {
-        String publicKey = setting(env, "LANGFUSE_PUBLIC_KEY", "");
-        String secretKey = setting(env, "LANGFUSE_SECRET_KEY", "");
-        String base = setting(env, "LANGFUSE_BASE_URL", DEFAULT_BASE).replaceFirst("/$", "");
-        if (env.matchesProfiles("test-db") || publicKey.isBlank() || secretKey.isBlank()
-                || !CLOUD_HOSTS.contains(base)) {
+        var settings = new Settings(env::getProperty);
+        if (env.matchesProfiles("test-db") || !settings.enabled()) {
             log.info("Langfuse export disabled. Issuing local trace IDs only.");
             return AiTracing.local(AiTracingConfig::setTraceHeader);
         }
-        log.info("Langfuse export enabled for {}", base);
-        return exporting(base, publicKey, secretKey);
+        log.info("Langfuse export enabled for {}", settings.base);
+        return exporting(settings.base, settings.publicKey, settings.secretKey);
+    }
+
+    /** 서버 추적과 평가 점수 전송에 동일한 키 검사와 리전 허용 목록을 적용한다. */
+    static final class Settings {
+        final String publicKey;
+        final String secretKey;
+        final String base;
+
+        Settings(Function<String, String> read) {
+            publicKey = setting(read.apply("LANGFUSE_PUBLIC_KEY"), "");
+            secretKey = setting(read.apply("LANGFUSE_SECRET_KEY"), "");
+            base = setting(read.apply("LANGFUSE_BASE_URL"), DEFAULT_BASE).replaceFirst("/$", "");
+        }
+
+        boolean enabled() {
+            return !publicKey.isBlank() && !secretKey.isBlank() && CLOUD_HOSTS.contains(base);
+        }
     }
 
     /** Spring Properties에서는 Langfuse 발급 화면의 따옴표가 값에 포함된다. */
-    private static String setting(Environment env, String key, String fallback) {
-        String value = env.getProperty(key, fallback).strip();
+    private static String setting(String raw, String fallback) {
+        String value = raw == null ? fallback : raw.strip();
         if (value.length() >= 2 && (value.startsWith("\"") && value.endsWith("\"")
                 || value.startsWith("'") && value.endsWith("'"))) {
             return value.substring(1, value.length() - 1).strip();
