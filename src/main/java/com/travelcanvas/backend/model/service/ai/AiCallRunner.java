@@ -16,16 +16,21 @@ import tools.jackson.core.JacksonException;
 
 @RequiredArgsConstructor
 public final class AiCallRunner {
-    private final AiCallMapper calls;
+    private final AiBudgetLedger ledger;
     private final AiProvider provider;
     private final BigDecimal limit;
+
+    /** DB를 사용하지 않는 고정 응답 단위 테스트가 메모리 매퍼를 주입하는 경로다. */
+    public AiCallRunner(AiCallMapper calls, AiProvider provider, BigDecimal limit) {
+        this(new AiBudgetLedger(calls), provider, limit);
+    }
 
     public AiProvider provider() {
         return provider;
     }
 
     public BigDecimal remaining() {
-        return limit.subtract(calls.totalCost(provider.name()));
+        return limit.subtract(ledger.totalCost(provider.name()));
     }
 
     public record Request(long boardId, String purpose, AiModel model, String file, String hash,
@@ -84,22 +89,18 @@ public final class AiCallRunner {
             // 시간 초과 등 사용량이 불명확하면 이미 과금됐을 수 있어 예약액을 유지한다.
             BigDecimal amount = input > 0 && output > 0 ? provider.cost(input, output) : call.getCost();
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-            calls.complete(call.getId(), input, output, amount, elapsed, status);
+            ledger.complete(call.getId(), input, output, amount, elapsed, status);
         }
     }
 
-    /** 단일 서버에서 정리와 해석이 동시에 실행될 때도 진행 중인 예약액까지 합산한다. */
-    private synchronized Call reserve(Request request, Trace trace) {
+    /** 입력 바이트와 최대 출력으로 먼저 예약하고 사용량을 확인한 뒤 실제 추정액으로 바꾼다. */
+    private Call reserve(Request request, Trace trace) {
         int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
         BigDecimal reserved = provider.cost(bytes + 512, request.maxOutput());
-        if (calls.totalCost(provider.name()).add(reserved).compareTo(limit) > 0) {
-            return null;
-        }
         var call = new Call(request.boardId(), request.purpose(), provider.name(), request.model().name(),
                 request.file(), request.hash(),
                 reserved, trace.traceId());
         call.setRunId(trace.runId());
-        calls.reserve(call);
-        return call;
+        return ledger.reserve(call, limit) ? call : null;
     }
 }

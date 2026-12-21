@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.util.Locale;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
+import com.travelcanvas.backend.model.service.ai.AiBudgetLedger;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
@@ -37,12 +38,17 @@ class AiModelConfig {
     }
 
     @Bean
-    AiCallRunner aiCallRunner(AiCallMapper calls) {
+    AiBudgetLedger aiBudgetLedger(AiCallMapper calls) {
+        return new AiBudgetLedger(calls);
+    }
+
+    @Bean
+    AiCallRunner aiCallRunner(AiBudgetLedger ledger) {
         String budget = switch (provider) {
             case GMS -> env.getProperty("GMS_BUDGET_CREDITS", "25000");
             case OPENAI -> env.getProperty("AI_BUDGET_USD", "15");
         };
-        return new AiCallRunner(calls, provider, new BigDecimal(budget));
+        return new AiCallRunner(ledger, provider, new BigDecimal(budget));
     }
 
     /** 스위치와 키가 모두 준비된 경우에만 서비스와 평가 모델을 등록한다. */

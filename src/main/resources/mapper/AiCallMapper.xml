@@ -3,7 +3,10 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travelcanvas.backend.model.dao.AiCallMapper">
-    <select id="totalCost" resultType="java.math.BigDecimal">
+    <select id="lockProvider" resultType="int" flushCache="true" useCache="false">
+        SELECT 1 FROM ai_budget_lock WHERE provider = #{provider} FOR UPDATE
+    </select>
+    <select id="totalCost" resultType="java.math.BigDecimal" flushCache="true" useCache="false">
         SELECT COALESCE(SUM(CASE WHEN provider = 'GMS' THEN est_cost_credits ELSE est_cost_usd END), 0)
         FROM ai_call_log
         WHERE provider = #{provider}
