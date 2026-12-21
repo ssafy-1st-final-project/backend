@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.service.tracing;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
@@ -93,6 +94,10 @@ public final class AiTracing implements AutoCloseable {
             this.metadata = metadata;
             this.source = source;
             onTrace.accept(traceId());
+        }
+
+        public String runId() {
+            return metadata.get(AttributeKey.stringKey("langfuse.trace.metadata.run_id"));
         }
 
         public Step step(String name) {

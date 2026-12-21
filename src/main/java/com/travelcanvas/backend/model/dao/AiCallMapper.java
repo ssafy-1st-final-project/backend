@@ -21,6 +21,7 @@ public interface AiCallMapper {
     @RequiredArgsConstructor
     class Call {
         @Setter private Long id;
+        @Setter private String runId;
         private final long boardId;
         private final String purpose;
         private final String provider;

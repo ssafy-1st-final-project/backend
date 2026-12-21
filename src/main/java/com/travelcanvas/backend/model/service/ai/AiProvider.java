@@ -16,7 +16,7 @@ public enum AiProvider {
     private final long inputRate;
     private final long outputRate;
 
-    BigDecimal cost(int input, int output) {
+    public BigDecimal cost(int input, int output) {
         return BigDecimal.valueOf(inputRate * input + outputRate * output, 6);
     }
 }

@@ -20,6 +20,14 @@ public final class AiCallRunner {
     private final AiProvider provider;
     private final BigDecimal limit;
 
+    public AiProvider provider() {
+        return provider;
+    }
+
+    public BigDecimal remaining() {
+        return limit.subtract(calls.totalCost(provider.name()));
+    }
+
     public record Request(long boardId, String purpose, AiModel model, String file, String hash,
                           String system, String schema, int maxOutput, String input) {
         @Override
@@ -38,7 +46,7 @@ public final class AiCallRunner {
 
     /** 같은 호출의 검증 단계에만 폐기 사유와 건수를 기록한다. */
     public <T> Result<T> run(Trace trace, Request request, BiFunction<String, Step, T> validate) {
-        var call = reserve(request, trace.traceId());
+        var call = reserve(request, trace);
         if (call == null) {
             trace.fail(Failure.BUDGET_BLOCKED);
             return new Result<>(null, "BUDGET_BLOCKED");
@@ -81,7 +89,7 @@ public final class AiCallRunner {
     }
 
     /** 단일 서버에서 정리와 해석이 동시에 실행될 때도 진행 중인 예약액까지 합산한다. */
-    private synchronized Call reserve(Request request, String traceId) {
+    private synchronized Call reserve(Request request, Trace trace) {
         int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
         BigDecimal reserved = provider.cost(bytes + 512, request.maxOutput());
         if (calls.totalCost(provider.name()).add(reserved).compareTo(limit) > 0) {
@@ -89,7 +97,8 @@ public final class AiCallRunner {
         }
         var call = new Call(request.boardId(), request.purpose(), provider.name(), request.model().name(),
                 request.file(), request.hash(),
-                reserved, traceId);
+                reserved, trace.traceId());
+        call.setRunId(trace.runId());
         calls.reserve(call);
         return call;
     }
