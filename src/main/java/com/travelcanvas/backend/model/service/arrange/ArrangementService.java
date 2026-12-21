@@ -1,10 +1,12 @@
 package com.travelcanvas.backend.model.service.arrange;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import com.travelcanvas.backend.exception.ArrangementException;
 import com.travelcanvas.backend.exception.ArrangementException.Reason;
 import com.travelcanvas.backend.model.dao.ArrangementMapper;
+import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Preview;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.PreviewRow;
 import com.travelcanvas.backend.model.dao.BoardMapper;
@@ -13,6 +15,7 @@ import com.travelcanvas.backend.model.dto.arrange.ArrangementApplyResponse;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
 import com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent;
 import com.travelcanvas.backend.model.service.board.BoardLayout;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,7 @@ public class ArrangementService {
     private final BoardMemberMapper members;
     private final ArrangementMapper arrangements;
     private final ArrangementClassifier classifier;
+    private final AiTracing tracing;
     private final JejuRules rules;
     private final BoardLayout boardLayout;
     private final TransactionTemplate transactions;
@@ -42,7 +46,24 @@ public class ArrangementService {
         if (cards.isEmpty()) {
             throw new ArrangementException(Reason.NO_CARDS);
         }
-        var result = classifier.classify(boardId, cards);
+        var trace = tracing.start("arrange");
+        try {
+            var result = classifier.classify(boardId, cards, trace);
+            var response = savePreview(boardId, userId, axis, cards, result);
+            trace.outcome(result.mode());
+            return response;
+        } catch (RuntimeException failure) {
+            trace.fail();
+            trace.outcome(failure instanceof ArrangementException error ? error.getReason().name() : "FAILED");
+            throw failure;
+        } finally {
+            trace.close();
+        }
+    }
+
+    /** 배치 계산을 마친 뒤 저장 트랜잭션에서 보드 상태와 권한을 다시 검사한다. */
+    private ArrangementResponse savePreview(long boardId, long userId, String axis, List<Card> cards,
+                                            ArrangementClassifier.Result result) {
         var keys = new ArrayList<>(rules.options(axis).keySet());
         keys.add(JejuRules.UNKNOWN);
         var layout = boardLayout.preview(axis, keys, cards, result.labels());

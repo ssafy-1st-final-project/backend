@@ -366,6 +366,7 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 
 | 관찰할 단계 | 확인할 내용 |
 | --- | --- |
+| `arrange` | 정리 미리보기를 저장하면 `outcome`에 `AI` 또는 `RULE_ONLY`를 기록합니다. 저장 전 권한 상실은 `BOARD_FORBIDDEN`, 보드 삭제는 `NOT_FOUND`, 그 밖의 처리 실패는 `FAILED`로 표시합니다. |
 | `plan` | 조건 저장까지 마친 결과를 `outcome`에 기록합니다. 저장 전 조건 변경은 `CANDIDATE_SET_STALE`, 권한 상실은 `BOARD_FORBIDDEN`으로 표시합니다. 입력 후보 수는 `candidate_count`입니다. `NO_TEXT`는 설명이 없는 경우, `AI_DISABLED`는 모델이 꺼진 경우입니다. |
 | `INTERPRET` → `validate` | 시도별 모델·토큰과 `proposed_count`, `accepted_count`를 확인합니다. 카테고리 기본값과 사용자 수정은 이 수에 포함하지 않습니다. |
 | `validate` | `proposed_must_visit`이 0이면 그 응답에 필수 방문 제안이 없었습니다. 제안보다 `accepted_must_visit`이 작으면 검증에서 제외됐습니다. 폐기 사유는 전체 조건 기준으로 `rejected_missing_card`, `rejected_evidence`, `rejected_range`, `rejected_duplicate`, `rejected_schema`에 집계합니다. 정상적인 빈 배열은 0건으로 기록합니다. JSON이 잘리거나 최상위 구조가 잘못되면 건수를 생략하며 `INVALID_OUTPUT`과 재시도 기록을 확인할 수 있습니다. 배열 안의 항목이 스키마를 위반하면 전체 제안 수를 `rejected_schema`에 기록합니다. |
@@ -376,7 +377,7 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 로컬에서 다음 명령으로 브라우저 응답 헤더 연결, 검증·솔버 집계, 원문 차단과 수신기 오류 처리를 검사합니다.
 
 ```powershell
-.\mvnw.cmd "-Dtest=AiTracingConfigTest,AiTracingTest,ConstraintInterpreterTest,ConstraintIntegrationTest,ItineraryIntegrationTest,SwaggerIntegrationTest" test
+.\mvnw.cmd "-Dtest=AiTracingConfigTest,AiTracingTest,ArrangementClassifierTest,ArrangementIntegrationTest,ConstraintInterpreterTest,ConstraintIntegrationTest,ItineraryIntegrationTest,SwaggerIntegrationTest" test
 ```
 
 ## A0 일정 생성과 독립 채점 (WBS 6.1)

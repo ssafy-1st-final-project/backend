@@ -45,14 +45,20 @@ class ArrangementClassifierTest {
             return null;
         }).when(calls).reserve(any());
         classifier = new ArrangementClassifier(rules, Optional.of(model), prompt,
-                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), AiTracing.local(), json);
+                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json);
+    }
+
+    private ArrangementClassifier.Result classify(List<Card> cards) {
+        try (var tracing = AiTracing.local(); var trace = tracing.start("arrange")) {
+            return classifier.classify(301, cards, trace);
+        }
     }
 
     @Test
     void requestsRegionForGenericTextWhileKeepingRuleBasedTheme() {
         when(model.call(anyString(), anyString())).thenReturn(new Answer("{\"assignments\":[]}", 10, 5));
 
-        var result = classifier.classify(301, List.of(card(1, "숙소", "제주 호텔"), card(2, "숙소", "  ")));
+        var result = classify(List.of(card(1, "숙소", "제주 호텔"), card(2, "숙소", "  ")));
 
         var input = ArgumentCaptor.forClass(String.class);
         verify(model).call(anyString(), input.capture());
@@ -83,7 +89,7 @@ class ArrangementClassifierTest {
                  {"cardId":5,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
                  {"cardId":99,"axis":"REGION","key":"동부","sourceSpan":"성산"}]}
                 """, 100, 50));
-        var result = classifier.classify(301, cards);
+        var result = classify(cards);
         var labels = result.labels();
         assertThat(labels).containsOnlyKeys(1L, 2L, 3L, 4L, 5L);
         assertThat(labels.get(1L).region().key()).isEqualTo("동부");
@@ -111,7 +117,7 @@ class ArrangementClassifierTest {
                  {"cardId":2,"axis":"REGION","key":"남부","sourceSpan":"예쁜 서귀포 카페"}]}
                 """, 50, 20));
 
-        var labels = classifier.classify(301, cards).labels();
+        var labels = classify(cards).labels();
         for (var card : cards) {
             var region = labels.get(card.cardId()).region();
             assertThat(region.key()).isEqualTo("남부");
@@ -123,7 +129,7 @@ class ArrangementClassifierTest {
     @Test
     void blocksCallsWhenRemainingBudgetCannotCoverTheReservation() {
         when(calls.totalCost("OPENAI")).thenReturn(new BigDecimal("0.999"));
-        var result = classifier.classify(301, List.of(card(1, "숙소", "성산 호텔")));
+        var result = classify(List.of(card(1, "숙소", "성산 호텔")));
         assertThat(result.mode()).isEqualTo("RULE_ONLY");
         assertThat(result.labels().get(1L).theme().key()).isEqualTo("숙박");
         verify(model, never()).call(anyString(), anyString());
@@ -135,7 +141,7 @@ class ArrangementClassifierTest {
         when(model.call(anyString(), anyString())).thenThrow(new IllegalStateException("timeout"))
                 .thenReturn(new Answer("{\"assignments\":[{}]}", 10, 1));
         for (int i = 0; i < 2; i++) {
-            var result = classifier.classify(301, List.of(card(1, "체험", "성산 카페")));
+            var result = classify(List.of(card(1, "체험", "성산 카페")));
             assertThat(result.mode()).isEqualTo("RULE_ONLY");
             assertThat(result.labels().get(1L).theme().key()).isEqualTo("체험·액티비티");
             assertThat(result.labels().get(1L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
