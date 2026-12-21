@@ -116,6 +116,39 @@ class ItineraryPlannerTest {
         assertThat(shortTrip.score()).isEqualTo(new Score(0, 0, -183));
     }
 
+    @ParameterizedTest
+    @CsvSource({"1,2,3", "2,1,3", "1,3,2", "2,3,1", "3,1,2", "3,2,1"})
+    void prioritizesOneRequiredVisitOverTwoOptionalStopsInAnyCreationOrder(long first, long second, long third) {
+        var hours = Map.of(DATE, List.of(window("09:00", "18:00")));
+        var places = List.of(first, second, third);
+        var cards = new ArrayList<Candidate>();
+        for (long place : places) {
+            cards.add(new Candidate(cards.size() + 1, place == 3 ? "관광지" : "기타", place, hours));
+        }
+        // 공항(0), 용두암(1), 관덕정(2), 귤림서원(3) 사이의 근사 이동시간을 분 단위로 고정한다.
+        var travel = Map.of(
+                0L, Map.of(1L, 5, 2L, 6, 3L, 7),
+                1L, Map.of(0L, 5, 2L, 2, 3L, 4),
+                2L, Map.of(0L, 6, 1L, 2, 3L, 2),
+                3L, Map.of(0L, 7, 1L, 4, 2L, 2));
+        var trip = new Trip(DATE, 1, window("09:00", "10:30"), 0, cards, travel);
+        long required = places.indexOf(3L) + 1;
+
+        List<VisitRule> rules = List.of(new Priority(1, required, Preference.MUST_VISIT));
+        var result = checked(trip, rules, Map.of());
+
+        var day = result.days().getFirst();
+        assertThat(day.stops()).containsExactly(new Stop(required, LocalTime.of(9, 7), LocalTime.of(10, 7), 7));
+        assertThat(day.returnTravelMin()).isEqualTo(7);
+        assertThat(result.score().medium()).isZero();
+
+        // 귤림서원에서 복귀할 시간이 1분 모자라면 나머지 두 곳을 방문할 수 있다.
+        var shorter = new Trip(DATE, 1, window("09:00", "10:13"), 0, cards, travel);
+        var limited = checked(shorter, rules, Map.of());
+        assertThat(limited.exclusions()).containsExactly(new Exclusion(required, Reason.NO_TIME));
+        assertThat(limited.score().medium()).isEqualTo(-1);
+    }
+
     @Test
     void impossibleRequiredVisitRemainsAnExclusionWithMediumPenalty() {
         List<VisitRule> rules = List.of(new Priority(1, 1, Preference.MUST_VISIT), hours(2, 1, "17:00", "21:00"));
