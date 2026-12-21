@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Assignment;
@@ -25,6 +27,9 @@ import static com.travelcanvas.backend.model.service.arrange.JejuRules.UNKNOWN;
 @Service
 @RequiredArgsConstructor
 public class ArrangementClassifier {
+    private static final int BATCH_SIZE = 10;
+    private static final int MAX_PARALLEL_CALLS = 3;
+
     private final JejuRules rules;
     private final Optional<ArrangementModel> model;
     private final ArrangementPrompt prompt;
@@ -45,20 +50,52 @@ public class ArrangementClassifier {
             classifyByRules(cards, baseline, inputs);
         }
         if (model.isPresent() && !inputs.isEmpty()) {
-            var activeModel = model.orElseThrow();
-            var request = new AiCallRunner.Request(boardId, "ARRANGE", activeModel, ArrangementPrompt.FILE,
-                    prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
-                    json.writeValueAsString(inputs.values()));
-            var result = calls.run(trace, request, raw -> validate(raw, inputs));
+            var result = classifyInputs(boardId, inputs, trace);
             var accepted = result.value();
             if (accepted != null) {
                 baseline.replaceAll((id, labels) -> new Labels(
                         accepted.getOrDefault(new Slot(id, REGION), labels.region()),
                         accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
-                return new Result(baseline, "AI", activeModel.name(), prompt.hash);
+                return new Result(baseline, "AI", model.orElseThrow().name(), prompt.hash);
             }
         }
         return new Result(baseline, "RULE_ONLY", null, null);
+    }
+
+    /** 카드끼리 참조하지 않는 정리만 나눈다. 한 묶음이라도 실패하면 전체에 규칙을 적용한다. */
+    private AiCallRunner.Result<Map<Slot, Assignment>> classifyInputs(long boardId, Map<Long, Input> inputs,
+                                                                     AiTracing.Trace trace) {
+        if (inputs.size() <= BATCH_SIZE) {
+            return requestBatch(boardId, inputs, trace);
+        }
+        var cards = List.copyOf(inputs.values());
+        var accepted = new HashMap<Slot, Assignment>();
+        try (var executor = Executors.newFixedThreadPool(MAX_PARALLEL_CALLS, Thread.ofVirtual().factory())) {
+            var requests = new ArrayList<CompletableFuture<AiCallRunner.Result<Map<Slot, Assignment>>>>();
+            for (int start = 0; start < cards.size(); start += BATCH_SIZE) {
+                var batch = new LinkedHashMap<Long, Input>();
+                for (var card : cards.subList(start, Math.min(start + BATCH_SIZE, cards.size()))) {
+                    batch.put(card.cardId(), card);
+                }
+                requests.add(CompletableFuture.supplyAsync(() -> requestBatch(boardId, batch, trace), executor));
+            }
+            for (var request : requests) {
+                var result = request.join();
+                if (result.value() == null) {
+                    return result;
+                }
+                accepted.putAll(result.value());
+            }
+        }
+        return new AiCallRunner.Result<>(accepted, null);
+    }
+
+    private AiCallRunner.Result<Map<Slot, Assignment>> requestBatch(long boardId, Map<Long, Input> inputs,
+                                                                  AiTracing.Trace trace) {
+        var request = new AiCallRunner.Request(boardId, "ARRANGE", model.orElseThrow(), ArrangementPrompt.FILE,
+                prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
+                json.writeValueAsString(inputs.values()));
+        return calls.run(trace, request, raw -> validate(raw, inputs));
     }
 
     private void classifyByRules(List<Card> cards, Map<Long, Labels> baseline, Map<Long, Input> inputs) {

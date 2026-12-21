@@ -18,13 +18,14 @@ public final class StructuredChatClient {
     @Getter private final String model;
     private final ChatClient client;
 
-    public StructuredChatClient(String key, String baseUrl, String model, String schema, int maxOutput) {
+    public StructuredChatClient(String key, String baseUrl, String model, String schema, int maxOutput,
+                                Duration timeout) {
         this.model = model;
         var format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA)
                 .jsonSchema(schema).strict(true).build();
         var options = OpenAiChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
                 .model(model).store(false).maxCompletionTokens(maxOutput)
-                .responseFormat(format).timeout(Duration.ofSeconds(8)).maxRetries(0).build();
+                .responseFormat(format).timeout(timeout).maxRetries(0).build();
         client = ChatClient.create(OpenAiChatModel.builder().options(options).build());
     }
 

@@ -1,11 +1,14 @@
 package com.travelcanvas.backend.model.service.constraint;
 
+import java.time.Duration;
+
 import com.travelcanvas.backend.model.service.ai.AiModel;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 
 public interface ConstraintModel extends AiModel {
     static ConstraintModel openAi(String key, String baseUrl, String model, ConstraintPrompt prompt) {
-        var client = new StructuredChatClient(key, baseUrl, model, prompt.schema, ConstraintPrompt.MAX_OUTPUT);
+        var client = new StructuredChatClient(key, baseUrl, model, prompt.schema, ConstraintPrompt.MAX_OUTPUT,
+                Duration.ofSeconds(30));
         return new ConstraintModel() {
             @Override
             public String name() {

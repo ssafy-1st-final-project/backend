@@ -3,6 +3,9 @@ package com.travelcanvas.backend.model.service.arrange;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
@@ -23,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -124,6 +128,73 @@ class ArrangementClassifierTest {
             assertThat(region.origin()).isEqualTo("LLM");
             assertThat(region.sourceSpan()).isEqualTo(card.nameDesc());
         }
+    }
+
+    @Test
+    void classifiesThirtyCardsInThreeParallelBatchesAndIgnoresAssignmentsForOtherBatches() {
+        var started = new CountDownLatch(3);
+        when(model.call(anyString(), anyString())).thenAnswer(invocation -> {
+            started.countDown();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            return batchAnswer(invocation.getArgument(1), false);
+        });
+
+        var result = classify(thirtyCards());
+
+        assertThat(result.mode()).isEqualTo("AI");
+        assertThat(result.labels()).hasSize(30);
+        assertThat(result.labels().values()).allSatisfy(labels -> {
+            assertThat(labels.region().key()).isEqualTo("동부");
+            assertThat(labels.region().origin()).isEqualTo("LLM");
+            assertThat(labels.theme()).isEqualTo(JejuRules.UNCLASSIFIED);
+        });
+        verify(model, times(3)).call(anyString(), anyString());
+        verify(calls, times(3)).reserve(any());
+        verify(calls, times(3)).complete(eq(42L), eq(100), eq(50), any(), anyLong(), eq("SUCCESS"));
+    }
+
+    @Test
+    void discardsAllModelAssignmentsWhenOneOfThreeBatchesFails() {
+        when(model.call(anyString(), anyString()))
+                .thenAnswer(invocation -> batchAnswer(invocation.getArgument(1), true));
+
+        var result = classify(thirtyCards());
+
+        assertThat(result.mode()).isEqualTo("RULE_ONLY");
+        assertThat(result.labels()).hasSize(30);
+        assertThat(result.labels().values()).allSatisfy(labels -> {
+            assertThat(labels.region()).isEqualTo(JejuRules.UNCLASSIFIED);
+            assertThat(labels.theme()).isEqualTo(JejuRules.UNCLASSIFIED);
+        });
+        verify(model, times(3)).call(anyString(), anyString());
+        verify(calls, times(3)).reserve(any());
+        verify(calls, times(2)).complete(eq(42L), eq(100), eq(50), any(), anyLong(), eq("SUCCESS"));
+        verify(calls).complete(eq(42L), eq(0), eq(0), any(), anyLong(), eq("FAILED"));
+    }
+
+    private List<Card> thirtyCards() {
+        return LongStream.rangeClosed(1, 30).mapToObj(id -> card(id, "기타", "성산 카페")).toList();
+    }
+
+    private Answer batchAnswer(String input, boolean failOneBatch) {
+        var ids = json.readTree(input).valueStream().map(row -> row.path("cardId").asLong()).toList();
+        assertThat(ids).hasSize(10);
+        if (failOneBatch && ids.contains(15L)) {
+            throw new IllegalStateException("timeout");
+        }
+        var response = json.createObjectNode();
+        var rows = response.putArray("assignments");
+        for (long id : ids) {
+            rows.addObject().put("cardId", id).put("axis", "REGION")
+                    .put("key", "동부").put("sourceSpan", "성산");
+        }
+        // 같은 보드에서 원문과 테마가 일치해도 다른 묶음의 카드에는 배정할 수 없다.
+        if (ids.contains(1L)) {
+            long other = LongStream.rangeClosed(1, 30).filter(id -> !ids.contains(id)).findFirst().orElseThrow();
+            rows.addObject().put("cardId", other).put("axis", "THEME")
+                    .put("key", "카페·디저트").put("sourceSpan", "카페");
+        }
+        return new Answer(response.toString(), 100, 50);
     }
 
     @Test
