@@ -188,7 +188,7 @@ HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나
 
 보드 이름은 앞뒤 공백을 뺀 뒤 1~40자입니다. 당일 여행은 허용하며, 하루 활동 종료 시간은 시작 시간보다 뒤여야 합니다. 선택 사항인 `lodgingPlaceId`에는 활성 장소 ID를 지정할 수 있습니다. 입력 오류는 `400 ERR_INVALID_TRIP`, 비회원의 상세 조회는 `403 ERR_BOARD_FORBIDDEN`, 없는 보드의 상세 조회는 `404 ERR_NOT_FOUND`를 반환합니다.
 
-Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다. 목록의 멤버 수에는 활성 계정만 셉니다. 상세 조회는 기존 카드의 작성자를 표시할 수 있도록 탈퇴 회원을 `탈퇴한 사용자`로 반환합니다. 일정 확정이 연결되기 전에는 목록의 `confirmed`가 `false`입니다.
+Flyway V4는 기존 보드의 수정 시각을 생성 시각으로 채웁니다. 목록의 멤버 수에는 활성 계정만 셉니다. 상세 조회는 기존 카드의 작성자를 표시할 수 있도록 탈퇴 회원을 `탈퇴한 사용자`로 반환합니다. 보드에 확정한 일정이 하나라도 있으면 `confirmed`가 `true`입니다.
 
 ## 여행 보드 삭제 API
 
@@ -342,6 +342,8 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 보드 멤버가 조건을 확인한 뒤 CSRF 헤더와 함께 `POST /api/v1/candidate-sets/{candidateSetId}/itineraries`를 본문 없이 호출합니다. 해석이 끝난 후보의 최신 활성 조건을 사용하며 모델을 다시 호출하지 않습니다. 성공하면 `201`과 새 초안, 날짜별 방문·복귀 시간, 제외된 카드의 사유 코드와 설명을 반환합니다.
 
 - 보드 멤버가 CSRF 헤더와 함께 `POST /api/v1/itineraries/{itineraryId}/confirm`을 본문 없이 호출하면 초안을 그대로 확정합니다. 같은 요청을 반복해도 `200`과 `{"itineraryId":7,"status":"CONFIRMED"}` 형식으로 응답합니다. 다시 계산하면 새 초안을 만듭니다.
+- `GET /api/v1/boards/{boardId}/confirmed-itineraries`는 보드 멤버에게 확정 이력을 `items` 배열로 반환합니다. 항목에는 `itineraryId`, 최초 확정 시각 `confirmedAt`, 초안 생성 시각 `createdAt`, 방문 수 `visitCount`, 제외 수 `excludedCount`가 있습니다. 확정 이력이 없으면 빈 배열입니다. 최근 확정 순으로 정렬하고, [V14](src/main/resources/db/migration/V14__record_itinerary_confirmation_time.sql) 이전에 확정해 시각을 모르는 일정은 뒤에 생성 역순으로 표시합니다. 같은 확정 요청을 반복해도 순서가 바뀌지 않습니다.
+- `GET /api/v1/boards/{boardId}/confirmed-itineraries/{itineraryId}`는 당시 저장한 결과를 일정 계산 응답 형식과 `CONFIRMED` 상태로 반환합니다. 조회 시 AI나 경로 계산을 호출하지 않습니다. 비멤버는 `403`, 비활성 보드나 해당 보드의 확정본이 아닌 일정은 `404`입니다.
 - 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 조건 등 입력이 바뀌거나 이전 버전에서 만료된 초안을 확정하려 하면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
 - 순서가 없는 방문도 같은 날 양쪽 순서로 모두 배치할 수 없는지, 특정 구간에 필요한 명시적 체류시간이 가용 시간을 넘는지 확인합니다. 이 검사에 기본 체류시간과 영업·활동·이동시간을 포함하지 않습니다. 모든 방문 순서를 탐색하지 않으므로 복잡한 충돌 일부는 개별 제외로 표시될 수 있습니다.
 - [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소와 후보 장소의 좌표를 OSRM Table에 보내 방향별 이동시간을 가져옵니다. 숙소를 비우면 제주국제공항 여객터미널에서 출발하고 돌아옵니다. 초 단위 값은 분 단위로 올림합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.

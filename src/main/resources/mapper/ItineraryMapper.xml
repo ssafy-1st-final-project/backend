@@ -62,7 +62,35 @@
         FOR UPDATE
     </select>
     <update id="confirmDraft">
-        UPDATE itinerary SET status = 'CONFIRMED'
+        UPDATE itinerary SET status = 'CONFIRMED', confirmed_at = CURRENT_TIMESTAMP(6)
         WHERE itinerary_id = #{id} AND status = 'DRAFT'
     </update>
+
+    <sql id="confirmedOnBoard">
+        FROM itinerary i JOIN candidate_set s ON s.candidate_set_id = i.candidate_set_id
+        WHERE s.board_id = #{boardId} AND i.status = 'CONFIRMED'
+    </sql>
+    <select id="confirmedHistory" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Summary">
+        SELECT i.itinerary_id, i.confirmed_at, i.created_at,
+               (SELECT COUNT(*) FROM itinerary_stop t WHERE t.itinerary_id = i.itinerary_id) AS visit_count,
+               (SELECT COUNT(*) FROM itinerary_exclusion e WHERE e.itinerary_id = i.itinerary_id) AS excluded_count
+        <include refid="confirmedOnBoard"/>
+        ORDER BY i.confirmed_at IS NULL, i.confirmed_at DESC, i.created_at DESC, i.itinerary_id DESC
+    </select>
+    <select id="confirmed" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Confirmed">
+        SELECT i.hard_score, i.medium_score, i.soft_score, i.approximate_travel, i.unverified_hours_json
+        <include refid="confirmedOnBoard"/> AND i.itinerary_id = #{id}
+    </select>
+    <select id="days" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Day">
+        SELECT day_no, visit_date, return_travel_min FROM itinerary_day
+        WHERE itinerary_id = #{id} ORDER BY day_no
+    </select>
+    <select id="stops" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Stop">
+        SELECT day_no, seq, card_id, card_snapshot_json, arrive_at, depart_at, travel_min
+        FROM itinerary_stop WHERE itinerary_id = #{id} ORDER BY day_no, seq
+    </select>
+    <select id="exclusions" resultType="com.travelcanvas.backend.model.dao.ItineraryMapper$Exclusion">
+        SELECT card_id, card_snapshot_json, reason_code, template_text
+        FROM itinerary_exclusion WHERE itinerary_id = #{id} ORDER BY card_id
+    </select>
 </mapper>

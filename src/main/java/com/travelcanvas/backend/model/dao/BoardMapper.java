@@ -69,7 +69,7 @@ public interface BoardMapper {
     void deactivateBoardCards(@Param("boardId") long boardId);
 
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,
-                        long memberCount, LocalDateTime updatedAt) {
+                        long memberCount, boolean confirmed, LocalDateTime updatedAt) {
     }
 
     record Board(long boardId, String title, String region, LocalDate startDate, LocalDate endDate,

@@ -138,6 +138,9 @@
                 FROM member m
                 JOIN user_account u ON u.user_id = m.user_id AND u.deleted_at IS NULL
                 WHERE m.board_id = b.board_id) AS member_count,
+               EXISTS (SELECT 1 FROM candidate_set s
+                       JOIN itinerary i ON i.candidate_set_id = s.candidate_set_id
+                       WHERE s.board_id = b.board_id AND i.status = 'CONFIRMED') AS confirmed,
                b.updated_at
         FROM member mine
         JOIN board b ON b.board_id = mine.board_id
