@@ -49,6 +49,7 @@ class ConstraintIntegrationTest {
     private static final String SELECT = "/api/v1/boards/811/candidate-sets";
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
     private static final String EDIT = "/api/v1/constraints/{id}";
+    private static final String SET_CONDITION = "/api/v1/candidate-sets/{setId}/candidates/{cardId}/conditions/{type}";
     private static final String CARDS = "{\"cardIds\":[841,842]}";
     private static final String EVENING = """
             {"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"}
@@ -466,21 +467,46 @@ class ConstraintIntegrationTest {
     }
 
     @Test
-    void categoryDurationIsReadOnlyAndRejectedEditsDoNotChangeTheRevision() throws Exception {
+    void editsCategoryDurationAndUsesItInThePlanWithoutReinterpretation() throws Exception {
         respond(EVENING);
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
         long revision = revision(setId);
-        for (String body : List.of("{\"enabled\":false}", "{\"enabled\":true}", "{\"params\":{\"minutes\":20}}")) {
+        for (String body : List.of("{\"enabled\":false}", "{\"params\":{\"minutes\":0}}",
+                "{\"params\":{\"minutes\":1441}}", "{\"params\":{\"minutes\":20.5}}")) {
             submit(member, patch(EDIT, id).content(body)).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("ERR_VALIDATION"));
         }
         assertThat(revision(setId)).isEqualTo(revision);
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ? AND origin = 'CATEGORY_RULE'
-                AND enabled = TRUE AND source_span IS NULL
-                """, Long.class, id)).isOne();
+        submit(member, patch(EDIT, id).content("{\"params\":{\"minutes\":75}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.origin").value("USER"))
+                .andExpect(jsonPath("$.params.minutes").value(75));
+        assertMarketVisit(setId, "10:15");
+        verify(model, times(1)).call(anyString(), anyString());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(75)));
+        assertThat(durationId(setId)).isEqualTo(id);
+    }
+
+    @Test
+    void editsInterpretedDurationAndKeepsTheEditedValueWithItsEvidence() throws Exception {
+        respond(TWO_HOURS);
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+        long id = durationId(setId);
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        submit(member, patch(EDIT, id).content("{\"params\":{\"minutes\":90}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.params.minutes").value(90))
+                .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.sourceSpan").value("2시간"));
+        assertMarketVisit(setId, "10:30");
+        verify(model, times(1)).call(anyString(), anyString());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)));
+        assertThat(durationId(setId)).isEqualTo(id);
     }
 
     @Test
@@ -563,6 +589,38 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.days[*].stops[*].cardId", contains(842)))
                 .andExpect(jsonPath("$.days[*].stops[*].arriveAt", contains("09:00")))
                 .andExpect(jsonPath("$.days[*].stops[*].departAt", contains(departure)));
+    }
+
+    @Test
+    void schedulesManuallySetDateAndTimeWindowWithoutReinterpretation() throws Exception {
+        respond(EVENING);
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        long setId = select();
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
+
+        submit(member, patch(SET_CONDITION, setId, 842, "DAY_PIN").content("{\"params\":{\"day\":3}}"))
+                .andExpect(status().isBadRequest());
+        submit(member, patch(SET_CONDITION, setId, 842, "DAY_PIN").content("{\"params\":{\"day\":2}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.origin").value("USER"));
+        for (int i = 0; i < 2; i++) {
+            submit(member, patch(SET_CONDITION, setId, 842, "TIME_WINDOW")
+                    .content("{\"params\":{\"start\":\"10:00\",\"end\":\"11:00\"}}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM constraint_item WHERE candidate_set_id = ? AND card_id = 842
+                AND type = 'TIME_WINDOW' AND retired_at IS NULL
+                """, Long.class, setId)).isOne();
+        submit(member, post("/api/v1/candidate-sets/{setId}/itineraries", setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.days[0].stops").isEmpty())
+                .andExpect(jsonPath("$.days[1].stops[0].cardId").value(842))
+                .andExpect(jsonPath("$.days[1].stops[0].arriveAt").value("10:00"));
+        verify(model, times(1)).call(anyString(), anyString());
+
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(2)))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842 && @.type == 'TIME_WINDOW')].params.start",
+                        contains("10:00")));
     }
 
     @Test

@@ -44,9 +44,10 @@ enum ConstraintType {
 
         @Override
         boolean sameProposal(Condition edit, Condition proposal, Input card) {
-            // 규칙 모드의 기본값은 기존에 편집한 명시적 체류시간을 대체하지 않는다.
-            return proposal.sourceSpan() == null
-                    || number(edit.params(), "minutes") == number(proposal.params(), "minutes");
+            // 사용자가 바꾼 분 수와 구분해 원문이 가리키는 체류시간을 비교한다.
+            return edit.sourceSpan() == null || proposal.sourceSpan() == null
+                    || TimeExpression.find(card).stream().anyMatch(expression -> expression.quotedBy(card, edit)
+                    && expression.value().params().equals(proposal.params()));
         }
     },
     ORDER(integer("afterCardId")) {
@@ -74,7 +75,7 @@ enum ConstraintType {
     }
 
     boolean editableParams() {
-        return this == TIME_WINDOW || this == DAY_PIN;
+        return this == TIME_WINDOW || this == DAY_PIN || this == DURATION;
     }
 
     /** 열거값과 빈 매개변수는 스키마 검사가 허용 범위 검사까지 포함한다. */

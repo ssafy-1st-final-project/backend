@@ -21,6 +21,7 @@ import com.travelcanvas.backend.model.dto.constraint.ConstraintResponse;
 import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
 import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
 import com.travelcanvas.backend.model.dto.constraint.UpdateConstraintRequest;
+import com.travelcanvas.backend.model.dto.constraint.UpdateRequiredVisitRequest;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -108,7 +109,7 @@ public class ConstraintService {
         for (var row : edits) {
             var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
                     row.sourceSpan());
-            if (!canKeep(edit, cards, before, generated)) {
+            if (!canKeep(edit, row.enabled(), cards, before, generated)) {
                 retired.add(row.constraintId());
                 continue;
             }
@@ -120,7 +121,8 @@ public class ConstraintService {
                     continue;
                 }
             }
-            proposals.removeIf(p -> edit.sameSubject(p) && type.sameProposal(edit, p, cards.get(edit.cardId())));
+            proposals.removeIf(p -> edit.sameSubject(p)
+                    && (edit.sourceSpan() == null || type.sameProposal(edit, p, cards.get(edit.cardId()))));
         }
         if (!retired.isEmpty()) {
             mapper.retireEdits(setId, retired);
@@ -131,7 +133,8 @@ public class ConstraintService {
     }
 
     /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
-    private boolean canKeep(Condition edit, Map<Long, Input> cards, Snapshot before, List<Condition> generated) {
+    private boolean canKeep(Condition edit, boolean enabled, Map<Long, Input> cards, Snapshot before,
+                            List<Condition> generated) {
         try {
             validator.validateParams(edit.type(), edit.params(), before.tripDays());
         } catch (IllegalArgumentException invalid) {
@@ -139,6 +142,11 @@ public class ConstraintService {
         }
         var type = ConstraintType.valueOf(edit.type());
         var card = cards.get(edit.cardId());
+        if (edit.sourceSpan() == null) {
+            // 패널에서 직접 저장한 조건에는 인용할 원문이 없다.
+            return card != null && (type == ConstraintType.MUST_VISIT || type == ConstraintType.TIME_WINDOW
+                    || type == ConstraintType.DAY_PIN || (type == ConstraintType.DURATION && enabled));
+        }
         if (!validator.hasEvidence(type, edit, cards, true)) {
             return false;
         }
@@ -173,14 +181,14 @@ public class ConstraintService {
     }
 
     private Item edit(Item item, UpdateConstraintRequest request, int tripDays) {
-        if (item.isCategoryDuration()) {
-            throw new ConstraintException(Reason.VALIDATION, "카테고리 기본 체류시간은 변경할 수 없습니다.");
-        }
         var enabled = request.enabled();
         var params = request.params();
         if ("UNSUPPORTED".equals(item.type()) || (enabled == null && params == null)
                 || (enabled != null && !enabled.isBoolean())) {
             throw new ConstraintException(Reason.VALIDATION);
+        }
+        if ("DURATION".equals(item.type()) && item.sourceSpan() == null && (params == null || enabled != null)) {
+            throw new ConstraintException(Reason.VALIDATION, "기본 체류시간에서 시작한 조건은 분 수만 변경할 수 있습니다.");
         }
         String values = item.paramsJson();
         if (params != null) {
@@ -194,8 +202,76 @@ public class ConstraintService {
             }
             values = json.writeValueAsString(params);
         }
+        boolean active = enabled == null
+                ? item.enabled() || (params != null && "DURATION".equals(item.type())) : enabled.asBoolean();
         return new Item(item.constraintId(), item.cardId(), item.type(), values, item.sourceSpan(),
-                "USER", enabled == null ? item.enabled() : enabled.asBoolean());
+                "USER", active);
+    }
+
+    /** 모델이 제안하지 않은 후보도 보드 잠금 안에서 필수 방문으로 저장한다. */
+    public ConstraintResponse updateRequiredVisit(long setId, long cardId, long userId,
+                                                  UpdateRequiredVisitRequest request) {
+        if (request.enabled() == null || !request.enabled().isBoolean()) {
+            throw new ConstraintException(Reason.VALIDATION);
+        }
+        boolean enabled = request.enabled().asBoolean();
+        long boardId = requireId(mapper.boardForSet(setId));
+        return transactions.execute(status -> {
+            currentCandidate(boardId, setId, cardId, userId);
+            var existing = conditionsFor(setId, cardId, "MUST_VISIT");
+            if (existing.isEmpty()) {
+                mapper.insertConditions(setId, List.of(new Item(null, cardId, "MUST_VISIT", "{}", null,
+                        "USER", enabled)));
+            } else {
+                existing.forEach(item -> mapper.updateCondition(item.constraintId(), item.paramsJson(), enabled));
+            }
+            mapper.advanceAfterEdit(setId);
+            return toResponse(conditionsFor(setId, cardId, "MUST_VISIT").getFirst());
+        });
+    }
+
+    /** 해석 결과에 없던 조건을 같은 묶음에 저장하고, 재시도 시 같은 행을 사용한다. */
+    public ConstraintResponse setCandidateCondition(long setId, long cardId, String type, long userId,
+                                                    UpdateConstraintRequest request) {
+        if (!List.of("TIME_WINDOW", "DAY_PIN", "DURATION").contains(type)
+                || request.params() == null || request.enabled() != null) {
+            throw new ConstraintException(Reason.VALIDATION);
+        }
+        long boardId = requireId(mapper.boardForSet(setId));
+        return transactions.execute(status -> {
+            var current = currentCandidate(boardId, setId, cardId, userId);
+            var existing = conditionsFor(setId, cardId, type);
+            if (existing.size() > 1) {
+                throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+            }
+            var item = existing.isEmpty() ? new Item(null, cardId, type, "{}", null, "USER", true)
+                    : existing.getFirst();
+            var changed = edit(item, request, current.tripDays());
+            if (changed.constraintId() == null) {
+                mapper.insertConditions(setId, List.of(changed));
+                changed = conditionsFor(setId, cardId, type).getFirst();
+            } else {
+                mapper.updateCondition(changed.constraintId(), changed.paramsJson(), changed.enabled());
+            }
+            mapper.advanceAfterEdit(setId);
+            return toResponse(changed);
+        });
+    }
+
+    private Snapshot currentCandidate(long boardId, long setId, long cardId, long userId) {
+        var current = snapshot(boardId, setId, userId);
+        if (!current.selection().hasCurrentConditions()) {
+            throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+        }
+        if (current.cards().stream().noneMatch(card -> card.cardId() == cardId)) {
+            throw new ConstraintException(Reason.NOT_FOUND);
+        }
+        return current;
+    }
+
+    private List<Item> conditionsFor(long setId, long cardId, String type) {
+        return mapper.conditions(setId).stream()
+                .filter(item -> item.cardId() == cardId && type.equals(item.type())).toList();
     }
 
     private Snapshot snapshot(long boardId, long setId, long userId) {

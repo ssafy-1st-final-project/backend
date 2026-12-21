@@ -311,18 +311,20 @@ Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_ca
 
 ## 후보 묶음과 조건 해석 (F10·F11)
 
-Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수정 이력 보관 시각을 추가합니다. 세 요청 모두 보드 멤버의 로그인 세션과 CSRF 헤더가 필요합니다.
+Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수정 이력 보관 시각을 추가합니다. 요청에는 보드 멤버의 로그인 세션과 CSRF 헤더가 필요합니다.
 
 | 순서 | 요청 | 확인할 결과 |
 | --- | --- | --- |
 | 1 | `POST /api/v1/boards/{boardId}/candidate-sets`에 `{"cardIds":[101,102]}` 전송 | 201과 `candidateSetId`, 선택한 카드와 위치가 없는 카드의 ID 목록. 중복·숙소·비활성·타 보드 카드는 400 |
 | 2 | `POST /api/v1/candidate-sets/{candidateSetId}/constraints`를 본문 없이 호출 | 201과 `mode`, `constraints`, `missingLocationCardIds`. 재호출해도 유효한 사용자 수정은 유지됨 |
 | 3 | `PATCH /api/v1/constraints/{constraintId}`에 `{"enabled":false}` 또는 `{"params":{"start":"18:00","end":"21:00"}}` 전송 | 200과 수정한 조건. 원문 근거를 보존하고 출처를 USER로 변경. 날짜는 `{"params":{"day":2}}`처럼 첫날부터 1로 계산 |
+| 3 | `PATCH /api/v1/candidate-sets/{candidateSetId}/candidates/{cardId}/conditions/{type}`에 `params` 전송 | 200과 저장한 조건. 제안이 없는 `TIME_WINDOW`, `DAY_PIN`, `DURATION`을 직접 지정 |
+| 3 | `PATCH /api/v1/candidate-sets/{candidateSetId}/candidates/{cardId}/required-visit`에 `{"enabled":true}` 또는 `{"enabled":false}` 전송 | 200과 `MUST_VISIT` 조건. 기존 모델 제안이 없는 카드에도 사용자 조건을 저장 |
 
 음식·카페 카드에 ‘성산 흑돼지, 저녁에’를 입력하면 기본 설정에서는 카테고리 체류시간 60분만 제안합니다. 유료 호출을 활성화하면 모델이 ‘저녁에’를 근거로 17~21시 시간대를 추가로 제안할 수 있습니다. [조건 유형과 출력 예시](src/main/resources/prompts/interpret-v1.txt)를 참고하세요.
 
-- 모델이 반환한 조건은 해당 후보의 원문에 있는 근거와 유효한 값을 요구합니다. 잘못된 참조와 근거는 버립니다. `UNSUPPORTED`는 비활성 상태로 표시합니다. 사용자는 시간대와 날짜 값을 변경하거나 해석된 조건을 끌 수 있습니다.
-- 카테고리 기본 체류시간(`DURATION`, `sourceSpan: null`)은 읽기 전용입니다. 수정 요청은 `400 ERR_VALIDATION`을 반환합니다. 설명에서 해석한 체류시간을 끄면 일정 계산에 카테고리 기본값을 쓰고, 다시 켜면 해석한 시간을 씁니다.
+- 모델이 반환한 조건은 해당 후보의 원문에 있는 근거와 유효한 값을 요구합니다. 잘못된 참조와 근거는 버립니다. `UNSUPPORTED`는 비활성 상태로 표시합니다. 사용자는 시간대, 날짜와 체류시간을 변경하거나 해석된 조건을 끌 수 있습니다.
+- 기본값과 해석된 체류시간 모두 `{"params":{"minutes":75}}`처럼 1~1440분 정수로 수정할 수 있습니다. 분 수를 저장하면 해당 조건을 적용하며, 해석된 체류시간을 끄면 카테고리 기본값으로 계산합니다. 체류시간과 필수 방문 변경은 재해석 없이 다음 일정 계산에 반영합니다.
 - 방문 의도·부정·선택, 이동과 체류의 구분, 방문 순서는 모델이 해석합니다. 서버는 후보 참조와 원문 인용, 날짜·시간대 기준과 단위 환산을 검사합니다. ‘이동 2시간’을 체류 120분으로 잘못 제안하면 확인 화면에 남고 사용자가 끄기 전까지 계산에 반영됩니다. 같은 인용을 180분으로 환산하면 폐기합니다.
 - 한 카드에서 동일한 시간대나 체류시간이 반복되면 한 건만 저장합니다.
 - `RULE_ONLY`의 `reason`은 설명 없음(`NO_TEXT`), 유료 호출 비활성화 또는 키 누락(`AI_DISABLED`), 비용 한도(`BUDGET_BLOCKED`), 모델 실패(`MODEL_FAILED`), 스키마 오류로 한 번 재시도한 뒤에도 실패(`INVALID_OUTPUT`)를 구분합니다. 기본 체류시간은 `CATEGORY_RULE`로 남습니다.
