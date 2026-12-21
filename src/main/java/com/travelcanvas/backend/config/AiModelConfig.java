@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.config;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Locale;
 
@@ -8,6 +9,8 @@ import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
+import com.travelcanvas.backend.model.service.benchmark.plan.PlanModels;
+import com.travelcanvas.backend.model.service.benchmark.plan.PlanPrompts;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
 import org.springframework.context.annotation.Bean;
@@ -42,7 +45,7 @@ class AiModelConfig {
         return new AiCallRunner(calls, provider, new BigDecimal(budget));
     }
 
-    /** 스위치와 키가 모두 준비된 경우에만 두 모델을 등록한다. */
+    /** 스위치와 키가 모두 준비된 경우에만 서비스와 평가 모델을 등록한다. */
     static final class PaidCallsEnabled implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
@@ -63,6 +66,17 @@ class AiModelConfig {
     @Conditional(PaidCallsEnabled.class)
     ConstraintModel constraintModel(ConstraintPrompt prompt) {
         return ConstraintModel.openAi(apiKey(), provider.getBaseUrl(), provider.getModel(), prompt);
+    }
+
+    @Bean
+    PlanPrompts planPrompts(ConstraintPrompt prompt) throws IOException {
+        return PlanPrompts.load(prompt);
+    }
+
+    @Bean
+    @Conditional(PaidCallsEnabled.class)
+    PlanModels planModels(PlanPrompts prompts) {
+        return PlanModels.openAi(apiKey(), provider.getBaseUrl(), provider.getModel(), prompts);
     }
 
     private String apiKey() {

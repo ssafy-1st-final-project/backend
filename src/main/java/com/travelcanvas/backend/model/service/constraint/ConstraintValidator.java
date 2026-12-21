@@ -27,13 +27,21 @@ public class ConstraintValidator {
 
     /** 재시도마다 모델의 제안과 실제 검증 결과를 카테고리 기본값 적용 전에 집계한다. */
     List<Condition> validate(String raw, List<Input> inputs, int tripDays, Step step) {
+        return inspect(raw, inputs, tripDays, step).conditions();
+    }
+
+    public record Validation(List<Condition> conditions, int proposed, int rejectedEvidence) {
+    }
+
+    /** 평가에서는 참조·범위 오류와 근거 오류를 구분하고 규칙 기본값을 분모에서 제외한다. */
+    public Validation inspect(String raw, List<Input> inputs, int tripDays, Step step) {
         // 응답 구조를 읽지 못하면 건수를 생략한다. 정상적인 빈 배열만 제안 0건이다.
         var proposals = rows(raw);
         var rejected = new Rejections();
         List<Condition> accepted = null;
         try {
             accepted = validateRows(proposals, inputs, tripDays, rejected);
-            return accepted;
+            return new Validation(accepted, proposals.size(), rejected.evidence);
         } finally {
             if (step != null) {
                 rejected.recordCounts(step, proposals, accepted);
