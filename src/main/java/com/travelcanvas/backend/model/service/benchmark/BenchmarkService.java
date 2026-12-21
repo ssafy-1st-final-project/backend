@@ -152,6 +152,7 @@ public class BenchmarkService {
             if (duplicate != null) {
                 return duplicate;
             }
+            store.checkNewRun(run.runId(), replay, ids);
             store.save(run);
             if (price.signum() > 0 && (!catalog.liveEnabled() || price.compareTo(catalog.remaining()) > 0)) {
                 return finish(run, catalog.liveEnabled() ? "BUDGET_BLOCKED" : "AI_DISABLED");

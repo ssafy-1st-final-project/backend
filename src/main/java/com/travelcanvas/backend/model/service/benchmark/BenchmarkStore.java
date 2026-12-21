@@ -73,7 +73,22 @@ final class BenchmarkStore {
 
     void save(Run run) throws IOException {
         write(checkpoint(run.runId()), json.writeValueAsString(run));
-        write(root.resolve("results/" + run.runId() + ".csv"), BenchmarkCsv.render(run));
+        write(result(run.runId()), BenchmarkCsv.render(run));
+    }
+
+    private Path result(UUID id) {
+        return root.resolve("results/" + id + ".csv");
+    }
+
+    /** 새 환경에는 체크포인트 없이 CSV만 있을 수 있다. 기존 결과와 과금 요청 ID를 보존한다. */
+    void checkNewRun(UUID id, UUID replay, List<String> scenarios) throws IOException {
+        if (Files.exists(result(id))) {
+            throw new IllegalStateException("결과가 저장된 실행 ID입니다. 새 실행 ID를 사용하세요.");
+        }
+        if (replay != null && (!Files.isRegularFile(result(replay))
+                || !BenchmarkCsv.covers(Files.readAllLines(result(replay)), replay, scenarios))) {
+            throw new IllegalArgumentException("원본 DEV 실행에서 선택한 시나리오를 확인할 수 없습니다.");
+        }
     }
 
     private Path checkpoint(UUID id) {

@@ -127,6 +127,26 @@ class BenchmarkServiceTest {
     }
 
     @Test
+    void checksReplaySourceAndPreservesExistingCsvEvenWithoutCheckpoints(@TempDir Path temp) throws Exception {
+        var runner = service(temp);
+        var methods = List.of("G0", "A0");
+        var fixed = request("FIXED", List.of("dev01"), methods, BigDecimal.ZERO);
+        var id = runner.start(fixed, null, false).runId();
+        var csv = temp.resolve("results/" + id + ".csv");
+        var saved = Files.readString(csv);
+        Files.delete(temp.resolve(".runs/" + id + ".json"));
+
+        var replay = request("REPLAY", List.of("dev01"), methods, BigDecimal.ZERO);
+        var other = request("REPLAY", List.of("dev02"), methods, BigDecimal.ZERO);
+        assertThatThrownBy(() -> runner.start(fixed, null, false)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> runner.start(replay, UUID.randomUUID(), false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> runner.start(other, id, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(runner.start(replay, id, false).status()).isEqualTo("COMPLETED");
+        assertThat(Files.readString(csv)).isEqualTo(saved);
+    }
+
+    @Test
     void neverRetriesAnInterruptedItemOrOverwritesAnActiveJob(@TempDir Path temp) throws Exception {
         var store = new BenchmarkStore(temp.toString(), json);
         var runner = service(temp);
