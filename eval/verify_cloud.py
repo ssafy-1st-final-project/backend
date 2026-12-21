@@ -3,6 +3,7 @@
 import argparse
 import base64
 import csv
+from datetime import datetime
 import json
 import math
 import os
@@ -76,7 +77,6 @@ def check(row, read):
             errors.append(purpose)
             continue
         generations.remove(match)
-        from datetime import datetime
         elapsed = datetime.fromisoformat(match["endTime"]) - datetime.fromisoformat(match["startTime"])
         duration_diff.append(round(int(latency) - 1000 * elapsed.total_seconds()))
         if status == "FAILED" and match.get("level") != "ERROR":
@@ -91,31 +91,43 @@ def check(row, read):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id", type=UUID)
+    parser.add_argument("--trace", action="append", help="이전 조회에서 확인하지 못한 trace_id만 다시 조회")
     args = parser.parse_args()
     read = reader()
     with Path(f"eval/results/{args.run_id}.csv").open(encoding="utf-8-sig", newline="") as source:
         rows = list(csv.DictReader(source))
-    total_steps = total_scores = failed = 0
+    if args.trace:
+        rows = [r for r in rows if r["trace_id"] in args.trace]
+        if len(rows) != len(set(args.trace)):
+            raise SystemExit("CSV에 없는 추적 ID")
+    total_steps = total_scores = failed = skipped = 0
     for row in rows:
         if row["run_id"] != str(args.run_id) or row["run_purpose"] != "DEV":
             raise SystemExit("DEV 실행 ID 불일치")
         if not row["trace_id"]:
             print(row["scenario_id"], row["method"], row["status"], "NO_TRACE")
-            failed += 1
+            if row["status"] == "STOPPED" and not row["score_names"] and not row["phases"]:
+                skipped += 1
+            else:
+                failed += 1
             continue
-        for delay in (0, 3, 8):
+        # Hobby 프로젝트의 분당 조회량을 고려한다. 쓰기나 모델 호출은 수행하지 않는다.
+        time.sleep(4)
+        for delay in (0, 4, 12):
             time.sleep(delay)
             try:
                 steps, scores, diff, errors = check(row, read)
             except (HTTPError, URLError, TimeoutError) as exc:
                 steps, scores, diff, errors = 0, 0, [], [getattr(exc, "code", "network")]
+                if isinstance(exc, HTTPError) and exc.code == 429 and delay < 12:
+                    time.sleep(min(int(exc.headers.get("Retry-After", "60")), 65))
             if not errors:
                 break
         print(row["scenario_id"], row["method"], row["trace_id"], steps, scores, diff, errors or "OK", flush=True)
         total_steps += steps
         total_scores += scores
         failed += bool(errors)
-    print("observations", total_steps, "scores", total_scores, "mismatches", failed)
+    print("observations", total_steps, "scores", total_scores, "mismatches", failed, "not_started", skipped)
     raise SystemExit(int(failed != 0))
 
 
