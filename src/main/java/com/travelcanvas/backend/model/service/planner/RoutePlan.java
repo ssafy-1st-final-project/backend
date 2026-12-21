@@ -2,6 +2,7 @@ package com.travelcanvas.backend.model.service.planner;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import ai.timefold.solver.core.api.domain.common.PlanningId;
@@ -44,7 +45,11 @@ public class RoutePlan {
     RoutePlan(Trip trip, VisitRules rules) {
         this.trip = trip;
         this.rules = rules;
-        candidates = trip.candidates().stream().filter(card -> card.placeId() != null).toList();
+        // 초기 배치에서 선택 방문이 시간을 모두 차지하지 않도록 필수 후보부터 검토한다.
+        candidates = trip.candidates().stream()
+                .filter(card -> card.placeId() != null)
+                .sorted(Comparator.comparingInt(card -> rules.get(card).required() ? 0 : 1))
+                .toList();
         routes = new ArrayList<>();
         for (int i = 0; i < trip.dayCount(); i++) {
             var route = new Route();
