@@ -72,7 +72,7 @@ public class ArrangementService {
         var keys = new ArrayList<>(rules.options(axis).keySet());
         keys.add(JejuRules.UNKNOWN);
         var layout = boardLayout.preview(axis, keys, cards, result.labels());
-        var preview = new Preview(boardId, userId, axis, result.mode(), result.model(), result.hash());
+        var preview = new Preview(boardId, userId, axis, result.mode(), result.model(), result.hash(), result.reason());
         transactions.executeWithoutResult(status -> {
             // 모델 응답을 기다리던 중 보드가 삭제됐는지 확인하고 저장이 끝날 때까지 보드를 잠근다.
             if (boards.lockBoard(boardId) == null) {
@@ -83,6 +83,7 @@ public class ArrangementService {
             arrangements.insertItems(preview.getId(), layout.rows());
         });
         return ArrangementResponse.builder().arrangementId(preview.getId()).axis(axis).mode(result.mode())
+                .reason(result.reason())
                 .status("PREVIEW").groups(layout.groups()).items(layout.rows().stream().map(PreviewRow::item).toList())
                 .build();
     }

@@ -37,7 +37,8 @@ public interface ArrangementMapper {
     }
 
     record SavedLabels(long cardId, int cardVersion, String regionKey, String regionOrigin, String regionSpan,
-                       String themeKey, String themeOrigin, String themeSpan, String model, String promptHash) {
+                       String themeKey, String themeOrigin, String themeSpan, String model, String promptHash,
+                       String fallbackReason) {
     }
 
     record Card(long cardId, String category, String nameDesc, Long placeId, String placeName, String address,
@@ -54,6 +55,7 @@ public interface ArrangementMapper {
         private final String mode;
         private final String model;
         private final String promptHash;
+        private final String fallbackReason;
     }
 
     record PreviewRow(Item item, int version) {

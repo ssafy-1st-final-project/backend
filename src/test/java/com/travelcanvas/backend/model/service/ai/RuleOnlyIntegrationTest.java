@@ -53,6 +53,7 @@ class RuleOnlyIntegrationTest {
     void textDoesNotTriggerInterpretationOrReserveCostWhenPaidCallsAreOff() {
         var preview = arrangements.preview(612, 611, ArrangementRequest.builder().axis("REGION").build());
         assertThat(preview.mode()).isEqualTo("RULE_ONLY");
+        assertThat(preview.reason()).isEqualTo("AI_DISABLED");
         assertThat(preview.items().getFirst().region().key()).isEqualTo("UNCLASSIFIED");
         assertThat(preview.items().getFirst().theme().origin()).isEqualTo("RULE");
         assertThat(jdbc.queryForObject("""

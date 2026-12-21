@@ -161,6 +161,7 @@ class ArrangementClassifierTest {
         var result = classify(thirtyCards());
 
         assertThat(result.mode()).isEqualTo("RULE_ONLY");
+        assertThat(result.reason()).isEqualTo("MODEL_FAILED");
         assertThat(result.labels()).hasSize(30);
         assertThat(result.labels().values()).allSatisfy(labels -> {
             assertThat(labels.region()).isEqualTo(JejuRules.UNCLASSIFIED);
@@ -202,6 +203,7 @@ class ArrangementClassifierTest {
         when(calls.totalCost("OPENAI")).thenReturn(new BigDecimal("0.999"));
         var result = classify(List.of(card(1, "숙소", "성산 호텔")));
         assertThat(result.mode()).isEqualTo("RULE_ONLY");
+        assertThat(result.reason()).isEqualTo("BUDGET_BLOCKED");
         assertThat(result.labels().get(1L).theme().key()).isEqualTo("숙박");
         verify(model, never()).call(anyString(), anyString());
         verify(calls, never()).reserve(any());
@@ -211,9 +213,10 @@ class ArrangementClassifierTest {
     void failedOrMalformedResponseKeepsOnlyTheRules() {
         when(model.call(anyString(), anyString())).thenThrow(new IllegalStateException("timeout"))
                 .thenReturn(new Answer("{\"assignments\":[{}]}", 10, 1));
-        for (int i = 0; i < 2; i++) {
+        for (String reason : List.of("MODEL_FAILED", "INVALID_OUTPUT")) {
             var result = classify(List.of(card(1, "체험", "성산 카페")));
             assertThat(result.mode()).isEqualTo("RULE_ONLY");
+            assertThat(result.reason()).isEqualTo(reason);
             assertThat(result.labels().get(1L).theme().key()).isEqualTo("체험·액티비티");
             assertThat(result.labels().get(1L).region()).isEqualTo(JejuRules.UNCLASSIFIED);
         }

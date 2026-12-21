@@ -282,10 +282,29 @@ class ArrangementIntegrationTest {
     }
 
     @Test
+    void keepsFailureOnAxisSwitchAndCallsTheModelAgainOnlyOnExplicitRetry() throws Exception {
+        when(model.call(anyString(), anyString())).thenThrow(new IllegalStateException("private detail"))
+                .thenReturn(new Answer("{\"assignments\":[]}", 10, 5));
+        var failed = request(member, 301, "REGION").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY")).andExpect(jsonPath("$.reason").value("MODEL_FAILED"))
+                .andReturn().getResponse();
+        var first = json.readValue(failed.getContentAsByteArray(), ArrangementResponse.class);
+        request(member, 301, "THEME", first.arrangementId()).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY")).andExpect(jsonPath("$.reason").value("MODEL_FAILED"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isOne();
+
+        var retry = preview("THEME", null);
+        assertThat(retry.reason()).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class))
+                .isEqualTo(2);
+    }
+
+    @Test
     void skipsModelForFullyClassifiedAndEmptyTextCards() throws Exception {
         jdbc.update("UPDATE card SET name_desc = NULL WHERE board_id = 301");
         var response = request(member, 301, "THEME").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("NO_MODEL_NEEDED"))
                 .andExpect(jsonPath("$.items[1].theme.key").value("숙박")).andReturn().getResponse();
         assertTrace(response.getHeader("X-Trace-Id"), StatusCode.UNSET, "RULE_ONLY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isZero();
