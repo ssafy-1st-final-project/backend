@@ -29,7 +29,7 @@ public class ArrangementController {
     @Operation(summary = "AI 정리 미리보기", description = "권역 또는 테마 기준으로 분류와 목표 좌표를 제안합니다. 실제 카드는 이동하지 않습니다.")
     ArrangementResponse preview(@PathVariable long boardId, @AuthenticationPrincipal AccountPrincipal account,
                                 @RequestBody ArrangementRequest request) {
-        return arrangements.preview(boardId, account.userId(), request.axis());
+        return arrangements.preview(boardId, account.userId(), request);
     }
 
     @PostMapping("/api/v1/arrangements/{arrangementId}/apply")

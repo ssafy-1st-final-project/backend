@@ -12,6 +12,16 @@
         ORDER BY c.card_id
     </select>
 
+    <select id="findPreviewLabels" resultType="com.travelcanvas.backend.model.dao.ArrangementMapper$SavedLabels">
+        SELECT i.card_id, i.card_version, i.region_key, i.region_origin, i.region_span,
+               i.theme_key, i.theme_origin, i.theme_span, a.model, a.prompt_hash
+        FROM arrangement a
+        JOIN arrangement_item i ON i.arrangement_id = a.arrangement_id
+        WHERE a.arrangement_id = #{id} AND a.board_id = #{boardId} AND a.requested_by = #{userId}
+          AND a.status = 'PREVIEW' AND a.mode = 'AI' AND a.axis != #{axis}
+        ORDER BY i.card_id
+    </select>
+
     <insert id="insertPreview" useGeneratedKeys="true" keyProperty="id" keyColumn="arrangement_id">
         INSERT INTO arrangement (board_id, axis, requested_by, mode, model, prompt_hash, status)
         VALUES (#{boardId}, #{axis}, #{requestedBy}, #{mode}, #{model}, #{promptHash}, 'PREVIEW')

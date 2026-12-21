@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
+import com.travelcanvas.backend.model.dao.ArrangementMapper.SavedLabels;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Assignment;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel.Input;
 import com.travelcanvas.backend.model.service.arrange.JejuRules.Labels;
@@ -40,6 +41,31 @@ public class ArrangementClassifier {
     }
 
     private record Slot(long cardId, String axis) {
+    }
+
+    /** 양쪽 조회는 카드 ID순이다. 한 장이라도 달라지면 현재 카드 전체를 다시 분류한다. */
+    Optional<Result> reuse(List<Card> cards, List<SavedLabels> saved) {
+        if (saved.isEmpty() || cards.size() != saved.size() || model.isEmpty()) {
+            return Optional.empty();
+        }
+        var source = saved.getFirst();
+        if (!model.orElseThrow().name().equals(source.model()) || !prompt.hash.equals(source.promptHash())) {
+            return Optional.empty();
+        }
+        var labels = new LinkedHashMap<Long, Labels>();
+        for (int i = 0; i < cards.size(); i++) {
+            var card = cards.get(i);
+            var row = saved.get(i);
+            if (card.cardId() != row.cardId() || card.version() != row.cardVersion()) {
+                return Optional.empty();
+            }
+            var region = Assignment.builder().key(row.regionKey()).origin(row.regionOrigin())
+                    .sourceSpan(row.regionSpan()).build();
+            var theme = Assignment.builder().key(row.themeKey()).origin(row.themeOrigin())
+                    .sourceSpan(row.themeSpan()).build();
+            labels.put(card.cardId(), new Labels(region, theme));
+        }
+        return Optional.of(new Result(labels, "AI", source.model(), source.promptHash()));
     }
 
     /** G0 결과를 보존하고 장소가 없는 카드의 권역과 미분류 테마를 모델에 요청한다. */
