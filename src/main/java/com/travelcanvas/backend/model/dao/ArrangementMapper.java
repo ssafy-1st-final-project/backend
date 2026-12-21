@@ -14,6 +14,9 @@ import org.apache.ibatis.annotations.Param;
 public interface ArrangementMapper {
     List<Card> findActiveCards(@Param("boardId") long boardId);
 
+    List<SavedLabels> findPreviewLabels(@Param("id") long id, @Param("boardId") long boardId,
+                                        @Param("userId") long userId, @Param("axis") String axis);
+
     void insertPreview(Preview preview);
 
     void insertItems(@Param("id") long id, @Param("rows") List<PreviewRow> rows);
@@ -31,6 +34,10 @@ public interface ArrangementMapper {
     int applyMoves(@Param("id") long id, @Param("boardId") long boardId);
 
     record ApplyTarget(long boardId, long requestedBy) {
+    }
+
+    record SavedLabels(long cardId, int cardVersion, String regionKey, String regionOrigin, String regionSpan,
+                       String themeKey, String themeOrigin, String themeSpan, String model, String promptHash) {
     }
 
     record Card(long cardId, String category, String nameDesc, Long placeId, String placeName, String address,

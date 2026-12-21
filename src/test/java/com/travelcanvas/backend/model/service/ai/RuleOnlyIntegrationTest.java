@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.travelcanvas.backend.model.dao.ConstraintMapper;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementRequest;
 import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
 import com.travelcanvas.backend.model.service.arrange.ArrangementService;
 import com.travelcanvas.backend.model.service.constraint.ConstraintService;
@@ -50,7 +51,7 @@ class RuleOnlyIntegrationTest {
 
     @Test
     void textDoesNotTriggerInterpretationOrReserveCostWhenPaidCallsAreOff() {
-        var preview = arrangements.preview(612, 611, "REGION");
+        var preview = arrangements.preview(612, 611, ArrangementRequest.builder().axis("REGION").build());
         assertThat(preview.mode()).isEqualTo("RULE_ONLY");
         assertThat(preview.items().getFirst().region().key()).isEqualTo("UNCLASSIFIED");
         assertThat(preview.items().getFirst().theme().origin()).isEqualTo("RULE");

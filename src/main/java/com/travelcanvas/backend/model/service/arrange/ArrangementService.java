@@ -12,6 +12,7 @@ import com.travelcanvas.backend.model.dao.ArrangementMapper.PreviewRow;
 import com.travelcanvas.backend.model.dao.BoardMapper;
 import com.travelcanvas.backend.model.dao.BoardMemberMapper;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementApplyResponse;
+import com.travelcanvas.backend.model.dto.arrange.ArrangementRequest;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
 import com.travelcanvas.backend.model.dto.board.BoardCardsMovedEvent;
 import com.travelcanvas.backend.model.service.board.BoardLayout;
@@ -37,8 +38,9 @@ public class ArrangementService {
     private final ApplicationEventPublisher events;
 
     /** 모델 호출은 트랜잭션 밖에서 실행한다. 미리보기 저장 시점에는 원래 카드와 버전을 변경하지 않는다. */
-    public ArrangementResponse preview(long boardId, long userId, String axis) {
+    public ArrangementResponse preview(long boardId, long userId, ArrangementRequest request) {
         requireMember(boardId, userId);
+        String axis = request.axis();
         if (!JejuRules.REGION.equals(axis) && !JejuRules.THEME.equals(axis)) {
             throw new ArrangementException(Reason.INVALID_AXIS);
         }
@@ -48,7 +50,10 @@ public class ArrangementService {
         }
         var trace = tracing.start("arrange");
         try {
-            var result = classifier.classify(boardId, cards, trace);
+            var sourceId = request.sourceArrangementId();
+            var saved = sourceId == null ? List.<ArrangementMapper.SavedLabels>of()
+                    : arrangements.findPreviewLabels(sourceId, boardId, userId, axis);
+            var result = classifier.reuse(cards, saved).orElseGet(() -> classifier.classify(boardId, cards, trace));
             var response = savePreview(boardId, userId, axis, cards, result);
             trace.outcome(result.mode());
             return response;

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -143,6 +144,52 @@ class ArrangementIntegrationTest {
                 SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301 AND purpose = 'ARRANGE'
                 AND model = 'test-model' AND est_cost_usd = 0.000700 AND LENGTH(prompt_hash) = 64 AND status = 'SUCCESS'
                 """, Long.class)).isEqualTo(2);
+    }
+
+    @Test
+    void switchesAxesWithOneClassificationAndAppliesTheSelectedLayout() throws Exception {
+        var region = preview("REGION", null);
+        var theme = preview("THEME", region.arrangementId());
+        var again = preview("REGION", theme.arrangementId());
+
+        assertThat(List.of(region.arrangementId(), theme.arrangementId(), again.arrangementId()))
+                .doesNotHaveDuplicates();
+        assertThat(theme.groups().getFirst().key()).isEqualTo("카페·디저트");
+        assertThat(theme.items().get(1).theme()).isEqualTo(region.items().get(1).theme());
+        assertThat(theme.items().getLast().to()).isNotEqualTo(region.items().getLast().to());
+        assertThat(again.items()).isEqualTo(region.items());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isOne();
+
+        apply(again.arrangementId(), member).andExpect(status().isOk()).andExpect(jsonPath("$.movedCount").value(4));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "UPDATE card SET version = version + 1 WHERE card_id = 332",
+            "UPDATE card SET deactivated_at = CURRENT_TIMESTAMP WHERE card_id = 334",
+            "UPDATE card SET deactivated_at = NULL WHERE card_id = 335",
+            "UPDATE card SET card_id = 336 WHERE card_id = 334",
+            "UPDATE arrangement SET requested_by = 302 WHERE board_id = 301",
+            "UPDATE arrangement SET board_id = 302 WHERE board_id = 301",
+            "UPDATE arrangement SET status = 'APPLIED' WHERE board_id = 301",
+            "UPDATE arrangement SET mode = 'RULE_ONLY' WHERE board_id = 301",
+            "UPDATE arrangement SET model = 'old-model' WHERE board_id = 301",
+            "UPDATE arrangement SET prompt_hash = 'old-hash' WHERE board_id = 301",
+            "UPDATE arrangement SET axis = 'THEME' WHERE board_id = 301"
+    })
+    void classifiesAgainWhenCardsOrSourcePreviewDoNotMatch(String change) throws Exception {
+        var source = preview("REGION", null);
+        assertThat(jdbc.update(change)).isOne();
+        preview("THEME", source.arrangementId());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class))
+                .isEqualTo(2);
+    }
+
+    private ArrangementResponse preview(String axis, Long sourceId) throws Exception {
+        var response = request(member, 301, axis, sourceId).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI")).andExpect(jsonPath("$.axis").value(axis))
+                .andReturn().getResponse();
+        return json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
     }
 
     @AfterTransaction
@@ -317,9 +364,13 @@ class ArrangementIntegrationTest {
     }
 
     private ResultActions request(MockHttpSession session, long board, String axis) throws Exception {
+        return request(session, board, axis, null);
+    }
+
+    private ResultActions request(MockHttpSession session, long board, String axis, Long sourceId) throws Exception {
         var csrf = mvc.perform(get("/api/v1/auth/csrf").session(session)).andReturn().getResponse();
         var token = json.readValue(csrf.getContentAsByteArray(), CsrfResponse.class);
-        var request = ArrangementRequest.builder().axis(axis).build();
+        var request = ArrangementRequest.builder().axis(axis).sourceArrangementId(sourceId).build();
         return mvc.perform(post(PATH, board).session(session).header(token.headerName(), token.token())
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)));
     }
