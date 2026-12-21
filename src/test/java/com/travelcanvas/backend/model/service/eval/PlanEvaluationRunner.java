@@ -101,7 +101,8 @@ final class PlanEvaluationRunner {
                     input = scenario.planningInput(json, interpretation);
                 }
                 var result = plan(method, input, trace);
-                return new Row(key, method, trace.traceId(), interpretation, interpretMs, result);
+                boolean interpretedHere = interpretation != null && saved == null;
+                return new Row(key, method, trace.traceId(), interpretation, interpretedHere, interpretMs, result);
             } catch (RuntimeException | IOException ex) {
                 trace.fail();
                 throw ex;

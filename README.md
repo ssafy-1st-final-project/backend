@@ -441,7 +441,7 @@ Import-Csv .\eval\results\my-test.csv | Format-Table scenario_id, repetition, me
 - `short-morning`에서 A0는 한 곳을 방문합니다. A2는 체류 120분과 왕복 30분이 오전 2시간을 넘겨 해당 장소를 뺍니다. 이때 `feasible=true`이고 `condition_satisfaction=0`입니다. `clear-day`에서 A2는 맑은 둘째 날에 방문해 조건을 충족합니다.
 - `condition_satisfaction`은 전달된 명시 조건 중 지킨 비율입니다. 제외 요청은 실제 제외, 선후 관계는 두 장소를 순서대로 방문해야 충족합니다. `unsupported_evidence_rate`는 모델 제안 중 근거 검사에서 탈락한 비율이며 참조 누락은 별도로 취급합니다. `travel_ratio`는 같은 시나리오·반복의 실행 가능한 일정 중 최소 이동시간과 비교합니다.
 - `plan_ms`는 계획 계산만, `total_ms`는 해석과 계획의 합을 기록합니다. 채점·파일 저장·점수 전송은 제외합니다. 고정 응답 비용은 0입니다. 정답 라벨을 사용하는 선호 반영률과 해석 F1은 이 시험에서 측정하지 않습니다.
-- Langfuse를 켜면 `plan-eval-fixed` 트레이스에 방식과 실행 ID를 넣습니다. CSV의 `trace_id`로 조회합니다. CSV 저장 후 실행 가능 여부, 조건 충족률, 근거 없는 조건 비율 중 계산할 수 있는 점수를 전송합니다. 전송 실패 시에도 CSV는 유지합니다.
+- Langfuse를 켜면 `plan-eval-fixed` 트레이스에 방식과 실행 ID를 넣습니다. CSV의 `trace_id`로 조회합니다. CSV 저장 후 실행 가능 여부와 계산 가능한 조건 충족률을 전송합니다. 근거 없는 조건 비율은 새로 해석한 트레이스에만 전송합니다. 재생 CSV에는 원래 해석 지표와 출처를 남기므로 해석 품질을 집계할 때는 `replay_of`가 빈 행만 사용합니다. 전송 실패 시에도 CSV는 유지합니다.
 
 ## 카카오 설정
 

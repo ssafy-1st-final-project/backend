@@ -19,10 +19,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 class PlanEvaluationRunnerTest {
     private final EvaluationVersion revision = new EvaluationVersion("abc", true, "standards", "solver");
-    private final EvaluationTracing tracing = EvaluationTracing.open(false);
+    private final EvaluationTracing tracing = spy(EvaluationTracing.open(false));
     private final PlanEvaluationRunner runner = new PlanEvaluationRunner(tracing);
     @TempDir
     Path root;
@@ -64,6 +69,19 @@ class PlanEvaluationRunnerTest {
         assertThat(Files.readString(archive("first"))).contains("DURATION", "WEATHER")
                 .doesNotContain("sourceSpan", "전망대", "2시간", "맑은 날", "nameDesc", "placeName");
         assertThat(Files.readString(root.resolve("results/first.csv"))).doesNotContain("2시간", "맑은 날", "NaN");
+    }
+
+    @Test
+    void sendsInterpretationScoreOnlyForTheTraceThatInterpretedTheCards() throws IOException {
+        var original = run("source", "methods=A2", "scenarios=clear-day").getFirst();
+        var replay = run("reuse", "methods=A2", "scenarios=clear-day", "replay=source").getFirst();
+
+        verify(tracing).score(original.get("trace_id"), "unsupported_evidence_rate", 0.0);
+        String id = replay.get("trace_id");
+        verify(tracing, never()).score(eq(id), eq("unsupported_evidence_rate"), anyDouble());
+        verify(tracing).score(id, "feasible", 1.0);
+        verify(tracing).score(id, "condition_satisfaction", 1.0);
+        assertThat(replay).containsEntry("replay_of", "source").containsEntry("unsupported_evidence_rate", "0.0");
     }
 
     @Test

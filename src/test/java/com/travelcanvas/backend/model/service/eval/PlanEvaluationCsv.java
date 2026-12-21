@@ -18,8 +18,8 @@ final class PlanEvaluationCsv {
                   int satisfied) {
     }
 
-    record Row(Key key, Method method, String traceId, FixedInterpretation interpretation, long interpretMs,
-               Result result) {
+    record Row(Key key, Method method, String traceId, FixedInterpretation interpretation,
+               boolean interpretedHere, long interpretMs, Result result) {
         boolean feasible() {
             return result.evaluation() != null && result.evaluation().feasible();
         }
@@ -38,7 +38,8 @@ final class PlanEvaluationCsv {
             if (satisfaction() != null) {
                 tracing.score(traceId, "condition_satisfaction", satisfaction());
             }
-            if (unsupportedEvidence() != null) {
+            // 해석 품질은 조건을 처음 추출한 트레이스에서만 집계한다.
+            if (interpretedHere && unsupportedEvidence() != null) {
                 tracing.score(traceId, "unsupported_evidence_rate", unsupportedEvidence());
             }
         }
