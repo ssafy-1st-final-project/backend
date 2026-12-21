@@ -4,16 +4,23 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travelcanvas.backend.model.dao.AiCallMapper">
     <select id="totalCost" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(est_cost_usd), 0) FROM ai_call_log
+        SELECT COALESCE(SUM(CASE WHEN provider = 'GMS' THEN est_cost_credits ELSE est_cost_usd END), 0)
+        FROM ai_call_log
+        WHERE provider = #{provider}
     </select>
     <insert id="reserve" useGeneratedKeys="true" keyProperty="id" keyColumn="call_id">
-        INSERT INTO ai_call_log (purpose, model, prompt_file, prompt_hash, input_tokens, output_tokens,
-                                 est_cost_usd, latency_ms, status, board_id, trace_id)
-        VALUES (#{purpose}, #{model}, #{promptFile}, #{promptHash}, 0, 0, #{cost}, 0, 'PENDING', #{boardId}, #{traceId})
+        INSERT INTO ai_call_log (purpose, provider, model, prompt_file, prompt_hash, input_tokens, output_tokens,
+                                 est_cost_usd, est_cost_credits, latency_ms, status, board_id, trace_id)
+        VALUES (#{purpose}, #{provider}, #{model}, #{promptFile}, #{promptHash}, 0, 0,
+                CASE WHEN #{provider} = 'OPENAI' THEN CAST(#{cost} AS DECIMAL(10,6)) ELSE 0 END,
+                CASE WHEN #{provider} = 'GMS' THEN CAST(#{cost} AS DECIMAL(16,6)) ELSE 0 END,
+                0, 'PENDING', #{boardId}, #{traceId})
     </insert>
     <update id="complete">
         UPDATE ai_call_log
-        SET input_tokens = #{input}, output_tokens = #{output}, est_cost_usd = #{cost},
+        SET input_tokens = #{input}, output_tokens = #{output},
+            est_cost_usd = CASE WHEN provider = 'OPENAI' THEN CAST(#{cost} AS DECIMAL(10,6)) ELSE 0 END,
+            est_cost_credits = CASE WHEN provider = 'GMS' THEN CAST(#{cost} AS DECIMAL(16,6)) ELSE 0 END,
             latency_ms = #{latency}, status = #{status}
         WHERE call_id = #{id}
     </update>

@@ -43,7 +43,7 @@ class ConstraintModelTest {
                 """.formatted(json.writeValueAsString(content)).getBytes(StandardCharsets.UTF_8);
         var received = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/chat/completions", exchange -> {
+        server.createContext("/gmsapi/api.openai.com/v1/chat/completions", exchange -> {
             try (exchange) {
                 received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -54,9 +54,10 @@ class ConstraintModelTest {
         server.start();
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-            var model = ConstraintModel.openAi("mock-only", baseUrl, prompt);
+            var model = ConstraintModel.openAi("mock-only", baseUrl + "/gmsapi/api.openai.com", "gpt-4o-mini", prompt);
             var answer = model.call(prompt.system, input);
             var request = json.readTree(received.get());
+            assertThat(request.get("model").asString()).isEqualTo("gpt-4o-mini");
             assertThat(request.at("/messages/1/content").asString()).isEqualTo(input);
             assertThat(request.at("/response_format/type").asString()).isEqualTo("json_schema");
             assertThat(request.at("/response_format/json_schema/strict").asBoolean()).isTrue();

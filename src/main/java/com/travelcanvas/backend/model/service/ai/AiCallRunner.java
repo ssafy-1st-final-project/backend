@@ -9,19 +9,14 @@ import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Failure;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Trace;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 
-@Component
+@RequiredArgsConstructor
 public final class AiCallRunner {
     private final AiCallMapper calls;
+    private final AiProvider provider;
     private final BigDecimal limit;
-
-    public AiCallRunner(AiCallMapper calls, @Value("${AI_BUDGET_USD:15}") BigDecimal limit) {
-        this.calls = calls;
-        this.limit = limit;
-    }
 
     public record Request(long boardId, String purpose, AiModel model, String file, String hash,
                           String system, String schema, int maxOutput, String input) {
@@ -72,7 +67,7 @@ public final class AiCallRunner {
             int input = answer == null ? 0 : answer.inputTokens();
             int output = answer == null ? 0 : answer.outputTokens();
             // 시간 초과 등 사용량이 불명확하면 이미 과금됐을 수 있어 예약액을 유지한다.
-            BigDecimal amount = input > 0 && output > 0 ? cost(input, output) : call.getCost();
+            BigDecimal amount = input > 0 && output > 0 ? provider.cost(input, output) : call.getCost();
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             calls.complete(call.getId(), input, output, amount, elapsed, status);
         }
@@ -81,18 +76,14 @@ public final class AiCallRunner {
     /** 단일 서버에서 정리와 해석이 동시에 실행될 때도 진행 중인 예약액까지 합산한다. */
     private synchronized Call reserve(Request request, String traceId) {
         int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
-        BigDecimal reserved = cost(bytes + 512, request.maxOutput());
-        if (calls.totalCost().add(reserved).compareTo(limit) > 0) {
+        BigDecimal reserved = provider.cost(bytes + 512, request.maxOutput());
+        if (calls.totalCost(provider.name()).add(reserved).compareTo(limit) > 0) {
             return null;
         }
-        var call = new Call(request.boardId(), request.purpose(), request.model().name(),
+        var call = new Call(request.boardId(), request.purpose(), provider.name(), request.model().name(),
                 request.file(), request.hash(),
                 reserved, traceId);
         calls.reserve(call);
         return call;
-    }
-
-    private BigDecimal cost(int input, int output) {
-        return BigDecimal.valueOf(2L * input + 10L * output, 6);
     }
 }

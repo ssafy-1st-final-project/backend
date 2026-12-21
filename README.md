@@ -270,6 +270,21 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 
 기본 저장 위치는 사용자 홈의 `.travel-canvas/images`입니다. 변경할 때는 `IMAGE_STORAGE_DIR`에 앱만 읽고 쓸 수 있는 디렉터리 경로를 지정합니다. 정적 파일 공개 경로나 Git 저장소 밖에 두고, 서버를 재시작할 때도 같은 경로를 사용합니다. 카드 저장 시 보드와 이미지의 소속을 확인한 뒤 `card.image_path`에는 `imageId`만 기록합니다.
 
+## AI 제공자 선택과 비용 상한 (F14)
+
+카드 정리와 일정 조건 해석은 서버를 시작할 때 같은 제공자를 선택합니다. 서버 환경 변수 또는 Git에서 제외한 `Backend/.env`를 사용합니다. 파일을 사용할 때는 `Backend`에서 서버를 실행합니다.
+
+| `AI_PROVIDER` | 호출 경로 및 모델 | 필요한 키 | 앱에서 관리하는 누적 상한 |
+| --- | --- | --- | --- |
+| `GMS` | [SSAFY GMS](https://gms.ssafy.io/web/guide/gpt-4o-mini) · `gpt-4o-mini` | `GMS_API_KEY` | `GMS_BUDGET_CREDITS` 기본 25,000크레딧 |
+| `OPENAI` | OpenAI 직접 호출 · `gpt-6.2-sol` | `OPENAI_API_KEY` | `AI_BUDGET_USD` 기본 15달러 |
+
+1. [.env.example](.env.example)은 GMS를 선택하고 유료 호출을 꺼 둡니다. 기존 서버에서 `AI_PROVIDER`를 생략하면 OPENAI를 유지합니다. 알 수 없는 제공자 값은 시작 시 거절합니다.
+2. 실제 호출이 필요할 때 선택한 키만 설정하고 `AI_PAID_CALLS_ENABLED=true`로 변경한 뒤 재시작합니다. 스위치가 꺼져 있거나 선택한 키가 비어 있으면 외부 호출과 비용 예약을 생략합니다. 키 누락·예산 초과·호출 실패 시 다른 제공자로 자동 전환하지 않습니다.
+3. [V11](src/main/resources/db/migration/V11__separate_gms_credits.sql)은 기존 장부를 OPENAI로 보존합니다. 단일 서버에서 정리와 해석의 진행 중인 예약액과 누적 금액을 같은 제공자끼리 합산합니다. 사용량이 불명확하면 예약액을 유지합니다. GMS는 입력·출력 1천 토큰당 각각 1.5·6크레딧, OpenAI는 100만 토큰당 각각 2·10달러를 적용합니다. 팀의 다른 앱에서 사용한 크레딧은 [GMS 사용 현황](https://gms.ssafy.io/web/student/usage)에서 따로 확인합니다.
+
+자동 테스트는 `test-db` 프로필에서 외부 모델을 등록하지 않습니다. 로컬 HTTP 모의 서버로 인증 헤더, 요청 경로, 모델과 응답 스키마를 확인합니다.
+
 ## AI 정리 미리보기 (F07)
 
 온보딩을 마친 보드 멤버가 로그인 세션과 CSRF 헤더를 포함해 `POST /api/v1/boards/{boardId}/arrangements`로 JSON `{"axis":"REGION"}` 또는 `{"axis":"THEME"}`를 보냅니다. 활성 카드가 없으면 `400 ERR_NO_CARDS`, 기준이 없거나 잘못됐으면 `400 ERR_INVALID_AXIS`를 반환합니다.
@@ -278,7 +293,6 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 - G0 규칙은 연결된 장소의 주소·이름과 관광 분류를 사용합니다. 장소가 없으면 카테고리로 확정 가능한 테마만 정합니다.
 - G1은 이름·설명이 있는 카드에서 장소가 없으면 권역을, G0가 테마를 정하지 못했으면 테마를 요청합니다. 서버는 카드 ID, 요청한 축, 중복, 허용 목록과 원문 인용을 검사합니다. 인용문을 잘못 해석한 배정은 미리보기에 남아 G1 평가 대상이 됩니다. 이미지와 계정 정보는 모델에 보내지 않습니다.
 - 유료 호출이 꺼져 있거나 키가 비어 있으면 `RULE_ONLY`로 G0 배정을 반환합니다. 모델 호출과 비용 예약은 발생하지 않습니다. 모델이 필요 없거나 응답 형식 오류, 호출 실패, 예산 부족이 발생한 경우에도 규칙으로 미리보기를 만듭니다.
-- `OPENAI_API_KEY`가 있고 `AI_PAID_CALLS_ENABLED=true`인 경우에만 유료 호출합니다. 단일 서버 기준으로 `AI_BUDGET_USD`(기본 15달러)에서 정리와 조건 해석의 누적 추정 비용과 진행 중인 예약액을 함께 확인합니다. 사용량을 받지 못하면 예약액을 유지합니다.
 
 Flyway V3가 공용 `place`, `card`와 `arrangement`, `arrangement_item`, `ai_call_log`를 생성합니다. `BoardLayout`이 임시 3열 배치를 계산합니다. 미리보기에는 요청자 사용자 ID와 카드별 기존 좌표·버전을 보관합니다. 카드 이동과 공동 편집 알림은 별도 적용 단계(F08)에서 처리합니다.
 
@@ -335,7 +349,7 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 
 ## AI 단계 추적과 비용 기록
 
-정리(`ARRANGE`)와 조건 해석(`INTERPRET`)은 시도마다 `ai_call_log`에 모델·프롬프트 파일명과 해시·토큰·추정 비용·지연·결과·트레이스 ID를 기록합니다. 재시도는 같은 트레이스에 별도 호출로 남습니다. 일정 계산에서 이어 받을 ID는 `candidate_set.trace_id`, `span_id`에 저장합니다.
+정리(`ARRANGE`)와 조건 해석(`INTERPRET`)은 시도마다 `ai_call_log`에 제공자·모델·프롬프트 파일명과 해시·토큰·추정 비용·지연·결과·트레이스 ID를 기록합니다. 재시도는 같은 트레이스에 별도 호출로 남습니다. 일정 계산에서 이어 받을 ID는 `candidate_set.trace_id`, `span_id`에 저장합니다.
 
 `LANGFUSE_PUBLIC_KEY`와 `LANGFUSE_SECRET_KEY`를 모두 설정하면 전용 OpenTelemetry 전송기가 AI 단계만 비동기로 보냅니다. `LANGFUSE_BASE_URL`의 기본값은 `https://cloud.langfuse.com`이며 미국·일본·HIPAA 리전도 지원합니다. 키가 없거나 주소가 허용 목록 밖이거나 `test-db` 프로필이면 로컬에서만 ID를 발급합니다.
 

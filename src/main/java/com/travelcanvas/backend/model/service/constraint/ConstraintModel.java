@@ -4,12 +4,12 @@ import com.travelcanvas.backend.model.service.ai.AiModel;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 
 public interface ConstraintModel extends AiModel {
-    static ConstraintModel openAi(String key, String baseUrl, ConstraintPrompt prompt) {
-        var client = new StructuredChatClient(key, baseUrl, prompt.schema, ConstraintPrompt.MAX_OUTPUT);
+    static ConstraintModel openAi(String key, String baseUrl, String model, ConstraintPrompt prompt) {
+        var client = new StructuredChatClient(key, baseUrl, model, prompt.schema, ConstraintPrompt.MAX_OUTPUT);
         return new ConstraintModel() {
             @Override
             public String name() {
-                return StructuredChatClient.MODEL;
+                return client.getModel();
             }
 
             @Override
