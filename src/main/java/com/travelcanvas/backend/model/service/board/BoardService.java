@@ -417,8 +417,7 @@ public class BoardService {
                 .endDate(board.endDate())
                 .role(board.role())
                 .memberCount(board.memberCount())
-                // 일정 확정 데이터를 조회할 수 있게 될 때까지 목록에서 미확정으로 표시한다.
-                .confirmed(false)
+                .confirmed(board.confirmed())
                 .updatedAt(board.updatedAt())
                 .build();
     }

@@ -1,6 +1,7 @@
 package com.travelcanvas.backend.model.dao;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -31,6 +32,23 @@ public interface ItineraryMapper {
     String lockStatus(@Param("id") long id, @Param("boardId") long boardId);
 
     int confirmDraft(@Param("id") long id);
+
+    List<Summary> confirmedHistory(@Param("boardId") long boardId);
+
+    Confirmed confirmed(@Param("boardId") long boardId, @Param("id") long id);
+
+    List<Day> days(@Param("id") long id);
+
+    List<Stop> stops(@Param("id") long id);
+
+    List<Exclusion> exclusions(@Param("id") long id);
+
+    record Summary(long itineraryId, LocalDateTime confirmedAt, LocalDateTime createdAt,
+                   long visitCount, long excludedCount) {
+    }
+
+    record Confirmed(long hard, long medium, long soft, boolean approximate, String unverifiedHours) {
+    }
 
     record Settings(LocalTime dayStart, LocalTime dayEnd, Long lodgingId, String traceId, String spanId) {
     }
