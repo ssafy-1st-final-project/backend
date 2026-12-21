@@ -11,8 +11,7 @@
         SELECT place_id, lat, lng, opening_hours_json AS hours_json
         FROM place
         WHERE place_id = #{lodgingId} OR place_id IN (
-            SELECT c.place_id FROM candidate_item i
-            JOIN card c ON i.card_id = c.card_id
+            SELECT i.place_id FROM candidate_item i
             WHERE i.candidate_set_id = #{setId}
         )
         ORDER BY place_id
@@ -50,4 +49,20 @@
             (#{id}, #{r.cardId}, #{r.snapshot}<include refid="jsonFormat"/>, #{r.reason}, #{r.text})
         </foreach>
     </insert>
+
+    <select id="boardForItinerary" resultType="long">
+        SELECT s.board_id
+        FROM itinerary i JOIN candidate_set s ON s.candidate_set_id = i.candidate_set_id
+        WHERE i.itinerary_id = #{id}
+    </select>
+    <select id="lockStatus" resultType="string" flushCache="true" useCache="false">
+        SELECT i.status
+        FROM itinerary i JOIN candidate_set s ON s.candidate_set_id = i.candidate_set_id
+        WHERE i.itinerary_id = #{id} AND s.board_id = #{boardId}
+        FOR UPDATE
+    </select>
+    <update id="confirmDraft">
+        UPDATE itinerary SET status = 'CONFIRMED'
+        WHERE itinerary_id = #{id} AND status = 'DRAFT'
+    </update>
 </mapper>

@@ -13,7 +13,7 @@ import org.apache.ibatis.annotations.Param;
 public interface ConstraintMapper {
     void insertSet(NewSet selection);
 
-    void insertCandidates(@Param("setId") long setId, @Param("ids") List<Long> ids);
+    void insertCandidates(@Param("setId") long setId, @Param("cards") List<Candidate> cards);
 
     List<Candidate> selectedCards(@Param("boardId") long boardId, @Param("ids") List<Long> ids);
 
@@ -55,8 +55,11 @@ public interface ConstraintMapper {
         }
     }
 
-    record Candidate(long cardId, String category, String nameDesc, Long placeId, String placeName,
-                     boolean inactive) {
+    record Candidate(long cardId, String category, String nameDesc, Long placeId, String placeName) {
+        @Override
+        public String toString() {
+            return "Candidate[cardId=" + cardId + "]";
+        }
     }
 
     record Item(Long constraintId, long cardId, String type, String paramsJson, String sourceSpan,

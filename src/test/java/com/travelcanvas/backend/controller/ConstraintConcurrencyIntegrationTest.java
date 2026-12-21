@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -139,13 +140,22 @@ class ConstraintConcurrencyIntegrationTest {
         deleteDuringPlanning(delete("/api/v1/boards/{id}", boardId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_NOT_FOUND"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
+                Long.class, setId)).isZero();
     }
 
     @Test
-    void deletingACandidateDuringPlanningInvalidatesTheDraft() throws Exception {
+    void deletingTheSourceDuringPlanningStillSavesTheSelectedVisit() throws Exception {
         deleteDuringPlanning(delete("/api/v1/cards/{id}", cardId))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ERR_ITINERARY_STALE"));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.days[*].stops[*].cardSnapshot.displayName", contains("성산 흑돼지, 저녁에 1시간")))
+                .andExpect(jsonPath("$.days[*].stops[*].arriveAt", contains("17:00")))
+                .andExpect(jsonPath("$.days[*].stops[*].departAt", contains("18:00")));
+        assertThat(jdbc.queryForObject("""
+                SELECT s.card_id FROM itinerary i JOIN itinerary_stop s ON s.itinerary_id = i.itinerary_id
+                WHERE i.candidate_set_id = ?
+                """, Long.class, setId)).isEqualTo(cardId);
     }
 
     private ResultActions deleteDuringPlanning(MockHttpServletRequestBuilder request) throws Exception {
@@ -158,8 +168,6 @@ class ConstraintConcurrencyIntegrationTest {
 
         var response = submit(post(PLAN, setId));
         verify(planner).plan(any(PlanningInput.class));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
-                Long.class, setId)).isZero();
         return response;
     }
 
@@ -189,6 +197,25 @@ class ConstraintConcurrencyIntegrationTest {
                 .andExpect(jsonPath("$.constraintIds").doesNotExist());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM itinerary WHERE candidate_set_id = ?",
                 Long.class, setId)).isZero();
+    }
+
+    @Test
+    void editingTheSourceWhileTheModelIsWaitingKeepsTheSelectedTextAndPlace() throws Exception {
+        doAnswer(invocation -> {
+            try (var edits = Executors.newSingleThreadExecutor()) {
+                edits.submit(() -> submit(patch("/api/v1/cards/{id}", cardId).content("""
+                        {"version":0,"category":"쇼핑","nameDesc":"다른 장소","placeId":null}
+                        """))).get(10, SECONDS).andExpect(status().isOk());
+            }
+            return dinnerResponse();
+        }).when(model).call(anyString(), anyString());
+
+        submit(post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.missingLocationCardIds").isEmpty())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains("저녁에")));
+        submit(post(PLAN, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.days[*].stops[*].cardSnapshot.category", contains("음식·카페")))
+                .andExpect(jsonPath("$.days[*].stops[*].cardSnapshot.placeName", contains("성산 숙소")));
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -307,12 +309,32 @@ class ConstraintIntegrationTest {
     }
 
     @Test
-    void refusesDeactivatedCandidateBeforeCallingModel() throws Exception {
-        long setId = select();
-        jdbc.update("UPDATE card SET deactivated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE card_id = 841");
-        submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isZero();
+    void returnsSnapshotsInRequestOrderAndInterpretsThemAfterSourceDeletion() throws Exception {
+        var response = submit(member, post(SELECT).content("{\"cardIds\":[842,841]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cardIds", contains(842, 841)))
+                .andExpect(jsonPath("$.candidates[*].cardId", contains(842, 841)))
+                .andExpect(jsonPath("$.candidates[0].category").value("쇼핑"))
+                .andExpect(jsonPath("$.candidates[0].nameDesc").isEmpty())
+                .andExpect(jsonPath("$.candidates[0].placeId").value(831))
+                .andExpect(jsonPath("$.candidates[0].placeName").value("기념품 시장"))
+                .andExpect(jsonPath("$.candidates[1].category").value("음식·카페"))
+                .andExpect(jsonPath("$.candidates[1].nameDesc").value("성산 흑돼지, 저녁에"))
+                .andExpect(jsonPath("$.candidates[1].placeId").isEmpty())
+                .andExpect(jsonPath("$.candidates[1].placeName").isEmpty())
+                .andReturn().getResponse();
+        long setId = json.readTree(response.getContentAsByteArray()).get("candidateSetId").asLong();
+        submit(member, delete("/api/v1/cards/841")).andExpect(status().isNoContent());
+        jdbc.update("UPDATE place SET name = '바뀐 장소명' WHERE place_id = 831");
+        respond(EVENING);
+
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"))
+                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains("저녁에")));
+        var input = ArgumentCaptor.forClass(String.class);
+        verify(model).call(anyString(), input.capture());
+        assertThat(input.getValue()).contains("성산 흑돼지, 저녁에", "음식·카페", "기념품 시장").doesNotContain("바뀐 장소명");
     }
 
     @Test
@@ -356,15 +378,13 @@ class ConstraintIntegrationTest {
     }
 
     @Test
-    void keepsAnEditWhenNewCardTextAddsAnIndependentWindow() throws Exception {
+    void keepsAnEditWhenReinterpretationFindsAnIndependentWindow() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '성산 흑돼지, 오전에 방문. 저녁에 방문.' WHERE card_id = 841");
         respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "TIME_WINDOW");
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/841").content("""
-                {"version":0,"nameDesc":"성산 흑돼지, 오전에 방문. 저녁에 방문."}
-                """)).andExpect(status().isOk());
         respond(EVENING, """
                 {"cardId":841,"type":"TIME_WINDOW","params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전에"}
                 """);
@@ -398,7 +418,7 @@ class ConstraintIntegrationTest {
     }
 
     @Test
-    void allowsMovementButRequiresNewInterpretationAfterTextChanges() throws Exception {
+    void movingAndEditingTheSourceOnlyChangesNewSelections() throws Exception {
         respond(EVENING);
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
@@ -406,21 +426,24 @@ class ConstraintIntegrationTest {
         submit(member, patch("/api/v1/cards/841").content("{\"version\":0,\"posX\":42}"))
                 .andExpect(status().isOk());
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        long editedRevision = revision(setId);
         submit(member, patch("/api/v1/cards/841").content("{\"version\":1,\"nameDesc\":null}"))
                 .andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM candidate_set
-                WHERE candidate_set_id = ? AND trace_id IS NOT NULL AND conditions_revision <> revision
-                """, Long.class, setId)).isOne();
-        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
-        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+        long newSet = select();
+        assertThat(newSet).isNotEqualTo(setId);
+        submit(member, post(INTERPRET, newSet)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
                 .andExpect(jsonPath("$.reason").value("NO_TEXT"))
                 .andExpect(jsonPath("$.constraints[*].type", contains("DURATION", "DURATION")));
-        assertRetired(id, false);
-        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isOne();
+
+        assertThat(revision(setId)).isEqualTo(editedRevision);
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isOk());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].origin", contains("USER")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(true)));
+        assertThat(constraintId(setId, "TIME_WINDOW")).isEqualTo(id);
     }
 
     @Test
@@ -589,12 +612,11 @@ class ConstraintIntegrationTest {
     void reinterpretingLegacyDuplicatesKeepsTheOldestDisabledEditAndRetiresTheOthers() throws Exception {
         respond(TWO_HOURS);
         jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
-        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
+        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간(120분)' WHERE card_id = 842");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long first = durationId(setId);
         submit(member, patch(EDIT, first).content("{\"enabled\":true}")).andExpect(status().isOk());
-        jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간(120분)' WHERE card_id = 842");
         respond(TWO_HOURS, HUNDRED_TWENTY_MINUTES);
         for (var span : List.of("120분", "2시간")) {
             jdbc.update("""
@@ -667,9 +689,7 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(30)));
         long id = durationId(setId);
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/842").content("""
-                {"version":0,"nameDesc":"체험 1시간 30분"}
-                """)).andExpect(status().isOk());
+        simulateLegacySnapshot(setId, 842, "체험 1시간 30분");
         respond("""
                 {"cardId":842,"type":"DURATION","params":{"minutes":90},"sourceSpan":"1시간 30분"}
                 """);
@@ -679,6 +699,7 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].enabled", contains(true)))
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(90)));
         assertRetired(id, false);
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -713,9 +734,9 @@ class ConstraintIntegrationTest {
         submit(member, patch(EDIT, id).content("""
                 {"params":{"day":2}}
                 """)).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/841").content("""
-                {"version":0,"nameDesc":"첫날이나 둘째 날"}
-                """)).andExpect(status().isOk());
+        simulateLegacySnapshot(set, 841, "첫날이나 둘째 날");
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
         respond("""
                 {"cardId":841,"type":"UNSUPPORTED","params":{},"sourceSpan":"첫날이나 둘째 날"}
                 """);
@@ -729,15 +750,12 @@ class ConstraintIntegrationTest {
     void keepsTheEditedDayAndAddsAnotherDayWithAnOverlappingNumber() throws Exception {
         respond(DAY_ONE);
         jdbc.update("UPDATE board SET end_date = '2026-12-30' WHERE board_id = 811");
-        jdbc.update("UPDATE card SET name_desc = '1일차' WHERE card_id = 841");
+        jdbc.update("UPDATE card SET name_desc = '1일차 방문. 11일차 재방문.' WHERE card_id = 841");
         long setId = select();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "DAY_PIN");
         submit(member, patch(EDIT, id).content("""
                 {"params":{"day":2}}
-                """)).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/841").content("""
-                {"version":0,"nameDesc":"1일차 방문. 11일차 재방문."}
                 """)).andExpect(status().isOk());
         respond(DAY_ONE, DAY_ELEVEN);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
@@ -754,14 +772,19 @@ class ConstraintIntegrationTest {
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "DAY_PIN");
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
-        submit(member, patch("/api/v1/cards/841").content("""
-                {"version":0,"nameDesc":"11일차"}
-                """)).andExpect(status().isOk());
+        simulateLegacySnapshot(setId, 841, "11일차");
         respond(DAY_ELEVEN);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].params.day", contains(11)))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].enabled", contains(true)));
         assertRetired(id, false);
+    }
+
+    /** 스냅샷 도입 전에 설명만 바뀌어 이전 조건과 다른 설명으로 이관된 묶음을 재현한다. */
+    private void simulateLegacySnapshot(long setId, long cardId, String description) {
+        jdbc.update("UPDATE candidate_item SET name_desc = ? WHERE candidate_set_id = ? AND card_id = ?",
+                description, setId, cardId);
+        jdbc.update("UPDATE candidate_set SET revision = revision + 1 WHERE candidate_set_id = ?", setId);
     }
 
     /** 테스트가 직접 지정한 응답만 반환한다. 카드 설명의 의미는 해석하지 않는다. */

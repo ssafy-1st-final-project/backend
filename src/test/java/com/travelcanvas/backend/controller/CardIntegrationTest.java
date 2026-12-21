@@ -328,7 +328,7 @@ class CardIntegrationTest {
     }
 
     @Test
-    void advancesAffectedCandidateSetsAndRemovesOnlyTheDeletedCardsConditions() throws Exception {
+    void deletingASourceCardPreservesEveryCandidateSetAndItsConditions() throws Exception {
         var creator = session(701);
         long removed = createCard(creator).cardId();
         long kept = createCard(creator).cardId();
@@ -337,27 +337,29 @@ class CardIntegrationTest {
                 VALUES (741, 711, 701, 4, 4), (742, 711, 701, 2, 2), (743, 711, 701, 3, 3)
                 """);
         jdbc.update("""
-                INSERT INTO candidate_item (candidate_set_id, card_id) VALUES (741, ?), (741, ?), (742, ?), (743, ?)
+                INSERT INTO candidate_item (candidate_set_id, card_id, category)
+                VALUES (741, ?, '관광지'), (741, ?, '관광지'), (742, ?, '관광지'), (743, ?, '관광지')
                 """, removed, kept, removed, kept);
         jdbc.update("""
                 INSERT INTO constraint_item (candidate_set_id, card_id, type, params_json, origin)
                 VALUES (741, ?, 'DURATION', '{}', 'USER'), (741, ?, 'DURATION', '{}', 'USER')
                 """, removed, kept);
 
-        deleteCard(removed, creator).andExpect(status().isNoContent());
+        deleteCard(removed, session(702)).andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForList("""
                 SELECT revision FROM candidate_set WHERE board_id = 711 ORDER BY candidate_set_id
-                """, Long.class)).containsExactly(5L, 3L, 3L);
+                """, Long.class)).containsExactly(4L, 2L, 3L);
         assertThat(jdbc.queryForList("""
                 SELECT conditions_revision FROM candidate_set WHERE board_id = 711 ORDER BY candidate_set_id
                 """, Long.class)).containsExactly(4L, 2L, 3L);
         assertThat(jdbc.queryForList("""
-                SELECT card_id FROM candidate_item WHERE candidate_set_id IN (741, 742, 743) ORDER BY candidate_set_id
-                """, Long.class)).containsExactly(kept, kept);
+                SELECT card_id FROM candidate_item WHERE candidate_set_id IN (741, 742, 743)
+                ORDER BY candidate_set_id, card_id
+                """, Long.class)).containsExactly(removed, kept, removed, kept);
         assertThat(jdbc.queryForList("""
-                SELECT card_id FROM constraint_item WHERE candidate_set_id = 741
-                """, Long.class)).containsExactly(kept);
+                SELECT card_id FROM constraint_item WHERE candidate_set_id = 741 ORDER BY card_id
+                """, Long.class)).containsExactly(removed, kept);
     }
 
     @Test

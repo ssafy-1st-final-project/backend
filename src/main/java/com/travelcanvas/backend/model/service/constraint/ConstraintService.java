@@ -17,6 +17,7 @@ import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Selection;
 import com.travelcanvas.backend.model.dto.constraint.CandidateSetResponse;
+import com.travelcanvas.backend.model.dto.constraint.CandidateSetResponse.CardSnapshot;
 import com.travelcanvas.backend.model.dto.constraint.ConstraintResponse;
 import com.travelcanvas.backend.model.dto.constraint.CreateCandidateSetRequest;
 import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
@@ -50,7 +51,7 @@ public class ConstraintService {
         }
     }
 
-    /** 위치가 없는 카드는 사용자가 나중에 지정할 수 있도록 묶음에 포함한다. */
+    /** 보드 잠금 안에서 검증한 카드 값을 그대로 저장한다. 이후 원본 변경은 이 묶음에 반영하지 않는다. */
     @Transactional
     public CandidateSetResponse create(long boardId, long userId, CreateCandidateSetRequest request) {
         lockForMember(boardId, userId);
@@ -70,8 +71,14 @@ public class ConstraintService {
         }
         var set = new ConstraintMapper.NewSet(boardId, userId);
         mapper.insertSet(set);
-        mapper.insertCandidates(set.getId(), ids);
+        mapper.insertCandidates(set.getId(), cards);
+        var snapshots = new HashMap<Long, CardSnapshot>();
+        for (var card : cards) {
+            snapshots.put(card.cardId(), CardSnapshot.builder().cardId(card.cardId()).category(card.category())
+                    .nameDesc(card.nameDesc()).placeId(card.placeId()).placeName(card.placeName()).build());
+        }
         return CandidateSetResponse.builder().candidateSetId(set.getId()).cardIds(ids)
+                .candidates(ids.stream().map(snapshots::get).toList())
                 .missingLocationCardIds(missingLocations(cards)).build();
     }
 

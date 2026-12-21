@@ -68,12 +68,6 @@ public interface BoardMapper {
     /** 아직 활성인 소속 카드에 보드의 비활성화 시각을 기록한다. */
     void deactivateBoardCards(@Param("boardId") long boardId);
 
-    void invalidateInterpretations(@Param("cardId") long cardId);
-
-    void invalidateItineraryDrafts(@Param("cardId") long cardId);
-
-    void removeCardFromCandidateSets(@Param("cardId") long cardId);
-
     record BoardSummary(long boardId, String title, LocalDate startDate, LocalDate endDate, String role,
                         long memberCount, LocalDateTime updatedAt) {
     }

@@ -200,7 +200,7 @@ class ItineraryIntegrationTest {
     }
 
     @Test
-    void deletingACardInvalidatesOnlyDraftsOfAffectedSets() throws Exception {
+    void deletingASourceKeepsDraftsAndConfirmedVisitsAndAllowsReplanning() throws Exception {
         long affected = select(2);
         long other = select(1);
         submit(member, post(INTERPRET, affected)).andExpect(status().isCreated());
@@ -214,11 +214,38 @@ class ItineraryIntegrationTest {
 
         assertThat(jdbc.queryForList("""
                 SELECT status FROM itinerary WHERE itinerary_id IN (?, ?, ?) ORDER BY itinerary_id
-                """, String.class, confirmed, draft, unrelated)).containsExactly("CONFIRMED", "STALE", "DRAFT");
+                """, String.class, confirmed, draft, unrelated)).containsExactly("CONFIRMED", "DRAFT", "DRAFT");
         assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM itinerary_stop WHERE itinerary_id = ? AND card_id = 2002
+                SELECT COUNT(*) FROM itinerary_stop WHERE itinerary_id IN (?, ?) AND card_id = 2002
                 AND card_snapshot_json IS NOT NULL
-                """, Long.class, confirmed)).isOne();
+                """, Long.class, confirmed, draft)).isEqualTo(2);
+        submit(member, post(PLAN, affected)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.days[*].stops[?(@.cardId == 2002)].cardSnapshot.placeName", contains("장소2")));
+    }
+
+    @Test
+    void plansWithTheSelectedLocationAndNameEvenIfBothSourcesChange() throws Exception {
+        jdbc.update("UPDATE board SET end_date = start_date WHERE board_id = 911");
+        long set = select(1);
+        submit(member, patch("/api/v1/cards/2001").content("""
+                {"version":0,"category":"체험","placeId":1002,"nameDesc":"새 설명"}
+                """)).andExpect(status().isOk());
+        jdbc.update("""
+                UPDATE place SET name = '바뀐 장소명', opening_hours_json = JSON_OBJECT(
+                    'FRIDAY', JSON_ARRAY(JSON_OBJECT('start', '14:00', 'end', '16:00')))
+                WHERE place_id = 1001
+                """);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reason").value("NO_TEXT"))
+                .andExpect(jsonPath("$.constraints[0].params.minutes").value(45));
+
+        var stop = plan(set).at("/days/0/stops/0");
+        verify(routing).resolve(null, List.of(1001L));
+        assertThat(stop.path("cardId").asLong()).isEqualTo(2001L);
+        assertThat(stop.path("arriveAt").asString()).isEqualTo("14:00");
+        assertThat(stop.at("/cardSnapshot/category").asString()).isEqualTo("쇼핑");
+        assertThat(stop.at("/cardSnapshot/displayName").asString()).isEqualTo("장소1");
+        assertThat(stop.at("/cardSnapshot/placeName").asString()).isEqualTo("장소1");
     }
 
     @Test
@@ -439,6 +466,8 @@ class ItineraryIntegrationTest {
     void needsNoTravelTimesForUnlocatedCandidates() throws Exception {
         jdbc.update("UPDATE card SET place_id = NULL WHERE card_id = 2001");
         long set = select(1);
+        submit(member, patch("/api/v1/cards/2001").content("{\"version\":0,\"placeId\":1001}"))
+                .andExpect(status().isOk());
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         var result = plan(set);
         assertThat(result.path("exclusions").get(0).path("reasonCode").asString()).isEqualTo("NO_LOCATION");
