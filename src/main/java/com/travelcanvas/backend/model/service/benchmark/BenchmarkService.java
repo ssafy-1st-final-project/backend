@@ -209,7 +209,7 @@ public class BenchmarkService {
         return result;
     }
 
-    /** 명시적 복구는 누락된 점수만 처리한다. */
+    /** 명시적 복구는 누락된 점수와 상세 링크만 처리한다. */
     public Run resend(UUID id) throws IOException {
         try (var lease = store.acquire()) {
             if (lease == null) {
@@ -220,7 +220,8 @@ public class BenchmarkService {
                 throw new IllegalStateException("완료된 평가를 선택하세요.");
             }
             for (var row : run.items()) {
-                if (row.traceId() != null && !row.scores().isEmpty() && !"SENT".equals(row.scoreStatus())) {
+                boolean retry = !row.scores().isEmpty() && !"SENT".equals(row.scoreStatus());
+                if (row.traceId() != null && (row.traceUrl() == null || retry)) {
                     run = replace(run, worker.publish(run, row));
                     store.save(run);
                 }

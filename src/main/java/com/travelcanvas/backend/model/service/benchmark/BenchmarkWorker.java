@@ -95,8 +95,10 @@ class BenchmarkWorker {
     }
 
     Item publish(Run run, Item item) {
-        return item.toBuilder().traceUrl(scores.link(item.traceId()))
-                .scoreStatus(scores.publish(run.runId(), item)).build();
+        // 프로젝트 조회와 점수 전송은 각각 실패할 수 있다. 복구 시 성공한 단계는 반복하지 않는다.
+        var link = item.traceUrl() == null ? scores.link(item.traceId()) : item.traceUrl();
+        var status = "SENT".equals(item.scoreStatus()) ? item.scoreStatus() : scores.publish(run.runId(), item);
+        return item.toBuilder().traceUrl(link).scoreStatus(status).build();
     }
 
     /** 진행 중에 프로세스가 사라졌다면 장부만 복원한다. 모델은 재호출하지 않는다. */

@@ -189,6 +189,24 @@ class BenchmarkServiceTest {
     }
 
     @Test
+    void restoresMissingTraceLinkWithoutResendingAcknowledgedScores(@TempDir Path temp) throws Exception {
+        var sender = mock(BenchmarkScores.class);
+        when(sender.link(any())).thenReturn(null, "https://example.org/trace");
+        when(sender.publish(any(), any())).thenReturn("SENT");
+        var runner = service(temp, sender);
+        var req = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var result = runner.start(req, null, false);
+
+        assertThat(result.items().getFirst().traceUrl()).isNull();
+        var recovered = runner.resend(result.runId()).items().getFirst();
+        assertThat(recovered.traceUrl()).isEqualTo("https://example.org/trace");
+        assertThat(recovered.scoreStatus()).isEqualTo("SENT");
+        runner.resend(result.runId());
+        verify(sender).publish(any(), any());
+        verify(sender, times(2)).link(any());
+    }
+
+    @Test
     void recoversAPendingReservationWithoutRepeatingTheRequest(@TempDir Path temp) throws Exception {
         var store = new BenchmarkStore(temp.toString(), json);
         var runner = service(temp);
