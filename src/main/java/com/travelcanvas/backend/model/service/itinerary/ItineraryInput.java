@@ -19,7 +19,6 @@ import com.travelcanvas.backend.model.service.constraint.CategoryRules;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider.Matrix;
 import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import com.travelcanvas.backend.model.service.planner.Trip;
-import com.travelcanvas.backend.model.service.planner.VisitRule;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,7 +52,9 @@ record ItineraryInput(Selection selection, LocalTime dayStart, LocalTime dayEnd,
         // 카테고리 기본값은 Candidate.duration()에서 적용한다. 해석하거나 직접 지정한 체류는 충돌 조건이다.
         var rules = conditions.stream().filter(item -> item.enabled() && !"UNSUPPORTED".equals(item.type()))
                 .filter(item -> !item.isCategoryDuration())
-                .map(item -> rule(json, item)).toList();
+                .map(item -> VisitRuleMapper.from(item.constraintId(), item.cardId(), item.type(),
+                        json.readTree(item.paramsJson())))
+                .toList();
         var weather = forecasts.stream().collect(Collectors.toUnmodifiableMap(Forecast::date,
                 forecast -> Weather.valueOf(forecast.weather())));
         var hours = new HashMap<Long, OpeningHours>();
@@ -79,27 +80,5 @@ record ItineraryInput(Selection selection, LocalTime dayStart, LocalTime dayEnd,
         int start = Math.ceilDiv(dayStart.toSecondOfDay(), 60);
         int end = dayEnd.toSecondOfDay() / 60;
         return new Trip.Window(LocalTime.ofSecondOfDay(Math.min(start, end) * 60L), LocalTime.ofSecondOfDay(end * 60L));
-    }
-
-    /** 이미 검증된 DB 조건을 한 번만 변환한다. 채점기와 솔버는 JSON 키에 의존하지 않는다. */
-    private static VisitRule rule(JsonMapper json, Item item) {
-        var params = json.readTree(item.paramsJson());
-        long id = item.constraintId();
-        long card = item.cardId();
-        return switch (item.type()) {
-            case "MUST_VISIT", "NICE_TO_HAVE", "AVOID" ->
-                    new VisitRule.Priority(id, card, VisitRule.Preference.valueOf(item.type()));
-            case "DAY_PIN" -> new VisitRule.DayPin(id, card, params.required("day").asInt());
-            case "DURATION" -> new VisitRule.Stay(id, card, params.required("minutes").asInt());
-            case "ORDER" -> new VisitRule.Order(id, card, params.required("afterCardId").asLong());
-            case "WEATHER" ->
-                    new VisitRule.WeatherRequirement(id, card, Weather.valueOf(params.required("weather").asString()));
-            case "TIME_WINDOW" -> new VisitRule.TimeWindow(id, card, new Trip.Window(
-                    LocalTime.parse(params.required("start").asString()),
-                    LocalTime.parse(params.required("end").asString())));
-            case "MEAL_SLOT" ->
-                    new VisitRule.MealSlot(id, card, VisitRule.Meal.valueOf(params.required("slot").asString()));
-            default -> throw new ConstraintException(Reason.VALIDATION);
-        };
     }
 }
