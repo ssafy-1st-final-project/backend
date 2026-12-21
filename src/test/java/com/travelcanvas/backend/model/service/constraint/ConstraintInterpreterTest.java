@@ -12,6 +12,7 @@ import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
+import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import static io.opentelemetry.api.common.AttributeKey.longKey;
+import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -90,11 +92,50 @@ class ConstraintInterpreterTest {
         assertThat(spans).extracting(SpanData::getName).containsExactly(
                 "category-rules", "INTERPRET", "validate", "INTERPRET", "validate", "plan");
         assertThat(spans).extracting(SpanData::getTraceId).containsOnly(traceId);
-        assertThat(spans.get(2).getAttributes().get(longKey(METADATA + "accepted_count"))).isZero();
+        assertThat(spans.get(2).getAttributes().get(longKey(METADATA + "accepted_count"))).isNull();
         assertThat(spans.get(4).getAttributes().get(longKey(METADATA + "accepted_duration"))).isEqualTo(1L);
         assertThat(spans.get(4).getAttributes().get(longKey(METADATA + "proposed_must_visit"))).isZero();
         assertThat(spans).allSatisfy(span -> assertThat(span.getAttributes().toString())
                 .doesNotContain("2시간", "sourceSpan", "cardId", "nameDesc"));
+    }
+
+    @Test
+    void validEmptyResponseRecordsZeroCountsWithoutRetry() {
+        when(model.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"constraints":[]}
+                """, 40, 5));
+
+        assertThat(interpret(CARDS).reason()).isNull();
+        verify(model).call(anyString(), anyString());
+        assertThat(exporter.getFinishedSpanItems()).filteredOn(span -> span.getName().equals("validate"))
+                .singleElement().satisfies(span -> {
+                    var attributes = span.getAttributes();
+                    assertThat(attributes.get(longKey(METADATA + "proposed_count"))).isZero();
+                    assertThat(attributes.get(longKey(METADATA + "proposed_must_visit"))).isZero();
+                    assertThat(attributes.get(longKey(METADATA + "accepted_count"))).isZero();
+                    assertThat(attributes.get(longKey(METADATA + "rejected_schema"))).isZero();
+                });
+    }
+
+    @Test
+    void invalidEnvelopeAndTruncatedRetryReportErrorsWithoutCounts() {
+        when(model.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"constraints":[{"cardId":7,"type":"MUST_VISIT","params":{},"sourceSpan":"여기서"}],"extra":true}
+                """, 40, 20), new Answer("""
+                {"constraints":[{"cardId":7,"type":"MUST_VISIT"
+                """, 40, 10));
+
+        assertThat(interpret(CARDS).reason()).isEqualTo("INVALID_OUTPUT");
+        verify(model, times(2)).call(anyString(), anyString());
+        assertThat(exporter.getFinishedSpanItems()).filteredOn(span -> span.getName().equals("validate"))
+                .hasSize(2).allSatisfy(span -> {
+                    assertThat(span.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
+                    assertThat(span.getAttributes().get(stringKey("error.type"))).isEqualTo("INVALID_OUTPUT");
+                    assertThat(span.getAttributes().asMap().keySet()).noneMatch(key ->
+                            key.getKey().startsWith(METADATA + "proposed_")
+                                    || key.getKey().startsWith(METADATA + "accepted_")
+                                    || key.getKey().startsWith(METADATA + "rejected_"));
+                });
     }
 
     @Test

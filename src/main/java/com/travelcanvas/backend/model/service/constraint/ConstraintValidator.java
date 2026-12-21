@@ -27,11 +27,11 @@ public class ConstraintValidator {
 
     /** 재시도마다 모델의 제안과 실제 검증 결과를 카테고리 기본값 적용 전에 집계한다. */
     List<Condition> validate(String raw, List<Input> inputs, int tripDays, Step step) {
+        // 응답 구조를 읽지 못하면 건수를 생략한다. 정상적인 빈 배열만 제안 0건이다.
+        var proposals = rows(raw);
         var rejected = new Rejections();
-        JsonNode proposals = null;
         List<Condition> accepted = null;
         try {
-            proposals = rows(raw);
             accepted = validateRows(proposals, inputs, tripDays, rejected);
             return accepted;
         } finally {
@@ -90,7 +90,7 @@ public class ConstraintValidator {
         void recordCounts(Step step, JsonNode proposals, List<Condition> accepted) {
             // 스키마 오류는 앞서 통과한 행을 포함해 응답 전체가 폐기된다.
             boolean invalid = accepted == null;
-            int total = proposals == null ? 0 : proposals.size();
+            int total = proposals.size();
             step.count("proposed_count", total);
             step.count("accepted_count", invalid ? 0 : accepted.size());
             step.count("rejected_schema", invalid ? total : 0);
@@ -101,7 +101,7 @@ public class ConstraintValidator {
             // 응답의 임의 문자열은 속성 이름에도 쓰지 않는다.
             for (var type : ConstraintType.values()) {
                 String key = type.name().toLowerCase(Locale.ROOT);
-                step.count("proposed_" + key, proposals == null ? 0 : proposals.valueStream()
+                step.count("proposed_" + key, proposals.valueStream()
                         .filter(row -> type.name().equals(row.path("type").asString(""))).count());
                 step.count("accepted_" + key, invalid ? 0 : accepted.stream()
                         .filter(item -> type.name().equals(item.type())).count());

@@ -368,7 +368,7 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 | --- | --- |
 | `plan` | 조건 저장까지 마친 결과를 `outcome`에 기록합니다. 저장 전 조건 변경은 `CANDIDATE_SET_STALE`, 권한 상실은 `BOARD_FORBIDDEN`으로 표시합니다. 입력 후보 수는 `candidate_count`입니다. `NO_TEXT`는 설명이 없는 경우, `AI_DISABLED`는 모델이 꺼진 경우입니다. |
 | `INTERPRET` → `validate` | 시도별 모델·토큰과 `proposed_count`, `accepted_count`를 확인합니다. 카테고리 기본값과 사용자 수정은 이 수에 포함하지 않습니다. |
-| `validate` | `proposed_must_visit`이 0이면 그 응답에 필수 방문 제안이 없었습니다. 제안보다 `accepted_must_visit`이 작으면 검증에서 제외됐습니다. 폐기 사유는 전체 조건 기준으로 `rejected_missing_card`, `rejected_evidence`, `rejected_range`, `rejected_duplicate`, `rejected_schema`에 집계합니다. 응답 구조 자체가 깨진 경우 `INVALID_OUTPUT`과 재시도를 먼저 확인합니다. |
+| `validate` | `proposed_must_visit`이 0이면 그 응답에 필수 방문 제안이 없었습니다. 제안보다 `accepted_must_visit`이 작으면 검증에서 제외됐습니다. 폐기 사유는 전체 조건 기준으로 `rejected_missing_card`, `rejected_evidence`, `rejected_range`, `rejected_duplicate`, `rejected_schema`에 집계합니다. 정상적인 빈 배열은 0건으로 기록합니다. JSON이 잘리거나 최상위 구조가 잘못되면 건수를 생략하며 `INVALID_OUTPUT`과 재시도 기록을 확인할 수 있습니다. 배열 안의 항목이 스키마를 위반하면 전체 제안 수를 `rejected_schema`에 기록합니다. |
 | `itinerary` → `solver` → `explain` | `active_constraint_count`는 솔버에 전달한 명시 조건 수입니다. `visited_count`와 `excluded_count`, `excluded_no_location_count` 등으로 방문과 제외를 구분합니다. 경로를 구하지 못하면 `itinerary`에 `ROUTING_UNAVAILABLE`이 남고 솔버 단계에 도달하지 않습니다. |
 
 유형별 건수와 폐기 사유는 요청 단위 집계입니다. 여러 카드 중 특정 카드가 빠진 이유는 같은 입력을 합성 사례로 재현해 확인합니다.
