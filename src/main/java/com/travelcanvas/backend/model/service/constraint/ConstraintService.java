@@ -23,6 +23,7 @@ import com.travelcanvas.backend.model.dto.constraint.InterpretationResponse;
 import com.travelcanvas.backend.model.dto.constraint.UpdateConstraintRequest;
 import com.travelcanvas.backend.model.dto.constraint.UpdateRequiredVisitRequest;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,7 @@ public class ConstraintService {
     private final BoardMemberMapper members;
     private final ConstraintMapper mapper;
     private final ConstraintInterpreter interpreter;
+    private final AiTracing tracing;
     private final ConstraintValidator validator;
     private final TransactionTemplate transactions;
     private final JsonMapper json;
@@ -79,18 +81,30 @@ public class ConstraintService {
         var before = transactions.execute(status -> snapshot(boardId, setId, userId));
         var inputs = before.cards().stream().map(c -> new Input(
                 c.cardId(), c.category(), c.nameDesc(), c.placeName())).toList();
-        var result = interpreter.interpret(boardId, inputs, before.tripDays());
-        return transactions.execute(status -> {
-            if (!before.equals(snapshot(boardId, setId, userId))) {
-                throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
-            }
-            refreshConditions(setId, inputs, before, result.conditions());
-            mapper.saveInterpretation(setId, result.traceId(), result.spanId());
-            return InterpretationResponse.builder().candidateSetId(setId)
-                    .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
-                    .constraints(mapper.conditions(setId).stream().map(this::toResponse).toList())
-                    .missingLocationCardIds(missingLocations(before.cards())).build();
-        });
+        // 모델이 성공해도 조건 저장 시점에 권한이나 버전 검사가 실패할 수 있다.
+        var trace = tracing.start("plan");
+        try {
+            var result = interpreter.interpret(boardId, inputs, before.tripDays(), trace);
+            var response = transactions.execute(status -> {
+                if (!before.equals(snapshot(boardId, setId, userId))) {
+                    throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
+                }
+                refreshConditions(setId, inputs, before, result.conditions());
+                mapper.saveInterpretation(setId, trace.traceId(), trace.spanId());
+                return InterpretationResponse.builder().candidateSetId(setId)
+                        .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
+                        .constraints(mapper.conditions(setId).stream().map(this::toResponse).toList())
+                        .missingLocationCardIds(missingLocations(before.cards())).build();
+            });
+            trace.outcome(result.reason() == null ? "AI" : result.reason());
+            return response;
+        } catch (RuntimeException failure) {
+            trace.fail();
+            trace.outcome(failure instanceof ConstraintException error ? error.getReason().name() : "FAILED");
+            throw failure;
+        } finally {
+            trace.close();
+        }
     }
 
     /** 재해석과 규칙 모드 모두에서 사용자 수정은 기존 ID와 활성 상태를 유지한다. */

@@ -3,11 +3,13 @@ package com.travelcanvas.backend.model.service.ai;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Failure;
+import com.travelcanvas.backend.model.service.tracing.AiTracing.Step;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Trace;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
@@ -31,6 +33,11 @@ public final class AiCallRunner {
 
     /** 각 시도마다 비용을 예약하고 모델 응답과 검증 단계를 같은 트레이스에 남긴다. */
     public <T> Result<T> run(Trace trace, Request request, Function<String, T> validate) {
+        return run(trace, request, (raw, step) -> validate.apply(raw));
+    }
+
+    /** 같은 호출의 검증 단계에만 폐기 사유와 건수를 기록한다. */
+    public <T> Result<T> run(Trace trace, Request request, BiFunction<String, Step, T> validate) {
         var call = reserve(request, trace.traceId());
         if (call == null) {
             trace.fail(Failure.BUDGET_BLOCKED);
@@ -54,7 +61,7 @@ public final class AiCallRunner {
             }
             try (var step = trace.step("validate")) {
                 try {
-                    T value = validate.apply(answer.json());
+                    T value = validate.apply(answer.json(), step);
                     status = "SUCCESS";
                     return new Result<>(value, null);
                 } catch (IllegalArgumentException | JacksonException ex) {

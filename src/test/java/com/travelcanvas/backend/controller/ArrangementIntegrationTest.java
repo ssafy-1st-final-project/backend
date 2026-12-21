@@ -4,17 +4,23 @@ import java.util.HashSet;
 import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.config.InMemoryTracingConfig;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementRequest;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse;
 import com.travelcanvas.backend.model.dto.arrange.ArrangementResponse.Point;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -28,17 +34,21 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_PROVIDER=OPENAI"})
 @AutoConfigureMockMvc
+@Import(InMemoryTracingConfig.class)
 @ActiveProfiles({"local", "test-db"})
 @Transactional
 class ArrangementIntegrationTest {
@@ -48,11 +58,13 @@ class ArrangementIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
+    @Autowired private InMemorySpanExporter spans;
     @MockitoBean private ArrangementModel model;
     private final MockHttpSession member = session(301);
 
     @BeforeEach
     void prepare() {
+        spans.reset();
         when(model.name()).thenReturn("test-model");
         when(model.call(anyString(), anyString())).thenReturn(new Answer("""
                 {"assignments":[
@@ -145,6 +157,7 @@ class ArrangementIntegrationTest {
                     """, id);
         }
         var response = request(member, 301, "REGION").andExpect(status().isCreated()).andReturn().getResponse();
+        assertTrace(response.getHeader("X-Trace-Id"), StatusCode.UNSET, "AI");
         var body = json.readValue(response.getContentAsByteArray(), ArrangementResponse.class);
         assertThat(body.groups()).extracting(ArrangementResponse.Group::cardCount).containsExactly(2, 26, 2);
         assertThat(body.items()).hasSize(30);
@@ -214,27 +227,74 @@ class ArrangementIntegrationTest {
     @Test
     void skipsModelForFullyClassifiedAndEmptyTextCards() throws Exception {
         jdbc.update("UPDATE card SET name_desc = NULL WHERE board_id = 301");
-        request(member, 301, "THEME").andExpect(status().isCreated())
+        var response = request(member, 301, "THEME").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
-                .andExpect(jsonPath("$.items[1].theme.key").value("숙박"));
+                .andExpect(jsonPath("$.items[1].theme.key").value("숙박")).andReturn().getResponse();
+        assertTrace(response.getHeader("X-Trace-Id"), StatusCode.UNSET, "RULE_ONLY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"404,NOT_FOUND", "403,BOARD_FORBIDDEN"})
+    void tracesFailedPreviewSaveAfterSuccessfulClassification(int statusCode, String outcome) throws Exception {
+        doAnswer(invocation -> {
+            // 모델 응답을 기다리는 동안 보드가 삭제되거나 요청자가 탈퇴한 상황이다.
+            if (statusCode == 404) {
+                jdbc.update("UPDATE board SET deactivated_at = CURRENT_TIMESTAMP WHERE board_id = 301");
+            } else {
+                jdbc.update("UPDATE user_account SET deleted_at = CURRENT_TIMESTAMP WHERE user_id = 301");
+            }
+            return new Answer("{\"assignments\":[]}", 100, 50);
+        }).when(model).call(anyString(), anyString());
+
+        var response = request(member, 301, "REGION").andExpect(status().is(statusCode))
+                .andExpect(jsonPath("$.code").value("ERR_" + outcome)).andReturn().getResponse();
+        var traceId = response.getHeader("X-Trace-Id");
+        assertTrace(traceId, StatusCode.ERROR, outcome);
+        assertThat(jdbc.queryForObject("""
+                SELECT trace_id FROM ai_call_log WHERE board_id = 301 AND purpose = 'ARRANGE' AND status = 'SUCCESS'
+                """, String.class)).isEqualTo(traceId);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM arrangement WHERE board_id = 301", Long.class)).isZero();
     }
 
     @Test
     void rejectsMissingAccessBadAxisAndEmptyBoardsBeforeCallingModel() throws Exception {
-        request(new MockHttpSession(), 301, "THEME").andExpect(status().isUnauthorized());
+        request(new MockHttpSession(), 301, "THEME").andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("X-Trace-Id"));
         request(session(302), 301, "THEME").andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("X-Trace-Id"))
                 .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
         request(session(303), 301, "THEME").andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("X-Trace-Id"))
                 .andExpect(jsonPath("$.code").value("ERR_ONBOARDING_REQUIRED"));
-        mvc.perform(post(PATH, 301).session(member)).andExpect(status().isForbidden());
-        request(member, 399, "REGION").andExpect(status().isNotFound());
+        mvc.perform(post(PATH, 301).session(member)).andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("X-Trace-Id"));
+        request(member, 399, "REGION").andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist("X-Trace-Id"));
         request(member, 301, "WRONG").andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist("X-Trace-Id"))
                 .andExpect(jsonPath("$.code").value("ERR_INVALID_AXIS"));
         request(member, 302, "REGION").andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist("X-Trace-Id"))
                 .andExpect(jsonPath("$.code").value("ERR_NO_CARDS"));
+        assertThat(spans.getFinishedSpanItems()).isEmpty();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM arrangement WHERE board_id = 301", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 301", Long.class)).isZero();
+    }
+
+    private void assertTrace(String traceId, StatusCode status, String outcome) {
+        assertThat(traceId).matches("[0-9a-f]{32}");
+        var finished = spans.getFinishedSpanItems();
+        assertThat(finished).filteredOn(span -> span.getName().equals("arrange")).singleElement().satisfies(span -> {
+            assertThat(span.getStatus().getStatusCode()).isEqualTo(status);
+            assertThat(span.getAttributes().get(stringKey("langfuse.observation.metadata.outcome"))).isEqualTo(outcome);
+        });
+        assertThat(finished).allSatisfy(span -> {
+            assertThat(span.getTraceId()).isEqualTo(traceId);
+            assertThat(span.getEvents()).isEmpty();
+            assertThat(span.toString()).doesNotContain("성산", "서귀포", "작성자", "sourceSpan",
+                    "langfuse.observation.input", "langfuse.observation.output", "보드를 찾을 수 없습니다", "보드 참여자만");
+        });
     }
 
     private MockHttpSession session(long userId) {

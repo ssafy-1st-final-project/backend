@@ -130,6 +130,11 @@ class SwaggerConfig {
             imageErrors(api.getPaths().get("/api/v1/images/{imageId}").getGet());
 
             var arrange = api.getPaths().get("/api/v1/boards/{boardId}/arrangements").getPost();
+            traceHeaders(arrange, "201");
+            traceHeaders(api.getPaths().get("/api/v1/candidate-sets/{candidateSetId}/constraints").getPost(),
+                    "201", "409");
+            traceHeaders(api.getPaths().get("/api/v1/candidate-sets/{candidateSetId}/itineraries").getPost(),
+                    "201", "409", "422", "503");
             arrange.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
             arrange.getResponses()
                     .addApiResponse("400", apiError("정리 기준 오류(ERR_INVALID_AXIS) 또는 빈 보드(ERR_NO_CARDS)"))
@@ -151,6 +156,14 @@ class SwaggerConfig {
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
                     .addApiResponse("403", apiError("카카오 계정과 CSRF 토큰을 확인해 주세요."));
         };
+    }
+
+    private void traceHeaders(Operation operation, String... statuses) {
+        for (String status : statuses) {
+            operation.getResponses().get(status).addHeaderObject("X-Trace-Id", new Header()
+                    .description("AI 추적을 시작한 요청의 서버 발급 ID. 조건 해석과 후속 일정 계산에서 공유합니다.")
+                    .schema(new StringSchema().pattern("^[0-9a-f]{32}$")));
+        }
     }
 
     private void imageErrors(Operation operation) {

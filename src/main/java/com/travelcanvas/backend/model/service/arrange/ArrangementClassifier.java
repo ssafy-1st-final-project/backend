@@ -29,7 +29,6 @@ public class ArrangementClassifier {
     private final Optional<ArrangementModel> model;
     private final ArrangementPrompt prompt;
     private final AiCallRunner calls;
-    private final AiTracing tracing;
     private final JsonMapper json;
 
     public record Result(Map<Long, Labels> labels, String mode, String model, String hash) {
@@ -39,29 +38,27 @@ public class ArrangementClassifier {
     }
 
     /** G0 결과를 보존하고 장소가 없는 카드의 권역과 미분류 테마를 모델에 요청한다. */
-    public Result classify(long boardId, List<Card> cards) {
-        try (var trace = tracing.start("arrange")) {
-            var baseline = new LinkedHashMap<Long, Labels>();
-            var inputs = new LinkedHashMap<Long, Input>();
-            try (var step = trace.step("rules")) {
-                classifyByRules(cards, baseline, inputs);
-            }
-            if (model.isPresent() && !inputs.isEmpty()) {
-                var activeModel = model.orElseThrow();
-                var request = new AiCallRunner.Request(boardId, "ARRANGE", activeModel, ArrangementPrompt.FILE,
-                        prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
-                        json.writeValueAsString(inputs.values()));
-                var result = calls.run(trace, request, raw -> validate(raw, inputs));
-                var accepted = result.value();
-                if (accepted != null) {
-                    baseline.replaceAll((id, labels) -> new Labels(
-                            accepted.getOrDefault(new Slot(id, REGION), labels.region()),
-                            accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
-                    return new Result(baseline, "AI", activeModel.name(), prompt.hash);
-                }
-            }
-            return new Result(baseline, "RULE_ONLY", null, null);
+    public Result classify(long boardId, List<Card> cards, AiTracing.Trace trace) {
+        var baseline = new LinkedHashMap<Long, Labels>();
+        var inputs = new LinkedHashMap<Long, Input>();
+        try (var step = trace.step("rules")) {
+            classifyByRules(cards, baseline, inputs);
         }
+        if (model.isPresent() && !inputs.isEmpty()) {
+            var activeModel = model.orElseThrow();
+            var request = new AiCallRunner.Request(boardId, "ARRANGE", activeModel, ArrangementPrompt.FILE,
+                    prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
+                    json.writeValueAsString(inputs.values()));
+            var result = calls.run(trace, request, raw -> validate(raw, inputs));
+            var accepted = result.value();
+            if (accepted != null) {
+                baseline.replaceAll((id, labels) -> new Labels(
+                        accepted.getOrDefault(new Slot(id, REGION), labels.region()),
+                        accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
+                return new Result(baseline, "AI", activeModel.name(), prompt.hash);
+            }
+        }
+        return new Result(baseline, "RULE_ONLY", null, null);
     }
 
     private void classifyByRules(List<Card> cards, Map<Long, Labels> baseline, Map<Long, Input> inputs) {
