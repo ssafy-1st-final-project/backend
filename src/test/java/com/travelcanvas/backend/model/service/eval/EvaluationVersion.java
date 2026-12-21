@@ -11,17 +11,33 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
-/** 커밋, 로컬 변경 여부, 평가 기준 파일과 실제 일정 계산 코드의 버전을 구분한다. */
+/** 커밋, 로컬 변경 여부, 평가 기준 파일과 방식별 코드의 버전을 구분한다. */
 record EvaluationVersion(String commit, boolean dirty, String standardsHash, String methodHash) {
     private static final String SERVICE = "java/com/travelcanvas/backend/model/service";
 
     static EvaluationVersion current(Path root, String dataset) throws IOException, InterruptedException {
+        return capture(root, dataset, methodHash(root.toAbsolutePath().normalize().getParent()));
+    }
+
+    static EvaluationVersion forCards(Path root, String dataset) throws IOException, InterruptedException {
+        var project = root.toAbsolutePath().normalize().getParent();
+        var main = project.resolve("src/main").resolve(SERVICE);
+        var test = project.resolve("src/test").resolve(SERVICE);
+        String hash = manifestHash(project, path -> path.endsWith("pom.xml") || path.toString().endsWith(".java"),
+                project.resolve("pom.xml"), main.resolve("arrange"), main.resolve("ai/AiCallRunner.java"),
+                test.resolve("arrange/ArrangementReplay.java"), test.resolve("eval/ArrangementDataset.java"),
+                test.resolve("eval/ArrangementMetrics.java"), test.resolve("eval/ArrangementEvaluation.java"));
+        return capture(root, dataset, hash);
+    }
+
+    private static EvaluationVersion capture(Path root, String dataset, String hash)
+            throws IOException, InterruptedException {
         var project = root.toAbsolutePath().normalize().getParent();
         String commit = git(project, "rev-parse", "--verify", "HEAD");
         String changes = git(project, "status", "--porcelain", "--", "src", "pom.xml",
                 "eval/standards", "eval/datasets/" + dataset + ".json");
         return new EvaluationVersion(commit, !changes.isEmpty(), standardsHash(root.resolve("standards")),
-                methodHash(project));
+                hash);
     }
 
     private static String git(Path project, String... args) throws IOException, InterruptedException {

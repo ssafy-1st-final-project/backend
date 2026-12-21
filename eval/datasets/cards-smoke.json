@@ -1,0 +1,39 @@
+{
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "scenarios": [
+    {
+      "id": "gallery-day",
+      "cards": [
+        {"cardId": 11, "category": "관광지", "nameDesc": "성산 대신 여기",
+         "place": {"placeId": 801, "name": "곽지해수욕장", "address": "제주시 애월읍 곽지리", "lclsCode": "NA"}},
+        {"cardId": 12, "category": "음식·카페", "nameDesc": "점심은 국밥",
+         "place": {"placeId": 802, "name": "바다식당", "address": "서귀포시 남원읍", "contentTypeId": "39"}},
+        {"cardId": 13, "category": "관광지", "nameDesc": "성산 산책"},
+        {"cardId": 14, "category": "관광지", "nameDesc": "제주시 미술관"},
+        {"cardId": 15, "category": "쇼핑"}
+      ],
+      "answers": [
+        {"cardId": 15, "region": "UNCLASSIFIED", "theme": "쇼핑"},
+        {"cardId": 14, "region": "UNCLASSIFIED", "theme": "문화·역사"},
+        {"cardId": 13, "region": "동부", "theme": "자연·풍경"},
+        {"cardId": 12, "region": "남부", "theme": "맛집"},
+        {"cardId": 11, "region": "서부", "theme": "자연·풍경"}
+      ],
+      "fixedResponse": {
+        "assignments": [
+          {"cardId": 12, "axis": "THEME", "key": "맛집", "sourceSpan": "국밥"},
+          {"cardId": 13, "axis": "REGION", "key": "동부", "sourceSpan": "성산"},
+          {"cardId": 13, "axis": "THEME", "key": "자연·풍경", "sourceSpan": "해안 산책로"},
+          {"cardId": 14, "axis": "REGION", "key": "제주시 도심·공항", "sourceSpan": "제주시"},
+          {"cardId": 14, "axis": "THEME", "key": "문화·역사", "sourceSpan": "미술관"}
+        ]
+      }
+    },
+    {
+      "id": "category-only",
+      "cards": [{"cardId": 21, "category": "체험"}],
+      "answers": [{"cardId": 21, "region": "UNCLASSIFIED", "theme": "체험·액티비티"}],
+      "fixedResponse": {"assignments": []}
+    }
+  ]
+}

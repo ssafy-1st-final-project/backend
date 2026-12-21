@@ -450,6 +450,39 @@ Import-Csv .\eval\results\my-test.csv | Format-Table scenario_id, repetition, me
 - `plan_ms`는 계획 계산만, `total_ms`는 해석과 계획의 합을 기록합니다. 채점·파일 저장·점수 전송은 제외합니다. 고정 응답 비용은 0입니다. 정답 라벨을 사용하는 선호 반영률과 해석 F1은 이 시험에서 측정하지 않습니다.
 - Langfuse를 켜면 `plan-eval-fixed` 트레이스에 방식과 실행 ID를 넣습니다. CSV의 `trace_id`로 조회합니다. CSV 저장 후 실행 가능 여부와 계산 가능한 조건 충족률을 전송합니다. 근거 없는 조건 비율은 새로 해석한 트레이스에만 전송합니다. 재생 CSV에는 원래 해석 지표와 출처를 남기므로 해석 품질을 집계할 때는 `replay_of`가 빈 행만 사용합니다. 전송 실패 시에도 CSV는 유지합니다.
 
+## 카드 정리 고정 응답 평가 (F17)
+
+JDK 21에서 [팀 합성 예시](eval/datasets/cards-smoke.json)로 G0(규칙)와 G1(규칙과 고정 응답)을 비교합니다. 두 방식에 같은 카드를 전달하고, 분류가 끝난 뒤 카드 ID로 정답을 찾아 채점합니다. 모델 호출과 운영 DB 접속이 없으며 이 결과는 실제 모델 성능 집계에서 제외합니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=ArrangementEvaluation" test
+.\mvnw.cmd "-Dtest=ArrangementEvaluation" "-Deval.runId=gallery-check" "-Deval.scenarios=gallery-day" "-Deval.methods=G0,G1" "-Deval.repeat=2" test
+Import-Csv .\eval\results\gallery-check.csv | Where-Object location -eq ALL | Format-Table repetition, method, axis, wrong, rejected_evidence, coverage
+```
+
+첫 명령은 매번 새 ID를 발급합니다. 두 번째 명령을 다시 실행할 때는 `eval.runId`를 바꾸세요. 같은 이름의 결과를 덮어쓰지 않습니다. 일반 `clean verify`는 예시 CSV를 생성하지 않습니다.
+
+- `eval.dataset`은 기본값이 `cards-smoke`이고 `eval/datasets/{이름}.json`을 읽습니다. 실행 ID, 데이터셋 이름, 시나리오 ID는 영숫자로 시작하는 영숫자·하이픈·밑줄 1~64자입니다.
+- `dataOrigin`이 `TEAM_SYNTHETIC`인 자료만 사용합니다. 시나리오별 `cards`와 `answers`는 카드 ID가 일대일로 대응해야 합니다. 권역과 테마는 [기준표](eval/standards/jeju-arrangement.json)의 키로 적고 미분류 정답은 `UNCLASSIFIED`로 명시합니다.
+- G1은 `fixedResponse.assignments`를 운영 분류기에 전달합니다. 요청하지 않은 카드·축, 중복, 허용 목록 밖의 키는 시험 자료 오류로 처리합니다. 모델에 요청할 항목이 없으면 빈 배열을 둡니다. G0 단독 실행은 고정 응답을 생략할 수 있습니다.
+- 기본값은 모든 시나리오에 G0·G1을 한 번씩 실행합니다. `DEV`와 `FIXED`만 지원합니다. `eval.replay`와 보류 세트는 사용할 수 없습니다. `-Deval.langfuse=true`와 키를 함께 설정하면 팀 합성 원문과 고정 응답이 전송될 수 있습니다. CSV 저장 후 전체 카드의 축별 앞 세 지표를 점수로 전송합니다.
+
+### 집계 결과 읽기
+
+한 번의 분류에서 권역·테마 각각 전체, 위치 있음, 위치 없음으로 총 6행을 기록합니다. 같은 `trace_id`의 전체 행과 위치별 행은 중복되므로 합산하지 않습니다. 분모가 0이면 칸을 비웁니다.
+
+| 지표 | 계산 |
+| --- | --- |
+| 배정 정확도 | 올바르게 배정한 수 / 정답이 미분류가 아닌 수 |
+| 잘못 묶은 비율 | 잘못 배정한 수 / 전체 카드 수. 미분류 정답에 값을 부여한 경우도 포함 |
+| 분류율 | 값을 배정한 수 / 전체 카드 수 |
+| 미분류 정확도 | 정답도 미분류인 수 / 미분류로 남긴 수 |
+| 근거 없는 배정 비율 | 원문 인용 검사를 통과하지 못한 제안 수 / 해당 축의 제안 수 |
+
+`gallery-day`의 고정 응답은 두 오류를 의도적으로 포함합니다. ‘제주시 미술관’의 ‘제주시’를 인용해 도심으로 단정한 경우는 권역 오분류입니다. ‘성산 산책’에 없는 ‘해안 산책로’를 인용한 경우는 테마 배정이 거절됩니다. `category-only`에서는 G1도 모델이 필요 없어 `model=NONE`이 기록됩니다.
+
+실행 간에는 `scenario_id`, `cards_hash`, `method`, `repetition`, `axis`, `location`이 일치하는 행을 비교합니다. `cards_hash`는 입력과 정답을 포함하고 고정 응답은 제외합니다. `dataset_hash`는 고정 응답을 포함한 전체 파일 기준입니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
