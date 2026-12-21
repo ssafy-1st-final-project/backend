@@ -18,7 +18,7 @@ enum ConstraintType {
         }
 
         @Override
-        boolean sameProposal(Condition edit, Condition proposal, Input card) {
+        boolean sameProposal(Condition edit, Condition proposal, Input card, int tripDays) {
             // PATCH 이후의 시각은 원문과 다를 수 있으므로 인용한 구절의 원래 시간대를 비교한다.
             return TimeExpression.find(card).stream().anyMatch(expression -> expression.quotedBy(card, edit)
                     && expression.value().params().equals(proposal.params()));
@@ -31,8 +31,12 @@ enum ConstraintType {
         }
 
         @Override
-        boolean sameProposal(Condition edit, Condition proposal, Input card) {
-            return NumericEvidence.sameDay(card.nameDesc(), edit.sourceSpan(), proposal.sourceSpan());
+        boolean sameProposal(Condition edit, Condition proposal, Input card, int tripDays) {
+            // 수정 전 인용이 가리키던 일차와 비교한다. 새 제안의 마지막 날은 이미 여행 일수로 변환됐다.
+            long proposed = number(proposal.params(), "day");
+            return TimeExpression.find(card).stream().filter(e -> e.quotedBy(card, edit))
+                    .mapToLong(e -> number(e.value().params(), "day"))
+                    .anyMatch(day -> (day == -1 ? tripDays : day) == proposed);
         }
     },
     WEATHER(choice("weather", Set.of("RAIN", "CLEAR"))),
@@ -40,14 +44,6 @@ enum ConstraintType {
         @Override
         boolean inRange(Map<String, Object> params, int tripDays) {
             return number(params, "minutes") >= 1 && number(params, "minutes") <= 1440;
-        }
-
-        @Override
-        boolean sameProposal(Condition edit, Condition proposal, Input card) {
-            // 사용자가 바꾼 분 수와 구분해 원문이 가리키는 체류시간을 비교한다.
-            return edit.sourceSpan() == null || proposal.sourceSpan() == null
-                    || TimeExpression.find(card).stream().anyMatch(expression -> expression.quotedBy(card, edit)
-                    && expression.value().params().equals(proposal.params()));
         }
     },
     ORDER(integer("afterCardId")) {
@@ -57,7 +53,7 @@ enum ConstraintType {
         }
 
         @Override
-        boolean sameProposal(Condition edit, Condition proposal, Input card) {
+        boolean sameProposal(Condition edit, Condition proposal, Input card, int tripDays) {
             return number(edit.params(), "afterCardId") == number(proposal.params(), "afterCardId");
         }
     },
@@ -97,7 +93,7 @@ enum ConstraintType {
         };
     }
 
-    boolean sameProposal(Condition edit, Condition proposal, Input card) {
+    boolean sameProposal(Condition edit, Condition proposal, Input card, int tripDays) {
         return edit.params().equals(proposal.params());
     }
 
