@@ -208,6 +208,25 @@ class LocalAuthIntegrationTest {
         assertThat(current.session().isInvalid()).isTrue();
     }
 
+    @Test
+    void refusesBenchmarkRequestsAndProfileSelfPromotion() throws Exception {
+        var csrf = csrf(get("/api/v1/auth/csrf"));
+        submit(csrf, register("benchmark_user", PASSWORD, "테스터")).andExpect(status().isCreated());
+        var user = signIn("benchmark_user");
+        var edit = patch("/api/v1/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nickname\":\"회원\",\"developer\":true}");
+        submit(user, edit).andExpect(status().isOk()).andExpect(jsonPath("$.developer").value(false));
+        var base = "/api/v1/benchmarks/";
+        for (String url : new String[]{"catalog", "runs", "runs/1", "runs/1/csv"}) {
+            submit(user, get(base + url)).andExpect(status().isForbidden());
+        }
+        submit(user, post(base + "runs")).andExpect(status().isForbidden());
+        jdbc.update("UPDATE user_account SET developer=TRUE WHERE login_id='benchmark_user'");
+        submit(user, get("/api/v1/me")).andExpect(jsonPath("$.developer").value(true));
+        jdbc.update("UPDATE user_account SET developer=FALSE WHERE login_id='benchmark_user'");
+        submit(user, get(base + "runs")).andExpect(status().isForbidden());
+    }
+
     private CsrfRequest signIn(String loginId) throws Exception {
         var anonymous = csrf(get("/api/v1/auth/csrf"));
         submit(anonymous, login(loginId, PASSWORD)).andExpect(status().isNoContent());

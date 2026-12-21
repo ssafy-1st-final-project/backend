@@ -60,6 +60,14 @@ class SecurityConfig {
                     // 첫 닉네임 확인 전에도 본인 상태를 조회하고 온보딩을 완료할 수 있어야 한다.
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/me/onboarding").authenticated()
+                            .requestMatchers("/api/v1/benchmarks/**").access((authentication, context) -> {
+                                var authn = authentication.get();
+                                var access = requireOnboarded(authn, authService);
+                                // 세션 생성 뒤 부여하거나 회수한 권한도 바로 반영한다.
+                                return new AuthorizationDecision(access.isGranted()
+                                        && authn.getPrincipal() instanceof AccountPrincipal account
+                                        && authService.getProfile(account.userId()).developer());
+                            })
                             .anyRequest().access((authentication, context) ->
                                     requireOnboarded(authentication.get(), authService));
                 })

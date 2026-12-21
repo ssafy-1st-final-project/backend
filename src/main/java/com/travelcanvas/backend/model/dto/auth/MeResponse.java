@@ -6,5 +6,5 @@ import lombok.Builder;
 
 @Builder
 public record MeResponse(long userId, String provider, String loginId, String nickname,
-                         LocalDateTime createdAt, boolean onboarded) {
+                         LocalDateTime createdAt, boolean onboarded, boolean developer) {
 }
