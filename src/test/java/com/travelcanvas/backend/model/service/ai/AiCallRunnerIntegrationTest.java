@@ -20,7 +20,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=0.003"})
+@SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_PROVIDER=OPENAI", "AI_BUDGET_USD=0.003"})
 @ActiveProfiles({"local", "test-db"})
 class AiCallRunnerIntegrationTest {
     @Autowired private AiCallRunner runner;

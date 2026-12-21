@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import lombok.Getter;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -14,14 +15,15 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 
 /** 정리와 조건 해석 요청에 같은 저장 금지·재시도 금지 정책을 적용한다. */
 public final class StructuredChatClient {
-    public static final String MODEL = "gpt-6.2-sol";
+    @Getter private final String model;
     private final ChatClient client;
 
-    public StructuredChatClient(String key, String baseUrl, String schema, int maxOutput) {
+    public StructuredChatClient(String key, String baseUrl, String model, String schema, int maxOutput) {
+        this.model = model;
         var format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA)
                 .jsonSchema(schema).strict(true).build();
         var options = OpenAiChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
-                .model(MODEL).store(false).maxCompletionTokens(maxOutput)
+                .model(model).store(false).maxCompletionTokens(maxOutput)
                 .responseFormat(format).timeout(Duration.ofSeconds(8)).maxRetries(0).build();
         client = ChatClient.create(OpenAiChatModel.builder().options(options).build());
     }

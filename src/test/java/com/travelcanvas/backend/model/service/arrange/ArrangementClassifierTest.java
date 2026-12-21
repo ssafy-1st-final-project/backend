@@ -7,6 +7,7 @@ import java.util.Optional;
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +39,13 @@ class ArrangementClassifierTest {
         prompt = new ArrangementPrompt();
         rules = new JejuRules(json);
         when(model.name()).thenReturn("test-model");
-        when(calls.totalCost()).thenReturn(BigDecimal.ZERO);
+        when(calls.totalCost("OPENAI")).thenReturn(BigDecimal.ZERO);
         doAnswer(invocation -> {
             invocation.<AiCallMapper.Call>getArgument(0).setId(42L);
             return null;
         }).when(calls).reserve(any());
         classifier = new ArrangementClassifier(rules, Optional.of(model), prompt,
-                new AiCallRunner(calls, BigDecimal.ONE), AiTracing.local(), json);
+                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), AiTracing.local(), json);
     }
 
     @Test
@@ -121,7 +122,7 @@ class ArrangementClassifierTest {
 
     @Test
     void blocksCallsWhenRemainingBudgetCannotCoverTheReservation() {
-        when(calls.totalCost()).thenReturn(new BigDecimal("0.999"));
+        when(calls.totalCost("OPENAI")).thenReturn(new BigDecimal("0.999"));
         var result = classifier.classify(301, List.of(card(1, "숙소", "성산 호텔")));
         assertThat(result.mode()).isEqualTo("RULE_ONLY");
         assertThat(result.labels().get(1L).theme().key()).isEqualTo("숙박");

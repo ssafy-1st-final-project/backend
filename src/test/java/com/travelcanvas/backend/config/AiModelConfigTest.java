@@ -1,47 +1,98 @@
 package com.travelcanvas.backend.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 
 class AiModelConfigTest {
     @ParameterizedTest
     @CsvSource({
-            ", mock, false",
-            "false, mock, false",
-            "yes, mock, false",
-            "true, , false",
-            "true, ' ', false",
-            "true, mock, true"
+            "GMS,    gms-only,    https://gms.ssafy.io/gmsapi/api.openai.com, gpt-4o-mini",
+            "OPENAI, direct-only, https://api.openai.com,                     gpt-6.2-sol"
     })
-    void bothModelsRequireAnExplicitSwitchAndNonBlankKey(String enabled, String key, boolean useOpenAi) {
+    void routesBothClientsToTheMatchingHostWithOnlyItsKey(String provider, String key, String host, String model) {
+        var env = new MockEnvironment().withProperty("AI_PROVIDER", provider)
+                .withProperty("AI_PAID_CALLS_ENABLED", "true")
+                .withProperty("GMS_API_KEY", "gms-only").withProperty("OPENAI_API_KEY", "direct-only");
+        var routes = new ArrayList<List<?>>();
+        try (var clients = mockConstruction(StructuredChatClient.class,
+                (client, args) -> routes.add(args.arguments().subList(0, 3)));
+             var context = context(env)) {
+            assertThat(clients.constructed()).hasSize(2);
+            assertThat(routes).containsOnly(List.of(key, host, model));
+        }
+    }
+
+    @Test
+    void rejectsUnknownProviderInsteadOfDefaultingToDirectCalls() {
+        var env = new MockEnvironment().withProperty("AI_PROVIDER", "GMSS");
+        assertThatIllegalArgumentException().isThrownBy(() -> new AiModelConfig(env));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ",     OPENAI, mock, mock, local,   ",
+            "false,GMS,    mock, mock, local,   ",
+            "yes,  GMS,    mock, mock, local,   ",
+            "true, OPENAI,     , mock, local,   ",
+            "true, GMS,    mock,     , local,   ",
+            "true, GMS,    mock, ' ',  local,   ",
+            "true, GMS,    mock, mock, test-db, ",
+            "true, OPENAI, mock, mock, test-db, ",
+            "true,       , mock,     , local,   gpt-6.2-sol",
+            "true, OPENAI, mock, mock, local,   gpt-6.2-sol",
+            "true, GMS,        , mock, local,   gpt-4o-mini",
+            "true, GMS,    mock, mock, local,   gpt-4o-mini"
+    })
+    void bothModelsRequireTheSelectedKeyAndExplicitSwitch(String enabled, String provider, String openAiKey,
+                                                         String gmsKey, String profile, String expectedModel) {
         var env = new MockEnvironment();
+        env.setActiveProfiles(profile);
         if (enabled != null) {
             env.setProperty("AI_PAID_CALLS_ENABLED", enabled);
         }
-        if (key != null) {
-            env.setProperty("OPENAI_API_KEY", key);
+        if (provider != null) {
+            env.setProperty("AI_PROVIDER", provider);
         }
-        try (var context = new AnnotationConfigApplicationContext()) {
-            context.setEnvironment(env);
-            context.register(AiModelConfig.class, ArrangementPrompt.class, ConstraintPrompt.class);
-            context.refresh();
-
-            if (useOpenAi) {
-                assertThat(context.getBean(ArrangementModel.class).name()).isEqualTo(StructuredChatClient.MODEL);
-                assertThat(context.getBean(ConstraintModel.class).name()).isEqualTo(StructuredChatClient.MODEL);
+        if (openAiKey != null) {
+            env.setProperty("OPENAI_API_KEY", openAiKey);
+        }
+        if (gmsKey != null) {
+            env.setProperty("GMS_API_KEY", gmsKey);
+        }
+        try (var context = context(env)) {
+            if (expectedModel != null) {
+                assertThat(context.getBean(ArrangementModel.class).name()).isEqualTo(expectedModel);
+                assertThat(context.getBean(ConstraintModel.class).name()).isEqualTo(expectedModel);
             } else {
                 assertThat(context.getBeansOfType(ArrangementModel.class)).isEmpty();
                 assertThat(context.getBeansOfType(ConstraintModel.class)).isEmpty();
             }
         }
+    }
+
+    private AnnotationConfigApplicationContext context(MockEnvironment env) {
+        var context = new AnnotationConfigApplicationContext();
+        context.setEnvironment(env);
+        context.registerBean(AiCallMapper.class, () -> mock(AiCallMapper.class));
+        context.register(AiModelConfig.class, ArrangementPrompt.class, ConstraintPrompt.class);
+        context.refresh();
+        return context;
     }
 }

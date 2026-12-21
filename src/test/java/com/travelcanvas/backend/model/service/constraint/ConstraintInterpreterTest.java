@@ -9,6 +9,7 @@ import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -45,14 +46,14 @@ class ConstraintInterpreterTest {
     void configure() throws Exception {
         var json = JsonMapper.builder().build();
         when(model.name()).thenReturn("test-model");
-        when(calls.totalCost()).thenReturn(BigDecimal.ZERO);
+        when(calls.totalCost("OPENAI")).thenReturn(BigDecimal.ZERO);
         doAnswer(invocation -> {
             invocation.<Call>getArgument(0).setId(13L);
             return null;
         }).when(calls).reserve(any());
         interpreter = new ConstraintInterpreter(Optional.of(model), new ConstraintValidator(json),
                 new ConstraintPrompt(),
-                new AiCallRunner(calls, BigDecimal.ONE), json, tracing);
+                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json, tracing);
     }
 
     @AfterEach
@@ -82,7 +83,7 @@ class ConstraintInterpreterTest {
 
     @Test
     void budgetIsCheckedAgainBeforeRetry() {
-        when(calls.totalCost()).thenReturn(BigDecimal.ZERO, BigDecimal.ONE);
+        when(calls.totalCost("OPENAI")).thenReturn(BigDecimal.ZERO, BigDecimal.ONE);
         when(model.call(anyString(), anyString())).thenReturn(new Answer("{}", 10, 2));
         var result = interpreter.interpret(9, CARDS, 2);
         assertThat(result.reason()).isEqualTo("BUDGET_BLOCKED");
