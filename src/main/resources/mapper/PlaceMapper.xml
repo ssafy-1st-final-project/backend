@@ -7,6 +7,7 @@
         SELECT place_id, name, address, opening_hours_raw, opening_hours_json
         FROM place
         WHERE deactivated_at IS NULL
+          AND NOT (source = 'SYSTEM' AND external_id = 'JEJU_AIRPORT')
         <if test="contentTypeId != ''">
             AND content_type_id = #{contentTypeId}
         </if>
@@ -16,6 +17,12 @@
         </if>
         ORDER BY name, place_id
         LIMIT #{limit}
+    </select>
+
+    <select id="findJejuAirport" resultType="com.travelcanvas.backend.model.dao.PlaceMapper$Coordinates">
+        SELECT place_id, lng AS longitude, lat AS latitude
+        FROM place
+        WHERE source = 'SYSTEM' AND external_id = 'JEJU_AIRPORT'
     </select>
 
     <select id="findCoordinates" resultType="com.travelcanvas.backend.model.dao.PlaceMapper$Coordinates">

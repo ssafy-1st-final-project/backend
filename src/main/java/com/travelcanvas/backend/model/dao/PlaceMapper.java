@@ -15,6 +15,8 @@ public interface PlaceMapper {
 
     List<Coordinates> findCoordinates(@Param("placeIds") List<Long> placeIds);
 
+    Coordinates findJejuAirport();
+
     void upsertTourPlace(@Param("place") TourPlace place, @Param("openingHoursJson") String openingHoursJson);
 
     record Place(long placeId, String name, String address, String openingHoursRaw, String openingHoursJson) {

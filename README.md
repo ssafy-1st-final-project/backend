@@ -344,7 +344,8 @@ Flyway V5가 후보와 조건 테이블을 만들고 V6가 조건 버전과 수�
 - 보드 멤버가 CSRF 헤더와 함께 `POST /api/v1/itineraries/{itineraryId}/confirm`을 본문 없이 호출하면 초안을 그대로 확정합니다. 같은 요청을 반복해도 `200`과 `{"itineraryId":7,"status":"CONFIRMED"}` 형식으로 응답합니다. 다시 계산하면 새 초안을 만듭니다.
 - 해석이 필요하면 `409 ERR_CANDIDATE_SET_STALE`, 계산 중 조건 등 입력이 바뀌거나 이전 버전에서 만료된 초안을 확정하려 하면 `409 ERR_ITINERARY_STALE`을 반환합니다. 서로 모순되는 조건은 `422 ERR_NO_FEASIBLE_PLAN`의 `constraintIds`로 확인합니다.
 - 순서가 없는 방문도 같은 날 양쪽 순서로 모두 배치할 수 없는지, 특정 구간에 필요한 명시적 체류시간이 가용 시간을 넘는지 확인합니다. 이 검사에 기본 체류시간과 영업·활동·이동시간을 포함하지 않습니다. 모든 방문 순서를 탐색하지 않으므로 복잡한 충돌 일부는 개별 제외로 표시될 수 있습니다.
-- [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소와 후보 장소의 좌표를 OSRM Table에 보내 방향별 이동시간을 가져옵니다. 숙소를 비우면 제주국제공항 여객터미널에서 출발하고 돌아옵니다. OSRM의 초 단위 값은 분 단위로 올림합니다. 이동 구간이 필요한데 행렬을 받지 못하거나 구간이 빠졌다면 초안을 저장하지 않고 `503 ERR_ROUTING_UNAVAILABLE`을 반환합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.
+- [TravelTimeProvider](src/main/java/com/travelcanvas/backend/model/service/itinerary/TravelTimeProvider.java)는 숙소와 후보 장소의 좌표를 OSRM Table에 보내 방향별 이동시간을 가져옵니다. 숙소를 비우면 제주국제공항 여객터미널에서 출발하고 돌아옵니다. 초 단위 값은 분 단위로 올림합니다. 위치가 있는 후보가 없거나 모든 방문지가 숙소와 같으면 경로 조회 없이 계산합니다.
+- [V13](src/main/resources/db/migration/V13__create_travel_time_cache.sql)은 `travel_time_cache`와 내부 계산용 제주공항 장소를 추가합니다. OSRM 실측값을 출발지·도착지·프로필별로 저장합니다. OSRM 응답이 없거나 연결되지 않은 구간은 저장된 실측값을 쓰고, 실측값도 없는 구간은 직선거리와 평균 시속 30km를 기준으로 근사합니다. 근사한 구간이 있으면 `approximateTravel: true`를 반환합니다. 근사값은 캐시에 저장하지 않습니다. 필요한 좌표가 없거나 이동시간 행렬을 완성할 수 없으면 `503 ERR_ROUTING_UNAVAILABLE`을 반환합니다.
 - [V10](src/main/resources/db/migration/V10__create_itineraries.sql)은 보드 비활성화 마이그레이션(V9) 다음에 시나리오별 예보와 초안 저장 테이블을 추가합니다. `board_forecast`에 예보가 없으면 날씨 조건을 확인하지 못한 후보에 `WEATHER_UNKNOWN`을 표시합니다.
 - 독립 채점기는 초안 저장 전에 시간·순서 위반과 카드 누락·중복을 확인합니다. 점수와 제외 사유의 일치 여부는 평가 시에만 계산합니다. 필수 방문 미배정은 중간 점수에서 1점, 선호 미방문은 기본 미배정 벌점의 두 배, 회피 희망 방문은 기본 미배정 벌점만큼 차감합니다. 가중치는 팀 검토 전 개발용입니다.
 
