@@ -408,6 +408,41 @@ Get-Content -Raw -Encoding UTF8 target/a0-preview.json
 
 솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다.
 
+## 일정 평가 실행기와 CSV (F17)
+
+JDK 21에서 이 저장소 루트의 PowerShell로 실행합니다. [고정 응답 예시](eval/datasets/plan-smoke.json)는 팀이 만든 두 여행으로 구성됩니다. A0는 카테고리 기본값으로 계산하고 A2는 미리 적어 둔 모델 응답을 실제 조건 검증기에 통과시킨 뒤 계산합니다. 두 방식 모두 Timefold와 독립 채점기를 사용합니다. GMS·OpenAI 호출과 운영 DB 접속은 없습니다. 일반 `clean verify`는 결과 파일을 만들지 않습니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=PlanEvaluation" test
+```
+
+콘솔 마지막의 `Plan evaluation (FIXED)` 줄에서 CSV 경로를 확인합니다. 실행 ID를 정하지 않으면 새 ID가 발급됩니다. 아래 예시는 동일한 입력으로 두 번씩 계산한 뒤 저장된 해석을 재사용합니다.
+
+```powershell
+.\mvnw.cmd "-Dtest=PlanEvaluation" "-Deval.runId=my-test" "-Deval.repeat=2" test
+.\mvnw.cmd "-Dtest=PlanEvaluation" "-Deval.methods=A2" "-Deval.replay=my-test" "-Deval.repeat=2" test
+Import-Csv .\eval\results\my-test.csv | Format-Table scenario_id, repetition, method, status, feasible, visited, condition_satisfaction
+```
+
+| 옵션 | 기본값과 의미 |
+| --- | --- |
+| `eval.dataset` | `plan-smoke`. `eval/datasets/{이름}.json`의 `dataOrigin`은 `TEAM_SYNTHETIC`이어야 합니다. |
+| `eval.methods`, `eval.scenarios` | 기본은 `A0,A2`와 전체 시나리오입니다. `"-Deval.scenarios=short-morning,clear-day"`처럼 선택합니다. |
+| `eval.repeat`, `eval.runId` | 1회, 자동 발급. 같은 실행 ID는 다시 쓸 수 없습니다. 파일명과 시나리오 ID는 영숫자로 시작하는 영숫자·하이픈·밑줄 1~64자입니다. |
+| `eval.replay` | 원본 실행 ID입니다. 데이터셋과 저장된 JSON의 해시, 시나리오와 반복 번호가 일치해야 합니다. A2가 해석 단계를 건너뜁니다. |
+| `eval.purpose` | 고정 응답은 `DEV`만 허용합니다. `execution_mode=FIXED`는 실제 모델 성능·비용·응답 시간 집계에서 제외합니다. |
+| `eval.langfuse` | 기본은 `false`입니다. `"-Deval.langfuse=true"`일 때만 위의 Langfuse 환경 변수 또는 로컬 `.env`를 읽습니다. 키와 리전이 유효하면 팀 합성 입력·고정 응답도 전송될 수 있습니다. |
+
+### 결과 읽기
+
+- `eval/results/{실행 ID}.csv`의 한 행은 시나리오·반복·방식 한 번입니다. `git_commit`과 `git_dirty`, 데이터셋·프롬프트·기준 파일(`standards_hash`)·일정 계산 및 채점 코드(`method_hash`)의 해시를 함께 봅니다. 모델을 쓰지 않은 행은 `model=NONE`입니다.
+- A2가 포함되면 `eval/interpretations/{실행 ID}/conditions.json`에 검증된 명시 조건과 건수를 저장합니다. 카드 설명과 근거 구간, 카테고리 기본값은 제외합니다. `interpretations_hash`로 해당 파일을, `schedule_hash`로 방문 순서·시각·이동·제외 결과가 같은지 확인합니다. CSV는 마지막에 생성됩니다.
+- `feasible`은 독립 채점에서 강한 제약 위반이 없는지 나타냅니다. `CONFLICT`는 일정 생성에 실패한 시도로 세고 `feasible=false`와 충돌 조건 번호를 남깁니다. 일정이 필요한 측정값과 분모가 0인 비율은 빈칸입니다.
+- `short-morning`에서 A0는 한 곳을 방문합니다. A2는 체류 120분과 왕복 30분이 오전 2시간을 넘겨 해당 장소를 뺍니다. 이때 `feasible=true`이고 `condition_satisfaction=0`입니다. `clear-day`에서 A2는 맑은 둘째 날에 방문해 조건을 충족합니다.
+- `condition_satisfaction`은 전달된 명시 조건 중 지킨 비율입니다. 제외 요청은 실제 제외, 선후 관계는 두 장소를 순서대로 방문해야 충족합니다. `unsupported_evidence_rate`는 모델 제안 중 근거 검사에서 탈락한 비율이며 참조 누락은 별도로 취급합니다. `travel_ratio`는 같은 시나리오·반복의 실행 가능한 일정 중 최소 이동시간과 비교합니다.
+- `plan_ms`는 계획 계산만, `total_ms`는 해석과 계획의 합을 기록합니다. 채점·파일 저장·점수 전송은 제외합니다. 고정 응답 비용은 0입니다. 정답 라벨을 사용하는 선호 반영률과 해석 F1은 이 시험에서 측정하지 않습니다.
+- Langfuse를 켜면 `plan-eval-fixed` 트레이스에 방식과 실행 ID를 넣습니다. CSV의 `trace_id`로 조회합니다. CSV 저장 후 실행 가능 여부와 계산 가능한 조건 충족률을 전송합니다. 근거 없는 조건 비율은 새로 해석한 트레이스에만 전송합니다. 재생 CSV에는 원래 해석 지표와 출처를 남기므로 해석 품질을 집계할 때는 `replay_of`가 빈 행만 사용합니다. 전송 실패 시에도 CSV는 유지합니다.
+
 ## 카카오 설정
 
 `local,kakao` 프로필은 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 환경 변수에서 읽습니다. Swagger도 열려면 `local,swagger,kakao`를 사용합니다. 카카오 개발자 앱에서 카카오 로그인을 켜고, REST API 키의 클라이언트 시크릿과 `profile_nickname` 동의 항목을 설정합니다. 브라우저가 사용하는 주소의 `/login/oauth2/code/kakao`를 리다이렉트 URI로 등록합니다. [카카오 로그인 설정](https://developers.kakao.com/docs/latest/ko/kakaologin/prerequisite)
