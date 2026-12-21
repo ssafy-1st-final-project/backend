@@ -51,6 +51,12 @@ public final class AiCallRunner {
 
     /** 같은 호출의 검증 단계에만 폐기 사유와 건수를 기록한다. */
     public <T> Result<T> run(Trace trace, Request request, BiFunction<String, Step, T> validate) {
+        return run(trace, request, false, validate);
+    }
+
+    /** 후속 결제가 있는 실모델 평가만 사용량 확인을 선행 조건으로 둔다. 고정 응답은 토큰이 0이다. */
+    public <T> Result<T> run(Trace trace, Request request, boolean requireUsage,
+                             BiFunction<String, Step, T> validate) {
         var call = reserve(request, trace);
         if (call == null) {
             trace.fail(Failure.BUDGET_BLOCKED);
@@ -66,6 +72,11 @@ public final class AiCallRunner {
                     answer = request.model().call(request.system(), request.input());
                     generation.usage(answer.inputTokens(), answer.outputTokens());
                     generation.content(request.input(), answer.json());
+                    // 평가에서 사용량이 누락되면 예약액을 보전하고 다음 유료 단계로 넘어가지 않는다.
+                    if (requireUsage && (answer.inputTokens() <= 0 || answer.outputTokens() <= 0)) {
+                        generation.fail();
+                        return new Result<>(null, "UNKNOWN_USAGE");
+                    }
                 } catch (RuntimeException ex) {
                     // 공급자 오류에 카드 원문이 포함될 수 있어 예외 메시지를 기록하지 않는다.
                     generation.fail();

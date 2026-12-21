@@ -132,6 +132,20 @@ class PlanBenchmarkTest {
     }
 
     @Test
+    void stopsBeforePayingForThePlanWhenInterpretationUsageIsMissing() {
+        when(interpreter.name()).thenReturn("gpt-4o-mini");
+        when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(CONDITIONS, 8, 0));
+
+        var result = run("A4", "LIVE");
+
+        assertThat(result.failure()).isEqualTo("UNKNOWN_USAGE");
+        assertThat(result.metrics()).doesNotContainKey("plan_ms");
+        assertThat(shared.get()).isNull();
+        verify(ledger).reserve(any());
+        verifyNoInteractions(staged, oneShot);
+    }
+
+    @Test
     void liveMockSharesOneInterpretationAndNeverRepairsTheLlmSchedule() {
         String invalid = PLAN.replace("09:15", "09:10");
         when(interpreter.name()).thenReturn("gpt-4o-mini");

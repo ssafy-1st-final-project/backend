@@ -70,7 +70,7 @@ class BenchmarkWorker {
                 reason = "EVIDENCE_LIMIT";
             }
             String status = reason == null ? "COMPLETED" : "FAILED";
-            if (calls.stream().anyMatch(call -> call.inputTokens() == 0 || call.outputTokens() == 0)) {
+            if (calls.stream().anyMatch(call -> call.inputTokens() <= 0 || call.outputTokens() <= 0)) {
                 status = "UNCERTAIN";
                 if (reason == null) {
                     reason = "UNKNOWN_USAGE";

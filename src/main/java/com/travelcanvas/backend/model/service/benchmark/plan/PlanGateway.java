@@ -176,6 +176,6 @@ class PlanGateway {
         }
         var request = new AiCallRunner.Request(0, prompt.purpose(), model.get(), prompt.file(), prompt.hash(),
                 prompt.system(), prompt.schema(), ConstraintPrompt.MAX_OUTPUT, payload);
-        return calls.run(trace, request, (raw, step) -> parse.apply(JSON.readTree(raw), step));
+        return calls.run(trace, request, true, (raw, step) -> parse.apply(JSON.readTree(raw), step));
     }
 }
