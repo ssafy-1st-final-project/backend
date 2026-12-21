@@ -18,6 +18,15 @@
         LIMIT #{limit}
     </select>
 
+    <select id="findCoordinates" resultType="com.travelcanvas.backend.model.dao.PlaceMapper$Coordinates">
+        SELECT place_id, lng AS longitude, lat AS latitude
+        FROM place
+        WHERE place_id IN
+        <foreach collection="placeIds" item="placeId" open="(" separator="," close=")">
+            #{placeId}
+        </foreach>
+    </select>
+
     <insert id="upsertTourPlace">
         INSERT INTO place (source, external_id, name, address, lcls_code, content_type_id, lat, lng,
                            opening_hours_raw, opening_hours_json)
