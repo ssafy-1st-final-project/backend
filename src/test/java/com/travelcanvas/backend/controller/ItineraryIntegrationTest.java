@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.config.InMemoryTracingConfig;
 import com.travelcanvas.backend.exception.PlanConflictResponse;
 import com.travelcanvas.backend.model.dao.ConstraintMapper;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Item;
@@ -16,12 +17,9 @@ import com.travelcanvas.backend.model.service.constraint.Condition;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider;
 import com.travelcanvas.backend.model.service.itinerary.TravelTimeProvider.Matrix;
-import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
-import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,10 +27,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -68,6 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_BUDGET_USD=15"})
 @AutoConfigureMockMvc
+@Import(InMemoryTracingConfig.class)
 @ActiveProfiles({"local", "test-db"})
 @Transactional
 class ItineraryIntegrationTest {
@@ -75,21 +72,6 @@ class ItineraryIntegrationTest {
     private static final String INTERPRET = "/api/v1/candidate-sets/{setId}/constraints";
     private static final String REQUIRED_VISIT = "/api/v1/candidate-sets/{setId}/candidates/{cardId}/required-visit";
     private static final String METADATA = "langfuse.observation.metadata.";
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TraceConfig {
-        @Bean
-        InMemorySpanExporter spans() {
-            return InMemorySpanExporter.create();
-        }
-
-        @Bean
-        @Primary
-        AiTracing testTracing(InMemorySpanExporter spans) {
-            return new AiTracing(SdkTracerProvider.builder()
-                    .addSpanProcessor(SimpleSpanProcessor.create(spans)).build());
-        }
-    }
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;

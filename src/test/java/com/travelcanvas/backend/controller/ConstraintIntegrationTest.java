@@ -3,10 +3,13 @@ package com.travelcanvas.backend.controller;
 import java.util.List;
 
 import com.travelcanvas.backend.config.AccountPrincipal;
+import com.travelcanvas.backend.config.InMemoryTracingConfig;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,6 +17,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -28,6 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -44,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {"AI_PAID_CALLS_ENABLED=false", "AI_PROVIDER=OPENAI", "AI_BUDGET_USD=1"})
 @AutoConfigureMockMvc
+@Import(InMemoryTracingConfig.class)
 @ActiveProfiles({"local", "test-db"})
 @Transactional
 class ConstraintIntegrationTest {
@@ -68,6 +74,7 @@ class ConstraintIntegrationTest {
             {"cardId":841,"type":"DAY_PIN","params":{"day":11},"sourceSpan":"11일차"}
             """;
 
+    @Autowired private InMemorySpanExporter spans;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper json;
@@ -78,6 +85,7 @@ class ConstraintIntegrationTest {
 
     @BeforeEach
     void prepare() {
+        spans.reset();
         doReturn("test-model").when(model).name();
         doReturn("test-model").when(arrangement).name();
         jdbc.update("""
@@ -125,6 +133,7 @@ class ConstraintIntegrationTest {
         String supplied = "a".repeat(32);
         String traceId = submit(member, post(INTERPRET, setId).header("X-Trace-Id", supplied))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("X-Trace-Id");
+        assertPlan(traceId, StatusCode.UNSET, "AI");
         assertThat(traceId).matches("[0-9a-f]{32}").isNotEqualTo(supplied);
         assertThat(jdbc.queryForObject("SELECT trace_id FROM ai_call_log WHERE trace_id = ?", String.class, traceId))
                 .isEqualTo(traceId);
@@ -273,8 +282,10 @@ class ConstraintIntegrationTest {
             jdbc.update("UPDATE candidate_set SET revision = revision + 1 WHERE candidate_set_id = ?", setId);
             return constraints(EVENING);
         }).when(model).call(anyString(), anyString());
-        submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"));
+        var traceId = submit(member, post(INTERPRET, setId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERR_CANDIDATE_SET_STALE"))
+                .andReturn().getResponse().getHeader("X-Trace-Id");
+        assertPlan(traceId, StatusCode.ERROR, "CANDIDATE_SET_STALE");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE candidate_set_id = ?",
                 Long.class, setId)).isZero();
     }
@@ -287,8 +298,10 @@ class ConstraintIntegrationTest {
             jdbc.update("UPDATE user_account SET deleted_at = CURRENT_TIMESTAMP WHERE user_id = 801");
             return constraints(EVENING);
         }).when(model).call(anyString(), anyString());
-        submit(member, post(INTERPRET, setId)).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
+        var traceId = submit(member, post(INTERPRET, setId)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"))
+                .andReturn().getResponse().getHeader("X-Trace-Id");
+        assertPlan(traceId, StatusCode.ERROR, "BOARD_FORBIDDEN");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM constraint_item WHERE candidate_set_id = ?",
                 Long.class, setId)).isZero();
     }
@@ -423,6 +436,7 @@ class ConstraintIntegrationTest {
                 SELECT trace_id FROM ai_call_log WHERE board_id = 811 AND purpose = 'INTERPRET'
                 """, String.class);
         assertThat(traces).hasSize(2).doesNotContainNull().containsOnly(traces.getFirst());
+        assertPlan(traces.getFirst(), StatusCode.UNSET, "INVALID_OUTPUT");
     }
 
     @Test
@@ -775,6 +789,16 @@ class ConstraintIntegrationTest {
                 SELECT COUNT(*) FROM constraint_item WHERE constraint_id = ?
                 AND origin = 'USER' AND retired_at IS NOT NULL AND enabled = ?
                 """, Long.class, id, enabled)).isOne();
+    }
+
+    private void assertPlan(String traceId, StatusCode status, String outcome) {
+        assertThat(spans.getFinishedSpanItems()).filteredOn(span -> span.getName().equals("plan"))
+                .singleElement().satisfies(span -> {
+                    assertThat(span.getTraceId()).isEqualTo(traceId);
+                    assertThat(span.getStatus().getStatusCode()).isEqualTo(status);
+                    assertThat(span.getAttributes().get(stringKey("langfuse.observation.metadata.outcome")))
+                            .isEqualTo(outcome);
+                });
     }
 
     private long select() throws Exception {

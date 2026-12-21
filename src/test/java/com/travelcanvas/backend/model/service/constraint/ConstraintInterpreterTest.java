@@ -23,7 +23,6 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import static io.opentelemetry.api.common.AttributeKey.longKey;
-import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -60,7 +59,13 @@ class ConstraintInterpreterTest {
         var json = JsonMapper.builder().build();
         return new ConstraintInterpreter(activeModel, new ConstraintValidator(json),
                 new ConstraintPrompt(),
-                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json, tracing);
+                new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json);
+    }
+
+    private ConstraintInterpreter.Result interpret(List<Input> cards) {
+        try (var trace = tracing.start("plan")) {
+            return interpreter.interpret(9, cards, 2, trace);
+        }
     }
 
     @AfterEach
@@ -73,21 +78,21 @@ class ConstraintInterpreterTest {
         when(model.call(anyString(), anyString())).thenReturn(new Answer("{}", 40, 4), new Answer("""
                 {"constraints":[{"cardId":7,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"}]}
                 """, 60, 20));
-        var result = interpreter.interpret(9, CARDS, 2);
+        var result = interpret(CARDS);
         assertThat(result.reason()).isNull();
         assertThat(result.conditions()).containsExactly(new Condition("DURATION", 7, Map.of("minutes", 120), "2시간"));
         var attempts = ArgumentCaptor.forClass(Call.class);
         verify(calls, times(2)).reserve(attempts.capture());
         assertThat(attempts.getAllValues()).extracting(Call::getPromptHash).doesNotHaveDuplicates();
-        assertThat(attempts.getAllValues()).extracting(Call::getTraceId).containsOnly(result.traceId());
         var spans = exporter.getFinishedSpanItems();
+        var traceId = spans.getLast().getTraceId();
+        assertThat(attempts.getAllValues()).extracting(Call::getTraceId).containsOnly(traceId);
         assertThat(spans).extracting(SpanData::getName).containsExactly(
                 "category-rules", "INTERPRET", "validate", "INTERPRET", "validate", "plan");
-        assertThat(spans).extracting(SpanData::getTraceId).containsOnly(result.traceId());
+        assertThat(spans).extracting(SpanData::getTraceId).containsOnly(traceId);
         assertThat(spans.get(2).getAttributes().get(longKey(METADATA + "accepted_count"))).isZero();
         assertThat(spans.get(4).getAttributes().get(longKey(METADATA + "accepted_duration"))).isEqualTo(1L);
         assertThat(spans.get(4).getAttributes().get(longKey(METADATA + "proposed_must_visit"))).isZero();
-        assertThat(spans.getLast().getAttributes().get(stringKey(METADATA + "outcome"))).isEqualTo("AI");
         assertThat(spans).allSatisfy(span -> assertThat(span.getAttributes().toString())
                 .doesNotContain("2시간", "sourceSpan", "cardId", "nameDesc"));
     }
@@ -104,7 +109,7 @@ class ConstraintInterpreterTest {
                   {"cardId":7,"type":"DAY_PIN","params":{"day":3},"sourceSpan":"셋째 날"}
                 ]}
                 """, 60, 120));
-        var result = interpreter.interpret(9, cards, 2);
+        var result = interpret(cards);
         assertThat(result.conditions()).containsExactly(new Condition("MUST_VISIT", 7, Map.of(), "꼭 방문"),
                 new Condition("DURATION", 7, Map.of("minutes", 90), null));
         var spans = exporter.getFinishedSpanItems();
@@ -130,7 +135,7 @@ class ConstraintInterpreterTest {
                   {"cardId":7,"type":"private-value","params":{},"sourceSpan":"여기서"}
                 ]}
                 """, 40, 40));
-        var result = interpreter.interpret(9, CARDS, 2);
+        var result = interpret(CARDS);
         assertThat(result.reason()).isEqualTo("INVALID_OUTPUT");
         var spans = exporter.getFinishedSpanItems();
         assertThat(spans).filteredOn(span -> span.getName().equals("validate")).hasSize(2).allSatisfy(span -> {
@@ -143,12 +148,11 @@ class ConstraintInterpreterTest {
     }
 
     @Test
-    void distinguishesDisabledModelFromEmptyTextOnPlanRoot() throws Exception {
-        interpreterWith(Optional.empty()).interpret(9, CARDS, 2);
-        interpreter.interpret(9, List.of(new Input(7, "체험", null, null)), 2);
+    void distinguishesDisabledModelFromEmptyText() throws Exception {
+        interpreter = interpreterWith(Optional.empty());
+        assertThat(interpret(CARDS).reason()).isEqualTo("AI_DISABLED");
+        assertThat(interpret(List.of(new Input(7, "체험", null, null))).reason()).isEqualTo("NO_TEXT");
         var roots = exporter.getFinishedSpanItems().stream().filter(span -> span.getName().equals("plan")).toList();
-        assertThat(roots).extracting(span -> span.getAttributes().get(stringKey(METADATA + "outcome")))
-                .containsExactly("AI_DISABLED", "NO_TEXT");
         assertThat(roots).allSatisfy(root ->
                 assertThat(root.getAttributes().get(longKey(METADATA + "candidate_count"))).isEqualTo(1L));
     }
@@ -157,7 +161,7 @@ class ConstraintInterpreterTest {
     void budgetIsCheckedAgainBeforeRetry() {
         when(calls.totalCost("OPENAI")).thenReturn(BigDecimal.ZERO, BigDecimal.ONE);
         when(model.call(anyString(), anyString())).thenReturn(new Answer("{}", 10, 2));
-        var result = interpreter.interpret(9, CARDS, 2);
+        var result = interpret(CARDS);
         assertThat(result.reason()).isEqualTo("BUDGET_BLOCKED");
         assertThat(result.conditions()).containsExactly(new Condition("DURATION", 7, Map.of("minutes", 90), null));
         verify(model).call(anyString(), anyString());
@@ -167,7 +171,7 @@ class ConstraintInterpreterTest {
     @Test
     void timeoutRetainsReservationAndDoesNotRetryOrRecordExceptionText() {
         when(model.call(anyString(), anyString())).thenThrow(new IllegalStateException("sensitive text"));
-        var result = interpreter.interpret(9, CARDS, 2);
+        var result = interpret(CARDS);
         assertThat(result.reason()).isEqualTo("MODEL_FAILED");
         verify(model).call(anyString(), anyString());
         var attempt = ArgumentCaptor.forClass(Call.class);

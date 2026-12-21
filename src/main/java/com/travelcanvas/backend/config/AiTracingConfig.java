@@ -51,7 +51,7 @@ class AiTracingConfig {
     }
 
     /** 브라우저에서 같은 호출을 찾을 수 있게 서버가 발급한 ID만 응답한다. */
-    private static void setTraceHeader(String id) {
+    static void setTraceHeader(String id) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request) {
             var response = request.getResponse();
             if (response != null && !response.isCommitted()) {
