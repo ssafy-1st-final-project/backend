@@ -5,7 +5,7 @@ import java.util.List;
 import lombok.Builder;
 
 @Builder
-public record ArrangementResponse(long arrangementId, String axis, String mode, String status,
+public record ArrangementResponse(long arrangementId, String axis, String mode, String reason, String status,
                                   List<Group> groups, List<Item> items) {
     @Builder
     public record Group(String key, int cardCount) {

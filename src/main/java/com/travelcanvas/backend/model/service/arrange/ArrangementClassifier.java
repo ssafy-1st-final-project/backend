@@ -37,7 +37,10 @@ public class ArrangementClassifier {
     private final AiCallRunner calls;
     private final JsonMapper json;
 
-    public record Result(Map<Long, Labels> labels, String mode, String model, String hash) {
+    public record Result(Map<Long, Labels> labels, String model, String hash, String reason) {
+        public String mode() {
+            return reason == null ? "AI" : "RULE_ONLY";
+        }
     }
 
     private record Slot(long cardId, String axis) {
@@ -65,7 +68,8 @@ public class ArrangementClassifier {
                     .sourceSpan(row.themeSpan()).build();
             labels.put(card.cardId(), new Labels(region, theme));
         }
-        return Optional.of(new Result(labels, "AI", source.model(), source.promptHash()));
+        // 기준만 바꿀 때는 직전 실패도 유지한다. 명시적인 재시도는 미리보기 ID 없이 요청한다.
+        return Optional.of(new Result(labels, source.model(), source.promptHash(), source.fallbackReason()));
     }
 
     /** G0 결과를 보존하고 장소가 없는 카드의 권역과 미분류 테마를 모델에 요청한다. */
@@ -75,17 +79,17 @@ public class ArrangementClassifier {
         try (var step = trace.step("rules")) {
             classifyByRules(cards, baseline, inputs);
         }
-        if (model.isPresent() && !inputs.isEmpty()) {
-            var result = classifyInputs(boardId, inputs, trace);
-            var accepted = result.value();
-            if (accepted != null) {
-                baseline.replaceAll((id, labels) -> new Labels(
-                        accepted.getOrDefault(new Slot(id, REGION), labels.region()),
-                        accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
-                return new Result(baseline, "AI", model.orElseThrow().name(), prompt.hash);
-            }
+        if (inputs.isEmpty() || model.isEmpty()) {
+            return new Result(baseline, null, null, inputs.isEmpty() ? "NO_MODEL_NEEDED" : "AI_DISABLED");
         }
-        return new Result(baseline, "RULE_ONLY", null, null);
+        var result = classifyInputs(boardId, inputs, trace);
+        var accepted = result.value();
+        if (accepted != null) {
+            baseline.replaceAll((id, labels) -> new Labels(
+                    accepted.getOrDefault(new Slot(id, REGION), labels.region()),
+                    accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
+        }
+        return new Result(baseline, model.orElseThrow().name(), prompt.hash, result.reason());
     }
 
     /** 카드끼리 참조하지 않는 정리만 나눈다. 한 묶음이라도 실패하면 전체에 규칙을 적용한다. */
