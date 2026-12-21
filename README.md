@@ -81,6 +81,19 @@ MySQL 8을 쓰려면 애플리케이션용 빈 DB를 만들고 `SPRING_PROFILES_
 고정 목록의 운영시간은 기존 `place.opening_hours_json`에 반영합니다. 기본 시간 `09:00–18:00`은
 미확인 날짜를 일정 계산에 넣을 때 적용합니다.
 
+### 보드 출발·복귀용 제주 숙소 50곳
+
+[고정 숙소 목록](eval/datasets/jeju-lodgings.json)은 TourAPI의 제주 숙박 유형(`contentTypeId=32`)에서
+제주시 도심·공항 13곳, 동부 12곳, 서부 12곳, 남부 13곳을 선정한 목록입니다.
+기존 표본 숙소 3곳의 `contentId`도 포함합니다. 숙소의 체크인·체크아웃 시간은 방문 운영시간으로 저장하지 않습니다.
+
+```bash
+./mvnw spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --travel-canvas.tour-api.import-enabled=true --travel-canvas.tour-api.dataset-file=eval/datasets/jeju-lodgings.json'
+```
+
+평가용 장소 150곳과 이 숙소 목록을 모두 적재하면 해당 고정 목록은 총 200곳입니다.
+숙소 목록의 재적재에도 TourAPI 키가 필요 없으며, 이미 등록한 숙소는 기존 `place_id`를 유지합니다.
+
 ## Swagger UI
 
 Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실행 줄을 아래 명령으로 바꿉니다. `local,swagger` 프로필도 위와 같은 MySQL에 연결합니다.
