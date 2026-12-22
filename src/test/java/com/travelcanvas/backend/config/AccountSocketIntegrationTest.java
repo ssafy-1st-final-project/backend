@@ -144,6 +144,13 @@ class AccountSocketIntegrationTest {
                 awaitSubscriptions(destination, "owner-board", "member-board");
                 awaitSubscriptions(topic(otherBoardId), "other-board");
 
+                second.send("SEND\ndestination:/app/boards/" + boardId + "/cursor\ncontent-type:application/json\n\n"
+                        + "{\"x\":-124,\"y\":75}\0");
+                var cursor = receiveBoardEvent(first, boardId, "CURSOR_MOVED");
+                assertThat(cursor.get("memberId").asLong()).isEqualTo(joined.memberId());
+                assertThat(cursor.get("x").asInt()).isEqualTo(-124);
+                assertThat(receiveBoardEvent(second, boardId, "CURSOR_MOVED")).isEqualTo(cursor);
+
                 var created = changeCard(owner, "POST", "/boards/" + boardId + "/cards", """
                         {"category":"관광지"}
                         """, 201);

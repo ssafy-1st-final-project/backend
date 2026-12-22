@@ -80,7 +80,7 @@ class SecurityConfig {
                                         "요청 토큰을 다시 발급받아 주세요.");
                             } else if (ex instanceof OnboardingRequiredException) {
                                 writeError(response, jsonMapper, HttpStatus.FORBIDDEN, "ERR_ONBOARDING_REQUIRED",
-                                        "카카오 가입을 완료하려면 닉네임을 확인해 주세요.");
+                                        "가입을 완료하려면 닉네임을 확인해 주세요.");
                             } else {
                                 writeError(response, jsonMapper, HttpStatus.FORBIDDEN, "ERR_FORBIDDEN",
                                         "접근할 수 없습니다.");

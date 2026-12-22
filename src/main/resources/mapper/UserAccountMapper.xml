@@ -4,8 +4,8 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travelcanvas.backend.model.dao.UserAccountMapper">
     <insert id="insertLocalAccount">
-        INSERT INTO user_account (provider, login_id, password_hash, nickname, onboarded)
-        VALUES ('LOCAL', #{loginId}, #{passwordHash}, #{nickname}, TRUE)
+        INSERT INTO user_account (provider, login_id, password_hash, nickname, onboarded, profile_color)
+        VALUES ('LOCAL', #{loginId}, #{passwordHash}, COALESCE(#{nickname}, ''), #{nickname} IS NOT NULL, FLOOR(RAND() * 6))
     </insert>
 
     <select id="findActiveLocalCredentials" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$LocalCredentials">
@@ -22,8 +22,8 @@
     </select>
 
     <insert id="insertKakaoAccount">
-        INSERT INTO user_account (provider, provider_user_id, nickname, onboarded)
-        VALUES ('KAKAO', #{providerUserId}, #{nickname}, FALSE)
+        INSERT INTO user_account (provider, provider_user_id, nickname, onboarded, profile_color)
+        VALUES ('KAKAO', #{providerUserId}, #{nickname}, FALSE, FLOOR(RAND() * 6))
     </insert>
 
     <update id="recordLogin">
@@ -33,7 +33,7 @@
     </update>
 
     <select id="findActiveAccount" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$Account">
-        SELECT user_id, provider, login_id, nickname, created_at, onboarded, developer
+        SELECT user_id, provider, login_id, nickname, created_at, onboarded, developer, profile_color
         FROM user_account
         WHERE user_id = #{userId} AND deleted_at IS NULL
     </select>
@@ -45,10 +45,10 @@
     </select>
 
     <!-- 요청이 반복돼도 이미 확인한 닉네임을 덮어쓰지 않는다. -->
-    <update id="finishKakaoOnboarding">
+    <update id="finishOnboarding">
         UPDATE user_account
         SET nickname = #{nickname}, onboarded = TRUE
-        WHERE user_id = #{userId} AND provider = 'KAKAO' AND onboarded = FALSE AND deleted_at IS NULL
+        WHERE user_id = #{userId} AND onboarded = FALSE AND deleted_at IS NULL
     </update>
 
     <update id="updateNickname">

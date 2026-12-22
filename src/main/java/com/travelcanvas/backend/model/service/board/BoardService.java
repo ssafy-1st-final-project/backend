@@ -240,6 +240,10 @@ public class BoardService {
         return BoardListResponse.builder().items(items).build();
     }
 
+    public Long activeCursorMember(long boardId, long userId) {
+        return boards.activeCursorMember(boardId, userId);
+    }
+
     /** 실시간 보드 구독을 요청한 계정의 멤버 여부를 확인한다. */
     public boolean isMember(long boardId, long userId) {
         return Boolean.TRUE.equals(members.isMember(boardId, userId));
@@ -427,6 +431,7 @@ public class BoardService {
                 .memberId(member.memberId())
                 .nickname(member.nickname())
                 .role(member.role())
+                .profileColor(member.profileColor())
                 .build();
     }
 

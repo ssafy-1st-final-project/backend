@@ -19,8 +19,7 @@ public final class AuthException extends RuntimeException {
         INVALID_NICKNAME("ERR_INVALID_NICKNAME", "닉네임은 1~20자여야 합니다.", "nickname"),
         INVALID_CURRENT_PASSWORD("ERR_INVALID_CURRENT_PASSWORD", "현재 비밀번호를 확인해 주세요.", "currentPassword"),
         LOGIN_ID_TAKEN("ERR_LOGIN_ID_TAKEN", "이미 사용 중인 아이디입니다.", "loginId"),
-        UNAUTHENTICATED("ERR_UNAUTHENTICATED", "로그인이 필요합니다.", null),
-        ONBOARDING_FORBIDDEN("ERR_FORBIDDEN", "카카오 계정만 닉네임을 확인할 수 있습니다.", null);
+        UNAUTHENTICATED("ERR_UNAUTHENTICATED", "로그인이 필요합니다.", null);
 
         private final ApiError error;
 

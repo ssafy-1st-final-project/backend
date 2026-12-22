@@ -19,7 +19,6 @@ class AuthExceptionHandler {
                     HttpStatus.BAD_REQUEST;
             case LOGIN_ID_TAKEN -> HttpStatus.CONFLICT;
             case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
-            case ONBOARDING_FORBIDDEN -> HttpStatus.FORBIDDEN;
         };
         return ResponseEntity.status(status).body(reason.error());
     }

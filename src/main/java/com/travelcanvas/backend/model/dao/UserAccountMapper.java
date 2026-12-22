@@ -23,7 +23,7 @@ public interface UserAccountMapper {
 
     Boolean findActiveOnboardingStatus(@Param("userId") long userId);
 
-    void finishKakaoOnboarding(@Param("userId") long userId, @Param("nickname") String nickname);
+    void finishOnboarding(@Param("userId") long userId, @Param("nickname") String nickname);
 
     void updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);
 
@@ -42,6 +42,6 @@ public interface UserAccountMapper {
     }
 
     record Account(long userId, String provider, String loginId, String nickname,
-                   LocalDateTime createdAt, boolean onboarded, boolean developer) {
+                   LocalDateTime createdAt, boolean onboarded, boolean developer, int profileColor) {
     }
 }

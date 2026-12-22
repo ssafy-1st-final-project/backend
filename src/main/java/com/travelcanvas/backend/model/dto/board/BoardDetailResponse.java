@@ -15,7 +15,7 @@ public record BoardDetailResponse(long boardId, String title, String region, Loc
                                   List<Card> cards) {
 
     @Builder
-    public record Member(long memberId, String nickname, String role) {
+    public record Member(long memberId, String nickname, String role, int profileColor) {
     }
 
     @Builder

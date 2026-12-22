@@ -3,6 +3,13 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.travelcanvas.backend.model.dao.BoardMapper">
+    <select id="activeCursorMember" resultType="java.lang.Long">
+        SELECT m.member_id FROM member m
+        JOIN board b ON b.board_id = m.board_id AND b.deactivated_at IS NULL
+        JOIN user_account u ON u.user_id = m.user_id AND u.onboarded = TRUE AND u.deleted_at IS NULL
+        WHERE m.board_id = #{boardId} AND m.user_id = #{userId}
+    </select>
+
     <insert id="insertBoard" useGeneratedKeys="true" keyProperty="id" keyColumn="board_id">
         INSERT INTO board (title, start_date, end_date, day_start, day_end,
                            lodging_place_id, invite_token, created_by_user_id)
@@ -113,7 +120,8 @@
     <sql id="memberDetails">
         SELECT m.member_id, m.user_id,
                CASE WHEN u.deleted_at IS NOT NULL THEN '탈퇴한 사용자' ELSE COALESCE(u.nickname, m.alias) END AS nickname,
-               CASE WHEN m.is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`
+               CASE WHEN m.is_creator THEN 'CREATOR' ELSE 'MEMBER' END AS `role`,
+               COALESCE(u.profile_color, 0) AS profile_color
         FROM member m
         LEFT JOIN user_account u ON u.user_id = m.user_id
     </sql>

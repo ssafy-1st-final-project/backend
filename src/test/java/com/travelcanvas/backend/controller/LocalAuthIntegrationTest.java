@@ -84,6 +84,21 @@ class LocalAuthIntegrationTest {
     }
 
     @Test
+    void firstLocalLoginConfirmsNicknameAndKeepsTheAssignedColor() throws Exception {
+        var signup = csrf(get("/api/v1/auth/csrf"));
+        submit(signup, register("first_visit", PASSWORD, null)).andExpect(status().isCreated());
+        var session = signIn("first_visit");
+        mvc.perform(get("/api/v1/boards").session(session.session())).andExpect(status().isForbidden());
+        var profile = mvc.perform(get("/api/v1/me").session(session.session()))
+                .andExpect(jsonPath("$.onboarded").value(false)).andReturn().getResponse();
+        int color = jsonMapper.readTree(profile.getContentAsByteArray()).get("profileColor").asInt();
+        assertThat(color).isBetween(0, 5);
+        submit(session, post("/api/v1/me/onboarding").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nickname\":\"제주\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.onboarded").value(true)).andExpect(jsonPath("$.profileColor").value(color));
+    }
+
+    @Test
     void validatesSignupFieldsAndRejectsCaseInsensitiveDuplicates() throws Exception {
         CsrfRequest csrf = csrf(get("/api/v1/auth/csrf"));
         submit(csrf, register("bad-id", PASSWORD, "영범"))
