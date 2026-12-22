@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "conditionKey": ["type", "cardId", "params"],
+  "excluded": ["UNSUPPORTED", "CATEGORY_RULE", "USER"],
+  "metrics": {
+    "missing": "expected_conditions - matched_conditions",
+    "extra": "conditions - matched_conditions",
+    "interpretation_f1": "2 * matched_conditions / (conditions + expected_conditions)",
+    "unsupported_evidence_rate": "rejected_evidence / proposed",
+    "condition_satisfaction": "satisfied / delivered",
+    "preference_satisfaction": "reflected / expected_conditions",
+    "feasible": "필수 제약 위반이 없는 일정은 1, 위반 또는 조건 충돌은 0"
+  },
+  "zeroDenominator": "측정 불가",
+  "missingSchedule": "두 일정 반영 지표에서 제외",
+  "stopLiveAboveEvidenceRate": 0.05,
+  "comparison": {
+    "mode": "LIVE",
+    "pairKey": ["scenarioId", "repeat"],
+    "pairedStatus": "COMPLETED",
+    "rates": "분자와 분모를 각각 합산한 뒤 계산"
+  }
+}

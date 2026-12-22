@@ -12,10 +12,9 @@ import com.travelcanvas.backend.model.service.benchmark.BenchmarkResult;
 import com.travelcanvas.backend.model.service.benchmark.DevAnswers;
 import com.travelcanvas.backend.model.service.benchmark.DevScenario;
 import com.travelcanvas.backend.model.service.benchmark.plan.PlanAssessment.Output;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts.Snapshot;
 import com.travelcanvas.backend.model.service.constraint.ConstraintValidator;
-import com.travelcanvas.backend.model.service.planner.A0Planner;
 import com.travelcanvas.backend.model.service.planner.ItineraryPlanner;
-import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Trace;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,34 +24,27 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PlanBenchmark {
     private final PlanGateway gateway;
-    private final A0Planner baseline;
     private final ItineraryPlanner solver;
     private final ConstraintValidator validator;
     private final PlanAssessment assessment;
     private final JsonMapper json;
 
-    /** 각 방식의 결과가 나온 뒤에만 정답을 열고 채점한다. 실행 중인 보드와는 연결하지 않는다. */
-    public BenchmarkResult run(String method, DevScenario scenario, Supplier<DevAnswers> truth, String mode,
-                               String sharedJson, Consumer<String> saveShared, Trace trace) {
-        if (!Set.of("FIXED", "LIVE", "REPLAY").contains(mode) || "REPLAY".equals(mode)
-                && !("A0".equals(method) || "A2".equals(method) && sharedJson != null)) {
-            throw new IllegalArgumentException("재생은 A0 또는 저장된 해석이 있는 A2만 가능합니다.");
+    /** 한 실행의 고정된 버전으로 매번 새로 해석한다. 정답은 계산이 끝난 뒤에만 연다. */
+    public BenchmarkResult run(DevScenario scenario, Supplier<DevAnswers> truth, String mode, String saved,
+                               Consumer<String> save, Trace trace, Snapshot prompt) {
+        if (!Set.of("FIXED", "LIVE", "REPLAY").contains(mode) || "REPLAY".equals(mode) != (saved != null)) {
+            throw new IllegalArgumentException("저장된 해석은 재생 모드에서만 사용합니다.");
         }
         var metrics = new LinkedHashMap<String, Double>();
         trace.count("candidate_count", scenario.trip().candidates().size());
-        var output = switch (method) {
-            case "A0" -> solve(null, PlanningInput.baseline(scenario.trip()), metrics, trace);
-            case "A1" -> joint(scenario, mode, metrics, trace);
-            case "A4", "A2" -> staged(method, scenario, mode, sharedJson, saveShared, metrics, trace);
-            default -> throw new IllegalArgumentException("지원하지 않는 일정 방식입니다.");
-        };
+        var output = calculate(scenario, mode, saved, save, trace, prompt, metrics);
         if (output.failure() != null) {
             trace.outcome(output.failure());
             trace.fail();
         }
         try (var step = trace.step("score")) {
             try {
-                return assessment.evaluate(method, scenario, truth.get(), output, metrics, step);
+                return assessment.evaluate(scenario, truth.get(), output, metrics, step, "REPLAY".equals(mode));
             } catch (RuntimeException ex) {
                 step.fail();
                 throw ex;
@@ -60,61 +52,34 @@ public class PlanBenchmark {
         }
     }
 
-    private Output joint(DevScenario scenario, String mode, Map<String, Double> metrics, Trace trace) {
-        long start = System.nanoTime();
-        var call = gateway.joint(scenario, mode, trace);
-        metrics.put("joint_ms", elapsed(start));
-        if (call.reason() != null) {
-            return new Output(null, null, null, call.reason());
-        }
-        var result = call.value();
-        return new Output(result.conditions(), input(scenario, result.conditions()), result.itinerary(), null);
-    }
-
-    private Output staged(String method, DevScenario scenario, String mode, String sharedJson,
-                          Consumer<String> saveShared, Map<String, Double> metrics, Trace trace) {
+    private Output calculate(DevScenario scenario, String mode, String saved, Consumer<String> save, Trace trace,
+                             Snapshot prompt, Map<String, Double> metrics) {
         PlanConditions conditions;
-        if (sharedJson == null) {
+        if ("REPLAY".equals(mode)) {
+            try (var step = trace.step("reuse-interpretation")) {
+                conditions = gateway.restore(scenario, saved);
+                step.count("condition_count", conditions.conditions().size());
+            }
+        } else {
             long start = System.nanoTime();
-            var call = gateway.interpret(scenario, mode, trace);
+            var call = gateway.interpret(scenario, mode, trace, prompt);
             metrics.put("interpret_ms", elapsed(start));
             if (call.reason() != null) {
                 return new Output(null, null, null, call.reason());
             }
-            // 계획 호출 직전에 중단되더라도 이미 결제한 해석을 잃지 않는다.
-            sharedJson = gateway.archive(call.value());
-            saveShared.accept(sharedJson);
-            conditions = gateway.restore(scenario, sharedJson);
-        } else {
-            try (var step = trace.step("reuse-interpretation")) {
-                conditions = gateway.restore(scenario, sharedJson);
-                step.count("condition_count", conditions.conditions().size());
-                metrics.put("shared_interpretation", 1.0);
-            }
-        }
-        var input = input(scenario, conditions);
-        if ("A2".equals(method)) {
-            return solve(conditions, input, metrics, trace);
+            conditions = call.value();
+            // 솔버나 채점에 실패해도 이미 결제하고 검증한 해석은 남긴다.
+            save.accept(gateway.archive(conditions));
         }
         if ("LIVE".equals(mode) && conditions.exceedsEvidenceLimit()) {
-            return new Output(conditions, input, null, "EVIDENCE_LIMIT");
+            return new Output(conditions, null, null, "EVIDENCE_LIMIT");
         }
-        long start = System.nanoTime();
-        var call = gateway.plan(scenario, mode, conditions, trace);
-        metrics.put("plan_ms", elapsed(start));
-        return new Output(conditions, input, call.value(), call.reason());
-    }
-
-    private PlanningInput input(DevScenario scenario, PlanConditions conditions) {
-        return PlanConditions.planningInput(scenario, conditions.conditions(), json, validator);
-    }
-
-    private Output solve(PlanConditions conditions, PlanningInput input, Map<String, Double> metrics, Trace trace) {
+        var input = PlanConditions.planningInput(scenario, conditions.conditions(), json, validator);
+        metrics.put("delivered", (double) input.rules().size());
         try (var step = trace.step("solver")) {
             long start = System.nanoTime();
             try {
-                var itinerary = conditions == null ? baseline.plan(input.trip()) : solver.plan(input);
-                return new Output(conditions, input, itinerary, null);
+                return new Output(conditions, input, solver.plan(input), null);
             } catch (PlanConflictException ex) {
                 step.outcome("CONFLICT");
                 metrics.put("conflict_count", (double) ex.constraintIds().size());

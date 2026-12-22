@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -29,7 +30,14 @@ public class DevDataset {
     }
 
     public DevScenario scenario(String id) {
-        var input = json.readValue(read(id, ""), DevScenario.Input.class);
+        return parseScenario(id, read(id, ""));
+    }
+
+    /** 자료 출처나 예시 ID가 중복된 문서를 먼저 거부해 다른 출처가 합성 예시로 덮이지 않게 한다. */
+    DevScenario parseScenario(String id, String content) {
+        var tree = json.reader(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);
+        var input = json.treeToValue(tree, DevScenario.Input.class);
         if (!id.equals(input.id())) {
             throw new IllegalStateException("시나리오 ID가 파일명과 다릅니다.");
         }
@@ -42,6 +50,10 @@ public class DevDataset {
 
     public String inputHash(String id) {
         return digest(read(id, ""));
+    }
+
+    public String answerHash(String id) {
+        return digest(read(id, "answers/"));
     }
 
     /** 채점 결과의 재현용 해시에는 그때 사용한 정답도 포함한다. */
@@ -61,7 +73,7 @@ public class DevDataset {
         }
     }
 
-    private String digest(String data) {
+    public static String digest(String data) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(data.getBytes(StandardCharsets.UTF_8)));

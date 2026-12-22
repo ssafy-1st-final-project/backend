@@ -80,7 +80,7 @@ class BenchmarkControllerIntegrationTest {
                 .andExpect(jsonPath("$.scenarios.length()").value(20));
         var id = UUID.randomUUID();
         var request = """
-                {"requestId":"%s","scenarioIds":["dev01"],"methods":["G0"],"mode":"FIXED",
+                {"requestId":"%s","scenarioIds":["dev01"],"repeats":1,"mode":"FIXED",
                  "provider":"OPENAI","estimatedCost":0}
                 """.formatted(id);
         mvc.perform(post(RUNS).session(developer).contentType(MediaType.APPLICATION_JSON).content(request))
@@ -89,14 +89,29 @@ class BenchmarkControllerIntegrationTest {
         await().pollInSameThread().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
                 mvc.perform(get(RUNS + "/{id}", id).session(developer)).andExpect(status().isOk())
                         .andExpect(jsonPath("$.status").value("COMPLETED"))
-                        .andExpect(jsonPath("$.items[0].metrics.region_accuracy").isNumber()));
+                        .andExpect(jsonPath("$.items[0].detail.cards[0].nameDesc").isString())
+                        .andExpect(jsonPath("$.items[0].detail.visits[0].arriveAt").isString())
+                        .andExpect(jsonPath("$.items[0].metrics.interpretation_f1").isNumber()));
         submit(request).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("COMPLETED"));
         mvc.perform(get(RUNS).session(developer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1));
         mvc.perform(get(RUNS + "/{id}/csv", id).session(developer).accept("text/csv"))
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("text/csv"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(id + ".csv")))
-                .andExpect(content().string(containsString("region_accuracy")));
+                .andExpect(content().string(containsString("interpretation_f1")));
+    }
+
+    @Test
+    void ordinaryMemberCannotBrowseSubmitOrDownloadEvenWithValidCsrf() throws Exception {
+        jdbc.update("UPDATE user_account SET developer = FALSE WHERE user_id = 1801");
+        var id = UUID.randomUUID();
+        for (String path : List.of("/api/v1/benchmarks/catalog", RUNS, RUNS + "/" + id, RUNS + "/" + id + "/csv")) {
+            mvc.perform(get(path).session(developer)).andExpect(status().isForbidden());
+        }
+        submit("""
+                {"requestId":"%s","scenarioIds":["dev01"],"repeats":1,"mode":"FIXED",
+                 "provider":"OPENAI","estimatedCost":0}
+                """.formatted(id)).andExpect(status().isForbidden());
     }
 
     @Test

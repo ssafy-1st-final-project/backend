@@ -7,7 +7,6 @@ import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
-import com.travelcanvas.backend.model.service.benchmark.plan.PlanModels;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
 import org.junit.jupiter.api.Test;
@@ -35,7 +34,7 @@ class AiModelConfigTest {
         try (var clients = mockConstruction(StructuredChatClient.class,
                 (client, args) -> routes.add(args.arguments().subList(0, 3)));
              var context = context(env)) {
-            assertThat(clients.constructed()).hasSize(4);
+            assertThat(clients.constructed()).hasSize(2);
             assertThat(routes).containsOnly(List.of(key, host, model));
         }
     }
@@ -81,12 +80,9 @@ class AiModelConfigTest {
             if (expectedModel != null) {
                 assertThat(context.getBean(ArrangementModel.class).name()).isEqualTo(expectedModel);
                 assertThat(context.getBean(ConstraintModel.class).name()).isEqualTo(expectedModel);
-                assertThat(context.getBean(PlanModels.class).oneShot().name()).isEqualTo(expectedModel);
-                assertThat(context.getBean(PlanModels.class).plan().name()).isEqualTo(expectedModel);
             } else {
                 assertThat(context.getBeansOfType(ArrangementModel.class)).isEmpty();
                 assertThat(context.getBeansOfType(ConstraintModel.class)).isEmpty();
-                assertThat(context.getBeansOfType(PlanModels.class)).isEmpty();
             }
         }
     }

@@ -6,9 +6,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Card;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Detail;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Visit;
 import com.travelcanvas.backend.model.service.benchmark.BenchmarkResult;
 import com.travelcanvas.backend.model.service.benchmark.DevAnswers;
+import com.travelcanvas.backend.model.service.benchmark.DevDataset;
 import com.travelcanvas.backend.model.service.benchmark.DevScenario;
 import com.travelcanvas.backend.model.service.benchmark.plan.PlanConditions.Rule;
 import com.travelcanvas.backend.model.service.constraint.Condition;
@@ -33,15 +39,16 @@ class PlanAssessment {
     }
 
     /** 기획 9.3에 따라 해석 품질, 받은 조건의 준수 여부, 정답 선호 반영 여부를 별도로 센다. */
-    BenchmarkResult evaluate(String method, DevScenario scenario, DevAnswers answers, Output output,
-                             Map<String, Double> metrics, Step step) {
+    BenchmarkResult evaluate(DevScenario scenario, DevAnswers answers, Output output,
+                             Map<String, Double> metrics, Step step, boolean replay) {
         var scores = new HashSet<String>();
         var expected = answers.constraints().valueStream().map(row -> json.treeToValue(row, Condition.class))
                 .filter(item -> !"UNSUPPORTED".equals(item.type())).map(Rule::from).distinct().toList();
         var truth = PlanConditions.planningInput(scenario, expected, json, validator);
+        var detail = detail(scenario, expected, truth, output);
         if (output.interpretation() != null) {
             interpretation(metrics, expected, output.interpretation());
-            if (!metrics.containsKey("shared_interpretation")) {
+            if (!replay) {
                 scores.add("interpretation_f1");
                 scores.add("unsupported_evidence_rate");
             }
@@ -62,22 +69,42 @@ class PlanAssessment {
             metrics.put("travel_minutes", (double) evaluation.travelMinutes());
             metrics.put("correct_reasons", (double) evaluation.correctReasons());
             ratio(metrics, "exclusion_accuracy", evaluation.correctReasons(), evaluation.excluded());
-            preferences(metrics, truth, expected, answers.exclusions(), plan);
+            preferences(metrics, detail.expected(), answers.exclusions(), plan);
             scores.add("preference_satisfaction");
-            if ("A4".equals(method) || "A2".equals(method)) {
-                int satisfied = ConditionSatisfaction.count(output.input(), plan);
-                metrics.put("satisfied", (double) satisfied);
-                ratio(metrics, "condition_satisfaction", satisfied, output.input().rules().size());
-                scores.add("condition_satisfaction");
-            }
-            scheduleHash = PlanPrompts.digest(json.writeValueAsString(List.of(plan.days(), plan.exclusions())));
+            long satisfied = detail.extracted().stream().filter(Benchmark.Rule::satisfied).count();
+            metrics.put("satisfied", (double) satisfied);
+            ratio(metrics, "condition_satisfaction", satisfied, output.input().rules().size());
+            scores.add("condition_satisfaction");
+            scheduleHash = DevDataset.digest(json.writeValueAsString(List.of(plan.days(), plan.exclusions())));
         } else if ("CONFLICT".equals(output.failure())) {
             // 충돌은 시도한 계획에 포함한다. 일정이 필요한 다른 지표는 측정하지 않는다.
             metrics.put("feasible", 0.0);
         }
         scores.add("feasible");
         scores.retainAll(metrics.keySet());
-        return new BenchmarkResult(metrics, scores, output.failure(), scheduleHash);
+        return new BenchmarkResult(metrics, scores, output.failure(), scheduleHash, detail);
+    }
+
+    /** 실행 당시의 합성 카드와 해석·일정 사본을 보관해 나중에 예시가 바뀌어도 대조할 수 있다. */
+    private Detail detail(DevScenario scenario, List<Rule> expected, PlanningInput truth, Output output) {
+        var cards = scenario.inputs().stream().map(card -> Card.builder().cardId(card.cardId())
+                .nameDesc(card.nameDesc()).placeName(card.placeName()).build()).toList();
+        var plan = output.plan();
+        List<Visit> visits = plan == null ? List.of() : plan.days().stream().flatMap(day -> day.stops().stream()
+                .map(stop -> Visit.builder().date(day.date()).cardId(stop.cardId())
+                        .arriveAt(stop.arriveAt()).departAt(stop.departAt()).build())).toList();
+        var extracted = output.interpretation() == null ? List.<Rule>of() : output.interpretation().conditions();
+        return Detail.builder().cards(cards).visits(visits).expected(rules(expected, truth, plan))
+                .extracted(rules(extracted, output.input(), plan)).build();
+    }
+
+    private List<Benchmark.Rule> rules(List<Rule> rules, PlanningInput input, Itinerary plan) {
+        var satisfied = plan == null ? null : ConditionSatisfaction.matches(input, plan);
+        return IntStream.range(0, rules.size()).mapToObj(i -> {
+            var rule = rules.get(i);
+            return Benchmark.Rule.builder().type(rule.type()).cardId(rule.cardId()).params(rule.params())
+                    .satisfied(satisfied == null ? null : satisfied.get(i)).build();
+        }).toList();
     }
 
     private void interpretation(Map<String, Double> metrics, List<Rule> expected, PlanConditions result) {
@@ -89,21 +116,23 @@ class PlanAssessment {
         metrics.put("conditions", (double) predicted);
         metrics.put("matched_conditions", (double) matches);
         metrics.put("expected_conditions", (double) labels.size());
+        metrics.put("missing", (double) (labels.size() - matches));
+        metrics.put("extra", (double) (predicted - matches));
         ratio(metrics, "unsupported_evidence_rate", result.rejectedEvidence(), result.proposed());
         ratio(metrics, "interpretation_precision", matches, predicted);
         ratio(metrics, "interpretation_recall", matches, labels.size());
         ratio(metrics, "interpretation_f1", 2 * matches, predicted + labels.size());
     }
 
-    private void preferences(Map<String, Double> metrics, PlanningInput truth, List<Rule> expected,
+    private void preferences(Map<String, Double> metrics, List<Benchmark.Rule> expected,
                              Map<Long, String> impossible, Itinerary plan) {
-        int reflected = ConditionSatisfaction.count(truth, plan);
+        long reflected = expected.stream().filter(Benchmark.Rule::satisfied).count();
         metrics.put("expected_conditions", (double) expected.size());
         metrics.put("reflected", (double) reflected);
         ratio(metrics, "preference_satisfaction", reflected, expected.size());
 
         // 고정 정답에서 방문 자체가 불가능한 카드만 필수 후보 분모에서 뺀다.
-        var eligible = expected.stream().filter(rule -> "MUST_VISIT".equals(rule.type())).map(Rule::cardId)
+        var eligible = expected.stream().filter(rule -> "MUST_VISIT".equals(rule.type())).map(Benchmark.Rule::cardId)
                 .filter(id -> !impossible.containsKey(id) || "USER_AVOID".equals(impossible.get(id)))
                 .collect(Collectors.toSet());
         long included = plan.days().stream().flatMap(day -> day.stops().stream())

@@ -18,14 +18,12 @@ public final class BenchmarkCsv {
     public static String render(Run run) {
         var keys = new TreeSet<String>();
         run.items().forEach(item -> keys.addAll(item.metrics().keySet()));
-        var summary = new TreeSet<String>();
-        run.summary().values().forEach(values -> summary.addAll(values.keySet()));
         var result = new StringBuilder("run_id,run_purpose,mode,replay_of,git_commit,method_hash,standards_hash,")
                 .append("scenario_id,dataset_hash,method,repeat,status,reason,provider,model,prompt_hash,")
                 .append("input_tokens,output_tokens,cost,unit,latency_ms,trace_id,interpretation_trace_id,")
-                .append("schedule_hash,phases,score_status,score_names");
+                .append("schedule_hash,phases,score_status,score_names,prompt_name,prompt_version,prompt_source,")
+                .append("requested_version,input_hash,answer_hash,settings_hash,validator_hash,solver_hash,scorer_hash");
         keys.forEach(key -> result.append(',').append(key));
-        summary.forEach(key -> result.append(",summary_").append(key));
         result.append('\n');
         for (var row : run.items()) {
             var values = new ArrayList<Object>();
@@ -34,10 +32,10 @@ public final class BenchmarkCsv {
                     row.repeat(), row.status(), row.reason(), run.provider(), row.model(), row.promptHash(),
                     row.inputTokens(), row.outputTokens(), row.cost(), run.unit(), row.latencyMs(), row.traceId(),
                     row.interpretationTraceId(), row.scheduleHash(), row.phases(), row.scoreStatus(),
-                    String.join("|", new TreeSet<>(row.scores())));
+                    String.join("|", new TreeSet<>(row.scores())), run.promptName(), run.promptVersion(),
+                    run.promptSource(), run.requestedVersion(), row.inputHash(), row.answerHash(), run.settingsHash(),
+                    run.validatorHash(), run.solverHash(), run.scorerHash());
             keys.forEach(key -> values.add(row.metrics().get(key)));
-            var stats = run.summary().get(row.method());
-            summary.forEach(key -> values.add(stats == null ? null : stats.get(key)));
             result.append(values.stream().map(BenchmarkCsv::cell).collect(Collectors.joining(","))).append('\n');
         }
         return result.toString();

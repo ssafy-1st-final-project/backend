@@ -36,7 +36,7 @@ class BenchmarkScoresTest {
             var client = LangfuseClient.builder().url(url).credentials("demo", "demo").maxRetries(0).build();
             var scores = new BenchmarkScores(client, url);
             var run = UUID.randomUUID();
-            var row = Item.builder().traceId("a".repeat(32)).method("A0").scenarioId("dev01").repeat(1)
+            var row = Item.builder().traceId("a".repeat(32)).method("A2").scenarioId("dev01").repeat(1)
                     .metrics(Map.of("feasible", 1.0)).scores(Set.of("feasible")).build();
             assertThat(scores.publish(run, row)).isEqualTo("FAILED");
             assertThat(scores.publish(run, row)).isEqualTo("SENT");

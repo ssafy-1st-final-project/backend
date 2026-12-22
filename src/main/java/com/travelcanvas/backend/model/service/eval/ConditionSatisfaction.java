@@ -2,7 +2,9 @@ package com.travelcanvas.backend.model.service.eval;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -17,6 +19,11 @@ public final class ConditionSatisfaction {
 
     /** 명시 조건마다 한 번씩 센다. 방문하지 않은 카드에서는 명시적으로 제외된 AVOID만 충족한다. */
     public static int count(PlanningInput input, Itinerary plan) {
+        return (int) matches(input, plan).stream().filter(Boolean::booleanValue).count();
+    }
+
+    /** 합계와 각 조건의 상세 반영 여부가 같은 판정 결과를 쓰도록 원래 규칙 순서대로 반환한다. */
+    public static List<Boolean> matches(PlanningInput input, Itinerary plan) {
         var visits = new HashMap<Long, Visit>();
         for (var day : plan.days()) {
             for (var stop : day.stops()) {
@@ -24,17 +31,15 @@ public final class ConditionSatisfaction {
             }
         }
         var excluded = plan.exclusions().stream().map(Itinerary.Exclusion::cardId).collect(Collectors.toSet());
-        int count = 0;
+        var results = new ArrayList<Boolean>();
         for (var rule : input.rules()) {
             var visit = visits.get(rule.cardId());
-            if (visit != null && visit.matches(rule, input, visits)) {
-                count++;
-            } else if (visit == null && excluded.contains(rule.cardId())
-                    && rule instanceof VisitRule.Priority priority && priority.preference() == Preference.AVOID) {
-                count++;
-            }
+            boolean satisfied = visit != null ? visit.matches(rule, input, visits)
+                    : excluded.contains(rule.cardId()) && rule instanceof VisitRule.Priority priority
+                            && priority.preference() == Preference.AVOID;
+            results.add(satisfied);
         }
-        return count;
+        return List.copyOf(results);
     }
 
     private record Visit(LocalDate date, Itinerary.Stop stop, int index) {

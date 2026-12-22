@@ -39,7 +39,7 @@ public class JejuRules {
         }
     }
 
-    /** G0는 이름·설명과 모델에 의존하지 않는다. */
+    /** 규칙 분류는 이름·설명과 모델에 의존하지 않는다. */
     public Labels classify(Card card) {
         if (card.placeId() == null) {
             return new Labels(UNCLASSIFIED, rule(standards.categories().get(card.category())));

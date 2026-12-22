@@ -32,21 +32,28 @@ class BenchmarkCommand implements ApplicationRunner {
             report(service.resend(id));
             return;
         }
+        if (args.containsOption("methods")) {
+            throw new IllegalArgumentException("평가할 조건 해석 버전과 반복 횟수를 지정하세요.");
+        }
         var catalog = service.catalog();
-        var methods = Arrays.asList(required(args, "methods").split(",", -1));
+        var repeats = Integer.parseInt(required(args, "repeats"));
         var ids = Arrays.asList(required(args, "scenarios").split(",", -1));
         var mode = required(args, "mode");
-        var price = BenchmarkService.quote(catalog, mode, ids, methods);
+        var price = BenchmarkService.quote(catalog, mode, ids, repeats);
         log.info("DEV {} {} {} 예상 {} {} 잔여 {}", id, mode, catalog.provider(), price,
                 catalog.unit(), catalog.remaining());
         if ("quote".equals(action)) {
+            log.info("{} production={} candidate={}", catalog.promptName(),
+                    catalog.productionVersion(), catalog.candidateVersion());
             return;
         }
         if (!"run".equals(action)) {
             throw new IllegalArgumentException("benchmark=quote, run, resend 중 하나를 지정하세요.");
         }
         UUID source = "REPLAY".equals(mode) ? UUID.fromString(required(args, "replay-of")) : null;
-        var request = Request.builder().requestId(id).methods(methods).scenarioIds(ids).mode(mode)
+        var request = Request.builder().requestId(id).repeats(repeats)
+                .promptVersion("LIVE".equals(mode) ? Integer.valueOf(required(args, "prompt-version")) : null)
+                .scenarioIds(ids).mode(mode)
                 .estimatedCost(price).provider(required(args, "provider")).build();
         report(service.start(request, source, false));
     }
@@ -60,7 +67,8 @@ class BenchmarkCommand implements ApplicationRunner {
     }
 
     private void report(Run result) {
-        log.info("DEV {} {} 사유 {} 장부 {} {}", result.runId(), result.status(),
-                result.reason(), result.cost(), result.unit());
+        log.info("DEV {} {} 사유 {} 장부 {} {} 프롬프트 {} 버전 {} 출처 {} 해시 {}",
+                result.runId(), result.status(), result.reason(), result.cost(), result.unit(),
+                result.promptName(), result.promptVersion(), result.promptSource(), result.promptHash());
     }
 }

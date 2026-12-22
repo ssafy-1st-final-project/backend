@@ -9,9 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Item;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
@@ -60,15 +62,46 @@ final class BenchmarkStore {
         return Files.exists(path) ? json.readValue(Files.readAllBytes(path), Run.class) : null;
     }
 
+    /** 체크포인트가 없는 초기 자료도 조회하되, 복구나 재실행으로 원본 CSV를 갱신하지 않는다. */
+    Run archived(UUID id) throws IOException {
+        return LegacyResults.read(root, id);
+    }
+
+    String csv(Run run) throws IOException {
+        var path = LegacyResults.path(root, run.runId());
+        if (Files.isRegularFile(path)) {
+            return Files.readString(path);
+        }
+        if (run.settingsHash() == null) {
+            throw new java.util.NoSuchElementException();
+        }
+        return BenchmarkCsv.render(run);
+    }
+
     List<Run> history() throws IOException {
-        if (!Files.isDirectory(root.resolve(".runs"))) {
-            return List.of();
+        var runs = new ArrayList<Run>();
+        try (var files = files(".runs")) {
+            files.filter(path -> path.toString().endsWith(".json"))
+                    .map(path -> json.readValue(path.toFile(), Run.class)).forEach(runs::add);
         }
-        try (var files = Files.list(root.resolve(".runs"))) {
-            return files.filter(path -> path.toString().endsWith(".json"))
-                    .map(path -> json.readValue(path.toFile(), Run.class))
-                    .sorted(Comparator.comparing(Run::createdAt).reversed()).toList();
+        try (var files = files("results")) {
+            for (var path : files.filter(file -> file.toString().endsWith(".csv")).toList()) {
+                var id = LegacyResults.id(path);
+                if (id != null && Files.notExists(checkpoint(id))) {
+                    var archived = archived(id);
+                    if (archived != null) {
+                        runs.add(archived);
+                    }
+                }
+            }
         }
+        runs.sort(Comparator.comparing(Run::createdAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        return List.copyOf(runs);
+    }
+
+    private Stream<Path> files(String folder) throws IOException {
+        var directory = root.resolve(folder);
+        return Files.isDirectory(directory) ? Files.list(directory) : Stream.empty();
     }
 
     void save(Run run) throws IOException {
@@ -82,7 +115,7 @@ final class BenchmarkStore {
 
     /** 새 환경에는 체크포인트 없이 CSV만 있을 수 있다. 기존 결과와 과금 요청 ID를 보존한다. */
     void checkNewRun(UUID id, UUID replay, List<String> scenarios) throws IOException {
-        if (Files.exists(result(id))) {
+        if (Files.exists(LegacyResults.path(root, id)) || Files.exists(root.resolve("interpretations/" + id))) {
             throw new IllegalStateException("결과가 저장된 실행 ID입니다. 새 실행 ID를 사용하세요.");
         }
         if (replay != null && (!Files.isRegularFile(result(replay))

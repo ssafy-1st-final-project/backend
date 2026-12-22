@@ -42,10 +42,10 @@ class ItineraryPlannerTest {
     private static final ItineraryPlanner PLANNER = new ItineraryPlanner();
 
     @Test
-    void returnsAllReasonTemplatesAndKeepsTheA0Baseline() throws IOException {
+    void returnsAllReasonTemplatesAndUsesDefaultStaysWithoutConditions() throws IOException {
         var trip = PlannerFixtures.fixture();
         var result = checked(trip, List.of(), Map.of());
-        assertThat(result).isEqualTo(new A0Planner(PLANNER).plan(trip));
+        assertThat(result).isEqualTo(PLANNER.plan(PlanningInput.baseline(trip)));
         assertThat(result.score()).isEqualTo(new Score(0, 0, -1307));
         assertThat(Reason.values()).extracting(Reason::text).doesNotHaveDuplicates()
                 .allSatisfy(text -> assertThat(text).isNotBlank().hasSizeLessThanOrEqualTo(200));
