@@ -19,6 +19,10 @@ final class AccountInput {
         return loginId.toLowerCase(Locale.ROOT);
     }
 
+    static boolean validRegistrationPassword(String password) {
+        return canComparePassword(password) && password.codePointCount(0, password.length()) >= 12;
+    }
+
     /** BCrypt 비교 전에 UTF-8로 인코딩할 수 있는지와 72바이트 상한을 확인한다. */
     static boolean canComparePassword(String password) {
         return password != null && password.length() <= BCRYPT_MAX_BYTES

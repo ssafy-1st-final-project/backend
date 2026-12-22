@@ -39,7 +39,7 @@ public class AuthService {
         }
 
         String password = request.password();
-        if (!AccountInput.canComparePassword(password) || password.codePointCount(0, password.length()) < 12) {
+        if (!AccountInput.validRegistrationPassword(password)) {
             throw new AuthException(Reason.INVALID_PASSWORD);
         }
 
