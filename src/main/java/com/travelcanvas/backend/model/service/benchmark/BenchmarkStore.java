@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -166,9 +167,35 @@ final class BenchmarkStore {
         var tmp = Files.createTempFile(path.getParent(), "writing-", ".tmp");
         try {
             Files.writeString(tmp, content);
-            Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            replaceFile(() -> Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING));
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    @FunctionalInterface
+    interface FileMove {
+        void move() throws IOException;
+    }
+
+    /** Windows에서 파일이 잠깐 잠겨도 같은 임시 파일만 다시 교체한다. 모델이나 채점은 반복하지 않는다. */
+    static void replaceFile(FileMove move) throws IOException {
+        for (int delay = 20; ; delay *= 2) {
+            try {
+                move.move();
+                return;
+            } catch (AccessDeniedException locked) {
+                if (delay > 320) {
+                    throw locked;
+                }
+                try {
+                    Thread.sleep(delay);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw locked;
+                }
+            }
         }
     }
 }
