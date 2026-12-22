@@ -1,9 +1,14 @@
 package com.travelcanvas.backend.model.service;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.dao.DemoBoardMapper;
 import com.travelcanvas.backend.model.dto.auth.CsrfResponse;
@@ -11,9 +16,12 @@ import com.travelcanvas.backend.model.dto.auth.RegisterRequest;
 import com.travelcanvas.backend.model.service.benchmark.DevDataset;
 import com.travelcanvas.backend.model.service.board.BoardService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpSession;
@@ -29,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,10 +47,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"local", "test-db"})
 class DemoBoardIntegrationTest {
     private static final String PASSWORD = UUID.randomUUID().toString();
+    @TempDir static Path photoDirectory;
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
     @Autowired private AuthService auth;
     @Autowired private BoardService boards;
+    @Autowired private ImageService images;
     @Autowired private DemoBoardMapper mapper;
     @Autowired private DevDataset dataset;
     @Autowired private TransactionOperations transactions;
@@ -51,15 +62,21 @@ class DemoBoardIntegrationTest {
     @DynamicPropertySource
     static void credentials(DynamicPropertyRegistry properties) {
         properties.add("DEMO_PASSWORD", () -> PASSWORD);
+        properties.add("travel-canvas.images.directory", photoDirectory::toString);
     }
 
-    @Test
-    void startupCreatesALoginWithBenchmarkAccessAndAnEditableDev01Board() throws Exception {
+    private MockHttpSession login(String loginId) throws Exception {
         var session = new MockHttpSession();
         var result = mvc.perform(get("/api/v1/auth/csrf").session(session)).andReturn();
         var csrf = json.readValue(result.getResponse().getContentAsByteArray(), CsrfResponse.class);
         mvc.perform(post("/api/v1/auth/login").session(session).header(csrf.headerName(), csrf.token())
-                .formField("loginId", "example_dev").formField("password", PASSWORD)).andExpect(status().isNoContent());
+                .formField("loginId", loginId).formField("password", PASSWORD)).andExpect(status().isNoContent());
+        return session;
+    }
+
+    @Test
+    void startupCreatesALoginWithBenchmarkAccessAndAnEditableDev01Board() throws Exception {
+        var session = login("example_dev");
         mvc.perform(get("/api/v1/me").session(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.developer").value(true));
         mvc.perform(get("/api/v1/benchmarks/catalog").session(session)).andExpect(status().isOk());
@@ -89,12 +106,38 @@ class DemoBoardIntegrationTest {
 
     @Test
     @Transactional
-    void restartPreservesChangesAndDoesNotRestoreRevokedAccessOrWithdrawnAccounts() {
+    void onlyBoardMembersCanReadTheTwelveBundledPhotosThroughTheImageApi() throws Exception {
+        var owner = login("example_dev");
+        auth.register(RegisterRequest.builder().loginId("outside").nickname("다른 회원").password(PASSWORD).build());
+        var outside = login("outside");
+        long userId = auth.loginWithPassword("example_dev", PASSWORD).orElseThrow().userId();
+        long boardId = boards.findMyBoards(userId).items().getFirst().boardId();
+        var cards = boards.getDetail(boardId, userId).cards();
+        var originals = dataset.scenario("dev01").cards();
+        assertThat(cards).hasSize(12).extracting(card -> card.imageUrl()).doesNotHaveDuplicates();
+        for (int index = 0; index < cards.size(); index++) {
+            String url = cards.get(index).imageUrl();
+            var photo = new ClassPathResource("demo/dev01/" + originals.get(index).cardId() + ".jpg");
+            assertThat(url).startsWith("/api/v1/images/" + boardId + "-").endsWith(".jpg");
+            mvc.perform(get(url).session(owner)).andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                    .andExpect(content().bytes(photo.getContentAsByteArray()));
+        }
+        String url = cards.getFirst().imageUrl();
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).session(outside)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional
+    void restartPreservesChangesAndDoesNotRestoreRevokedAccessOrWithdrawnAccounts() throws IOException {
         long userId = auth.loginWithPassword("example_dev", PASSWORD).orElseThrow().userId();
         var boardId = boards.findMyBoards(userId).items().getFirst().boardId();
         boards.deleteCard(boards.getDetail(boardId, userId).cards().getFirst().cardId(), userId);
         jdbc.update("UPDATE user_account SET developer = FALSE WHERE user_id = ?", userId);
+        var existingPhotos = storedPhotos();
         start("EXAMPLE_DEV", UUID.randomUUID().toString());
+        assertThat(storedPhotos()).isEqualTo(existingPhotos);
         assertThat(auth.loginWithPassword("example_dev", PASSWORD)).isPresent();
         assertThat(auth.getProfile(userId).developer()).isFalse();
         assertThat(boards.findMyBoards(userId).items()).hasSize(1);
@@ -119,18 +162,21 @@ class DemoBoardIntegrationTest {
     }
 
     @Test
-    void inactivePlaceRollsBackTheEntireSeedAndAllowsALaterRetry() {
+    void inactivePlaceRollsBackTheEntireSeedAndAllowsALaterRetry() throws IOException {
         int count = jdbc.queryForObject("SELECT COUNT(*) FROM board", Integer.class);
+        var existingPhotos = storedPhotos();
         jdbc.update("UPDATE place SET deactivated_at = CURRENT_TIMESTAMP WHERE external_id = '126460'");
         try {
             start("retry_demo", PASSWORD);
             assertThat(mapper.loginIdExists("retry_demo")).isFalse();
+            assertThat(storedPhotos()).isEqualTo(existingPhotos);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM board", Integer.class)).isEqualTo(count);
         } finally {
             jdbc.update("UPDATE place SET deactivated_at = NULL WHERE external_id = '126460'");
         }
         start("retry_demo", PASSWORD);
         assertThat(mapper.loginIdExists("retry_demo")).isTrue();
+        assertThat(storedPhotos()).hasSize(existingPhotos.size() + 12);
     }
 
     @Test
@@ -152,8 +198,14 @@ class DemoBoardIntegrationTest {
                 .isEqualTo(5);
     }
 
+    private Set<Path> storedPhotos() throws IOException {
+        try (var files = Files.list(photoDirectory)) {
+            return files.collect(Collectors.toSet());
+        }
+    }
+
     private void start(String loginId, String password) {
         var env = new MockEnvironment().withProperty("DEMO_LOGIN_ID", loginId).withProperty("DEMO_PASSWORD", password);
-        new DemoBoardInitializer(env, transactions, encoder, mapper, dataset, boards, json).run(null);
+        new DemoBoardInitializer(env, transactions, encoder, mapper, dataset, boards, images, json).run(null);
     }
 }

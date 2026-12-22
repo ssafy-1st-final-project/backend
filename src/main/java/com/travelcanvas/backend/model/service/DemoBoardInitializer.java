@@ -39,6 +39,7 @@ class DemoBoardInitializer implements ApplicationRunner {
     private final DemoBoardMapper mapper;
     private final DevDataset dataset;
     private final BoardService boards;
+    private final ImageService images;
     private final JsonMapper json;
 
     /** 시연 준비가 실패해도 기존 여행 서비스는 기동하고, 미완성 계정과 보드는 남기지 않는다. */
@@ -80,8 +81,11 @@ class DemoBoardInitializer implements ApplicationRunner {
         // 첫 줄은 dev01에서 고른 다섯 후보다. 후보 선택과 조건 분석은 시연자가 직접 시작한다.
         for (int index = 0; index < scenario.cards().size(); index++) {
             var card = scenario.cards().get(index);
+            // 원본 예시의 카드 번호를 사용해 DB에서 발급받은 번호나 배치 순서와 분리한다.
+            var photo = new ClassPathResource("demo/dev01/" + card.cardId() + ".jpg");
             boards.addCard(boardId, userId, CreateCardRequest.builder()
                     .category(card.category()).nameDesc(card.nameDesc())
+                    .imageId(images.importPhoto(boardId, userId, photo))
                     .placeId(card.placeId() == null ? null : placeId(places, card.placeId()))
                     .posX(16 + index % 5 * 248).posY(16 + index / 5 * 292).build());
         }
