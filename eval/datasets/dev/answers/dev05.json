@@ -7,7 +7,7 @@
     {"type":"WEATHER","cardId":4,"params":{"weather":"RAIN"},"sourceSpan":"비 오면"},
     {"type":"MEAL_SLOT","cardId":5,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침 식사"}
   ],
-  "exclusions": {"6":"NO_LOCATION"},
+  "exclusions": {"5":"NO_TIME","6":"NO_LOCATION"},
   "labels": {
     "1": {"region":"중산간·한라산","theme":"자연·풍경"},
     "2": {"region":"제주시 도심·공항","theme":"체험·액티비티"},

@@ -107,6 +107,20 @@ class PlanBenchmarkTest {
     }
 
     @Test
+    void excludesOnlyTheUnreachableRequiredStopFromDev10VisitRate() {
+        var dataset = new DevDataset(json);
+        scenario = dataset.scenario("dev10");
+        answers = dataset.answers(scenario.id());
+
+        // 관음사는 왕복 40분과 관람 60분이 필요하다. 나머지 네 곳은 각각 90분 안에 다녀올 수 있다.
+        assertThat(answers.exclusions()).containsEntry(5L, "NO_TIME").doesNotContainKeys(1L, 2L, 3L, 4L);
+        var result = run("FIXED");
+        assertThat(result.failure()).isNull();
+        assertThat(result.metrics()).containsEntry("must_possible", 4.0).containsEntry("must_included", 2.0)
+                .containsEntry("must_visit_rate", 0.5).containsEntry("expected_conditions", 6.0);
+    }
+
+    @Test
     void fixedOutputsAndFreeReplayUseNoLedgerAndMeasureOnlyApplicableMetrics() {
         var solved = run("FIXED");
         assertThat(solved.metrics()).containsEntry("condition_satisfaction", 1.0)

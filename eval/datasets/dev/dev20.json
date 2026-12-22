@@ -2,7 +2,7 @@
   "id": "dev20",
   "title": "네 사람의 다양한 제안",
   "dataOrigin": "TEAM_SYNTHETIC",
-  "members": 3,
+  "members": 4,
   "cards": [
     {"cardId":1,"category":"관광지","nameDesc":"첫날에 무조건 갈 곳","placeId":127490,"placeName":"협재해수욕장","address":"제주특별자치도 제주시 한림읍 한림로 329-10","lclsCode":"NA020900","contentTypeId":"12"},
     {"cardId":2,"category":"관광지","nameDesc":"오후에 항구 풍경","placeId":2791433,"placeName":"고내포구","address":"제주특별자치도 제주시 애월읍 고내리 1111-4","lclsCode":"NA020700","contentTypeId":"12"},
