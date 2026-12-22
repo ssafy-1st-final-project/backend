@@ -7,7 +7,7 @@
     {"type":"MUST_VISIT","cardId":4,"params":{},"sourceSpan":"꼭"},
     {"type":"WEATHER","cardId":5,"params":{"weather":"RAIN"},"sourceSpan":"비 내릴 때만"}
   ],
-  "exclusions": {"6":"NO_LOCATION"},
+  "exclusions": {"1":"NO_TIME","6":"NO_LOCATION"},
   "labels": {
     "1": {"region":"제주시 도심·공항","theme":"맛집"},
     "2": {"region":"제주시 도심·공항","theme":"맛집"},
