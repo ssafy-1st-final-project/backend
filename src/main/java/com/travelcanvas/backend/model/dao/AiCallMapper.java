@@ -14,6 +14,8 @@ public interface AiCallMapper {
 
     BigDecimal totalCost(@Param("provider") String provider);
 
+    BigDecimal openAiEvaluationCost();
+
     void reserve(Call call);
 
     void complete(@Param("id") long id, @Param("input") int input, @Param("output") int output,
@@ -24,6 +26,9 @@ public interface AiCallMapper {
     class Call {
         @Setter private Long id;
         @Setter private String runId;
+        @Setter private String promptName;
+        @Setter private Integer promptVersion;
+        @Setter private String promptSource;
         private final long boardId;
         private final String purpose;
         private final String provider;

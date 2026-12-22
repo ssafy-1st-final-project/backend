@@ -19,7 +19,7 @@ public class ConstraintInterpreter {
     private static final String RETRY = "\n이전 응답의 JSON 스키마가 잘못됐다. 필수 필드와 자료형, 허용된 조건 유형을 다시 확인한다.";
     private final Optional<ConstraintModel> model;
     private final ConstraintValidator validator;
-    private final ConstraintPrompt prompt;
+    private final ConstraintPrompts prompts;
     private final AiCallRunner calls;
     private final JsonMapper json;
 
@@ -46,10 +46,11 @@ public class ConstraintInterpreter {
         var activeModel = model.orElseThrow();
         String reason = null;
         String payload = json.writeValueAsString(inputs);
+        // 재시도 도중 운영 라벨이나 캐시가 바뀌어도 같은 버전에 안내만 덧붙인다.
+        var prompt = prompts.production();
         for (int attempt = 0; attempt < 2; attempt++) {
-            String system = attempt == 0 ? prompt.system : prompt.system + RETRY;
-            var request = new AiCallRunner.Request(boardId, "INTERPRET", activeModel, ConstraintPrompt.FILE,
-                    prompt.hash(system), system, prompt.schema, ConstraintPrompt.MAX_OUTPUT, payload);
+            var attemptPrompt = attempt == 0 ? prompt : prompt.append(RETRY);
+            var request = attemptPrompt.request(boardId, activeModel, payload);
             var result = calls.run(trace, request,
                     (raw, step) -> validator.validate(raw, inputs, tripDays, step));
             reason = result.reason();
