@@ -1,7 +1,6 @@
 {
   "status": "DRAFT",
   "constraints": [
-    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"꼭"},
     {"type":"DURATION","cardId":1,"params":{"minutes":75},"sourceSpan":"75분"},
     {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"},
     {"type":"DAY_PIN","cardId":3,"params":{"day":2},"sourceSpan":"둘째 날"}

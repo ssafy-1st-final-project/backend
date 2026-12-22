@@ -1,7 +1,6 @@
 {
   "status": "DRAFT",
   "constraints": [
-    {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"무조건"},
     {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑은 날"},
     {"type":"ORDER","cardId":2,"params":{"afterCardId":3},"sourceSpan":"보고 나서 광치기해변"},
     {"type":"TIME_WINDOW","cardId":3,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후에"},
