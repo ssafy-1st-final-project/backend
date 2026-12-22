@@ -70,7 +70,11 @@ class BenchmarkServiceTest {
             assertThat(item.scores()).isNotEmpty();
         });
         assertThat(result.items()).extracting("traceId").doesNotHaveDuplicates();
-        assertThat(result.items().getFirst().detail().expected()).hasSize(4);
+        var first = result.items().getFirst();
+        assertThat(first.scenarioId()).isEqualTo("dev01");
+        assertThat(first.detail().expected()).hasSize(3);
+        assertThat(first.detail().extracted()).hasSize(4);
+        assertThat(first.metrics()).containsEntry("matched_conditions", 3.0).containsEntry("extra", 1.0);
         assertThat(result.promptSource()).isEqualTo("FIXED");
         var reopened = service(temp);
         var duplicate = reopened.start(fixed, null, true);

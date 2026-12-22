@@ -147,16 +147,19 @@ class PlanBenchmarkTest {
         archive.set(saved);
         var result = run("REPLAY");
         assertThat(result.scheduleHash()).hasSize(64);
-        assertThat(result.metrics()).containsEntry("matched_conditions", 4.0);
+        assertThat(result.metrics()).containsEntry("conditions", 4.0).containsEntry("matched_conditions", 3.0)
+                .containsEntry("extra", 1.0).containsEntry("missing", 0.0);
         assertThat(archive.get()).isEqualTo(saved);
         verifyNoInteractions(ledger, interpreter);
     }
 
     @Test
-    void separatesSolverComplianceFromTheOriginalTravelersPreferences() {
+    void separatesSolverComplianceFromTheOriginalTravelersPreferences() throws IOException {
         var dev = new DevDataset(json);
         scenario = dev.scenario("dev01");
-        answers = dev.answers("dev01");
+        // 과거 4조건 실험의 100%와 75%를 당시의 정답으로 재현한다.
+        var original = new ClassPathResource("legacy-benchmark/dev01-answers.json");
+        answers = json.readValue(original.getContentAsByteArray(), DevAnswers.class);
         var rows = scenario.fixedResponse().required("constraints");
         var raw = json.writeValueAsString(Map.of("constraints", List.of(rows.get(0), rows.get(2))));
         when(interpreter.name()).thenReturn("gpt-4o-mini");
@@ -177,6 +180,28 @@ class PlanBenchmarkTest {
             assertThat(visit.date()).isNotNull();
             assertThat(visit.arriveAt()).isBefore(visit.departAt());
         });
+    }
+
+    @Test
+    void emphasisOnDurationOrWeatherDoesNotRequireVisitingThePlace() {
+        var dev = new DevDataset(json);
+        scenario = dev.scenario("dev01");
+        answers = dev.answers(scenario.id());
+        var duration = run("FIXED").detail().expected();
+        assertThat(duration).filteredOn(rule -> rule.cardId() == 1L).singleElement().satisfies(rule -> {
+            assertThat(rule.type()).isEqualTo("DURATION");
+            assertThat(rule.params()).isEqualTo(Map.of("minutes", 75));
+        });
+
+        scenario = dev.scenario("dev18");
+        answers = dev.answers(scenario.id());
+        var weather = run("FIXED").detail().expected();
+        assertThat(weather).filteredOn(rule -> rule.cardId() == 1L).singleElement().satisfies(rule -> {
+            assertThat(rule.type()).isEqualTo("WEATHER");
+            assertThat(rule.params()).isEqualTo(Map.of("weather", "CLEAR"));
+        });
+        assertThat(weather).filteredOn(rule -> rule.type().equals("MUST_VISIT"))
+                .extracting(Benchmark.Rule::cardId).containsExactly(4L);
     }
 
     @Test

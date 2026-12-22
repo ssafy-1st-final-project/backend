@@ -109,9 +109,10 @@ class PromptComparisonIntegrationTest {
         assertRun(candidate, 2, 4);
         assertThat(baseline.promptHash()).isNotEqualTo(candidate.promptHash());
         assertThat(baseline.items().getFirst().metrics()).containsEntry("delivered", 2.0)
-                .containsEntry("expected_conditions", 4.0).containsEntry("satisfied", 2.0)
-                .containsEntry("reflected", 3.0).containsEntry("condition_satisfaction", 1.0)
-                .containsEntry("preference_satisfaction", 0.75);
+                .containsEntry("expected_conditions", 3.0).containsEntry("matched_conditions", 2.0)
+                .containsEntry("missing", 1.0).containsEntry("extra", 0.0).containsEntry("interpretation_f1", 0.8)
+                .containsEntry("satisfied", 2.0).containsEntry("condition_satisfaction", 1.0)
+                .containsEntry("reflected", 2.0).containsEntry("preference_satisfaction", 2.0 / 3);
         for (int i = 0; i < 4; i++) {
             assertThat(mock.requests.get(i).at("/messages/1")).isEqualTo(mock.requests.get(i + 4).at("/messages/1"));
         }
