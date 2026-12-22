@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -125,6 +126,7 @@ public class BenchmarkService {
         }
         var existing = store.read(request.requestId());
         if (existing != null) {
+            checkVersion(existing, request);
             return get(request.requestId());
         }
         boolean paid = "LIVE".equals(request.mode());
@@ -146,12 +148,13 @@ public class BenchmarkService {
         try {
             var duplicate = store.read(request.requestId());
             if (duplicate != null) {
+                checkVersion(duplicate, request);
                 return duplicate;
             }
             if (worker.hasCharges(request.requestId())) {
                 throw new IllegalStateException("기존 호출 장부에 있는 실행 ID입니다.");
             }
-            store.checkNewRun(request.requestId(), replay, request.scenarioIds());
+            store.checkNewRun(request.requestId(), replay, request.scenarioIds(), request.repeats());
             var run = prepare(request, replay, catalog, price);
             if (paid && (!catalog.liveEnabled() || price.compareTo(catalog.remaining()) > 0)) {
                 return finish(run, catalog.liveEnabled() ? "BUDGET_BLOCKED" : "AI_DISABLED");
@@ -193,6 +196,12 @@ public class BenchmarkService {
             if (!handedOff) {
                 lease.close();
             }
+        }
+    }
+
+    private static void checkVersion(Run existing, Request request) {
+        if (!Objects.equals(existing.requestedVersion(), request.promptVersion())) {
+            throw new IllegalArgumentException("다른 버전은 새 실행 ID로 요청하세요.");
         }
     }
 

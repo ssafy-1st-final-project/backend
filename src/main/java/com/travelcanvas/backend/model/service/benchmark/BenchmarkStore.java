@@ -12,6 +12,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -68,14 +69,15 @@ final class BenchmarkStore {
     }
 
     String csv(Run run) throws IOException {
+        // JSON 교체 직후 프로세스가 중단돼도 현재 이력과 같은 상태를 내려준다.
+        if (run.settingsHash() != null) {
+            return BenchmarkCsv.render(run);
+        }
         var path = LegacyResults.path(root, run.runId());
-        if (Files.isRegularFile(path)) {
-            return Files.readString(path);
+        if (!Files.isRegularFile(path)) {
+            throw new NoSuchElementException();
         }
-        if (run.settingsHash() == null) {
-            throw new java.util.NoSuchElementException();
-        }
-        return BenchmarkCsv.render(run);
+        return Files.readString(path);
     }
 
     List<Run> history() throws IOException {
@@ -114,13 +116,25 @@ final class BenchmarkStore {
     }
 
     /** 새 환경에는 체크포인트 없이 CSV만 있을 수 있다. 기존 결과와 과금 요청 ID를 보존한다. */
-    void checkNewRun(UUID id, UUID replay, List<String> scenarios) throws IOException {
+    void checkNewRun(UUID id, UUID replay, List<String> scenarios, int repeats) throws IOException {
         if (Files.exists(LegacyResults.path(root, id)) || Files.exists(root.resolve("interpretations/" + id))) {
             throw new IllegalStateException("결과가 저장된 실행 ID입니다. 새 실행 ID를 사용하세요.");
         }
-        if (replay != null && (!Files.isRegularFile(result(replay))
-                || !BenchmarkCsv.covers(Files.readAllLines(result(replay)), replay, scenarios))) {
-            throw new IllegalArgumentException("원본 DEV 실행에서 선택한 시나리오를 확인할 수 없습니다.");
+        if (replay == null) {
+            return;
+        }
+        var original = archived(replay);
+        if (original == null) {
+            throw new IllegalArgumentException("원본 DEV 실행을 확인할 수 없습니다.");
+        }
+        for (String scenario : scenarios) {
+            var available = original.items().stream().filter(item -> scenario.equals(item.scenarioId()))
+                    .filter(item -> Files.isRegularFile(shared(replay, item))).map(Item::repeat).toList();
+            for (int repeat = 1; repeat <= repeats; repeat++) {
+                if (!available.contains(repeat)) {
+                    throw new IllegalArgumentException("원본 DEV 실행에 해당 예시·반복의 해석이 없습니다.");
+                }
+            }
         }
     }
 

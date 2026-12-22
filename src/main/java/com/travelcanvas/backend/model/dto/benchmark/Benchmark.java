@@ -12,6 +12,11 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public final class Benchmark {
     private Benchmark() {
@@ -19,10 +24,23 @@ public final class Benchmark {
 
     @Builder
     public record Request(UUID requestId, List<String> scenarioIds,
-                          @Schema(description = "LIVE에서 선택한 버전 번호") Integer promptVersion,
-                          @Schema(minimum = "1", maximum = "10") int repeats,
+                          @Schema(description = "LIVE에서 선택한 버전 번호", minimum = "1")
+                          @JsonDeserialize(using = StrictInteger.class) Integer promptVersion,
+                          @Schema(minimum = "1", maximum = "10")
+                          @JsonDeserialize(using = StrictInteger.class) int repeats,
                           @Schema(allowableValues = {"FIXED", "LIVE"}) String mode,
                           String provider, BigDecimal estimatedCost) {
+    }
+
+    /** 버전과 과금 횟수는 JSON 소수나 문자열에서 묵시적으로 변환하지 않는다. */
+    public static final class StrictInteger extends ValueDeserializer<Integer> {
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+                return context.reportInputMismatch(Integer.class, "정수를 입력하세요.");
+            }
+            return parser.getIntValue();
+        }
     }
 
     @Builder

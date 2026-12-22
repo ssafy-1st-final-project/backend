@@ -130,6 +130,17 @@ class BenchmarkServiceTest {
     }
 
     @Test
+    void downloadsLatestCheckpointIfTheCsvWriteWasInterrupted(@TempDir Path temp) throws Exception {
+        var fixed = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
+        var run = service(temp).start(fixed, null, false);
+        var path = temp.resolve("results/" + run.runId() + ".csv");
+        var expected = Files.readString(path);
+        Files.writeString(path, "stale");
+        assertThat(service(temp).csv(run.runId())).isEqualTo(expected);
+        assertThat(Files.readString(path)).isEqualTo("stale");
+    }
+
+    @Test
     void checksReplaySourceAndPreservesExistingCsvEvenWithoutCheckpoints(@TempDir Path temp) throws Exception {
         var runner = service(temp);
         var fixed = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
@@ -144,6 +155,8 @@ class BenchmarkServiceTest {
         assertThatThrownBy(() -> runner.start(replay, UUID.randomUUID(), false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> runner.start(other, id, false)).isInstanceOf(IllegalArgumentException.class);
+        var missingRepeat = request("REPLAY", List.of("dev01"), 2, BigDecimal.ZERO);
+        assertThatThrownBy(() -> runner.start(missingRepeat, id, false)).isInstanceOf(IllegalArgumentException.class);
         assertThat(runner.start(replay, id, false).status()).isEqualTo("COMPLETED");
         assertThat(Files.readString(csv)).isEqualTo(saved);
     }

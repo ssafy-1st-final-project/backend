@@ -2,10 +2,7 @@ package com.travelcanvas.backend.model.service.benchmark;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
 import java.util.TreeSet;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
@@ -39,25 +36,6 @@ public final class BenchmarkCsv {
             result.append(values.stream().map(BenchmarkCsv::cell).collect(Collectors.joining(","))).append('\n');
         }
         return result.toString();
-    }
-
-    /** 이 실행기가 쓰는 앞 9열은 ID·구분값·해시로만 구성된다. 미실행 행에는 데이터 해시가 없다. */
-    static boolean covers(List<String> csv, UUID id, List<String> scenarios) {
-        if (csv.isEmpty() || !csv.getFirst().startsWith("run_id,run_purpose,mode,replay_of,git_commit,"
-                + "method_hash,standards_hash,scenario_id,dataset_hash,")) {
-            return false;
-        }
-        var available = new HashSet<String>();
-        for (var row : csv.subList(1, csv.size())) {
-            var fields = row.split(",", 10);
-            if (fields.length != 10 || !fields[0].equals(cell(id)) || !fields[1].equals(cell("DEV"))) {
-                return false;
-            }
-            if (!fields[8].isEmpty()) {
-                available.add(fields[7]);
-            }
-        }
-        return scenarios.stream().map(BenchmarkCsv::cell).allMatch(available::contains);
     }
 
     private static String cell(Object value) {

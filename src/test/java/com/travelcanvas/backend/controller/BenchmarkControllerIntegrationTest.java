@@ -115,6 +115,20 @@ class BenchmarkControllerIntegrationTest {
     }
 
     @Test
+    void rejectsCoercedVersionsAndRepetitionsBeforeCreatingARun() throws Exception {
+        for (var fields : List.of("\"mode\":\"FIXED\",\"repeats\":1.5",
+                "\"mode\":\"LIVE\",\"repeats\":1,\"promptVersion\":1.9",
+                "\"mode\":\"FIXED\",\"repeats\":\"2\"")) {
+            var id = UUID.randomUUID();
+            submit("""
+                    {"requestId":"%s","scenarioIds":["dev01"],"provider":"OPENAI","estimatedCost":0,%s}
+                    """.formatted(id, fields)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ERR_INVALID_BENCHMARK"));
+            mvc.perform(get(RUNS + "/{id}", id).session(developer)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     void malformedAndUnknownRunsReturnStructuredErrorsEvenForDownloads() throws Exception {
         mvc.perform(get(RUNS)).andExpect(status().isUnauthorized());
         submit("{\"requestId\":\"invalid\"}").andExpect(status().isBadRequest())

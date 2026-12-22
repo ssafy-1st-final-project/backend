@@ -41,6 +41,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {"AI_PROVIDER=GMS", "GMS_BUDGET_CREDITS=25000",
         "spring.datasource.url=jdbc:h2:mem:prompt_comparison;MODE=MySQL"})
@@ -114,6 +115,11 @@ class PromptComparisonIntegrationTest {
             assertThat(mock.requests.get(i).at("/messages/1")).isEqualTo(mock.requests.get(i + 4).at("/messages/1"));
         }
         service.start(first, null, true);
+        var wrongVersion = Request.builder().requestId(first.requestId()).mode("LIVE").promptVersion(2)
+                .scenarioIds(first.scenarioIds()).repeats(first.repeats()).provider(first.provider())
+                .estimatedCost(first.estimatedCost()).build();
+        assertThatThrownBy(() -> service.start(wrongVersion, null, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("새 실행 ID");
         service.history();
         service.get(candidate.runId());
         service.csv(candidate.runId());
