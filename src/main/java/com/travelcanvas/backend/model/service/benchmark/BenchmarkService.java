@@ -4,11 +4,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Catalog;
@@ -18,7 +21,9 @@ import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Scenario;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
-import com.travelcanvas.backend.model.service.benchmark.plan.PlanModels;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts.Snapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,44 +34,65 @@ import static com.travelcanvas.backend.model.service.benchmark.BenchmarkWorker.r
 @Service
 @RequiredArgsConstructor
 public class BenchmarkService {
-    private static final List<String> METHODS = List.of("G0", "G1", "A0", "A1", "A4", "A2");
     private final BenchmarkStore store;
     private final BenchmarkWorker worker;
     private final DevDataset dataset;
     private final AiCallRunner budget;
-    private final Optional<PlanModels> live;
+    private final Optional<ConstraintModel> live;
+    private final ConstraintPrompts prompts;
 
     /** 10.2 가정으로 화면과 CLI에서 같은 금액을 보여 준다. 실제 예약은 요청 크기로 다시 계산한다. */
     public Catalog catalog() {
+        var versions = new TreeSet<Integer>(Comparator.reverseOrder());
+        try {
+            versions.addAll(prompts.versions());
+        } catch (IllegalArgumentException unavailable) {
+            // 목록 조회에 실패해도 확인 가능한 운영·후보 번호와 무료 점검은 유지한다.
+        }
+        var production = label("production");
+        var candidate = label("candidate");
+        if (production != null) {
+            versions.add(production);
+        }
+        if (candidate != null) {
+            versions.add(candidate);
+        }
+        return catalog(production, candidate, List.copyOf(versions));
+    }
+
+    private Integer label(String name) {
+        try {
+            return prompts.label(name).version();
+        } catch (IllegalArgumentException unavailable) {
+            return null;
+        }
+    }
+
+    private Catalog catalog(Integer production, Integer candidate, List<Integer> versions) {
         var provider = budget.provider();
-        var estimates = Map.of("G0", BigDecimal.ZERO, "A0", BigDecimal.ZERO, "A2", BigDecimal.ZERO,
-                "G1", provider.cost(3000, 1000), "A1", provider.cost(6000, 8000),
-                "A4", provider.cost(7000, 8000), "INTERPRET", provider.cost(7000, 2000));
-        return Catalog.builder().methods(METHODS).provider(provider.name()).model(provider.getModel())
-                .unit(provider == AiProvider.GMS ? "CREDITS" : "USD").estimates(estimates)
+        return Catalog.builder().promptName(prompts.builtin().name())
+                .productionVersion(production).candidateVersion(candidate).promptVersions(versions)
+                .provider(provider.name()).model(live.map(ConstraintModel::name).orElse(provider.getModel()))
+                .unit(provider == AiProvider.GMS ? "CREDITS" : "USD")
+                .estimates(Map.of("INTERPRET", provider.cost(7000, 2000)))
                 .liveEnabled(live.isPresent()).remaining(budget.remaining()).scenarios(dataset.scenarios().stream()
                         .map(s -> Scenario.builder().id(s.id()).title(s.title()).build()).toList()).build();
     }
 
-    public static BigDecimal quote(Catalog catalog, String mode, List<String> ids, List<String> methods) {
+    public static BigDecimal quote(Catalog catalog, String mode, List<String> ids, int repeats) {
         validate(ids, catalog.scenarios().stream().map(Scenario::id).toList());
-        validate(methods, METHODS);
-        if (!"LIVE".equals(mode)) {
-            return BigDecimal.ZERO;
+        if (repeats < 1 || repeats > 10 || !Set.of("FIXED", "LIVE", "REPLAY").contains(mode)) {
+            throw new IllegalArgumentException("응답 방식과 반복 횟수(1~10)를 확인하세요.");
         }
-        var prices = catalog.estimates();
-        var price = methods.stream().map(prices::get).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (methods.contains("A4") || methods.contains("A2")) {
-            price = price.add(prices.get("INTERPRET"));
-        }
-        return price.multiply(BigDecimal.valueOf(ids.size()));
+        return "LIVE".equals(mode) ? catalog.estimates().get("INTERPRET")
+                .multiply(BigDecimal.valueOf((long) ids.size() * repeats)) : BigDecimal.ZERO;
     }
 
     private static void validate(List<String> values, List<String> allowed) {
         if (values == null || values.isEmpty() || values.size() > allowed.size()
                 || values.stream().anyMatch(value -> value == null || !allowed.contains(value))
                 || values.stream().distinct().count() != values.size()) {
-            throw new IllegalArgumentException("DEV 시나리오와 방식을 중복 없이 선택하세요.");
+            throw new IllegalArgumentException("DEV 시나리오를 중복 없이 선택하세요.");
         }
     }
 
@@ -78,13 +104,17 @@ public class BenchmarkService {
     public Run get(UUID id) throws IOException {
         var run = store.read(id);
         if (run == null) {
-            throw new java.util.NoSuchElementException();
+            return Optional.ofNullable(store.archived(id)).orElseThrow();
         }
-        if ("RUNNING".equals(run.status())) {
+        if ("RUNNING".equals(run.status()) && run.settingsHash() != null) {
             recover();
             return store.read(id);
         }
         return run;
+    }
+
+    public String csv(UUID id) throws IOException {
+        return store.csv(get(id));
     }
 
     /** 다른 실행자가 사라지고 파일 잠금이 풀린 경우에만 미완료 상태를 정리한다. */
@@ -92,7 +122,7 @@ public class BenchmarkService {
         try (var lease = store.acquire()) {
             if (lease != null) {
                 for (var run : store.history()) {
-                    if ("RUNNING".equals(run.status())) {
+                    if ("RUNNING".equals(run.status()) && run.settingsHash() != null) {
                         for (var item : run.items()) {
                             run = replace(run, worker.interrupted(item));
                         }
@@ -112,59 +142,68 @@ public class BenchmarkService {
         }
         var existing = store.read(request.requestId());
         if (existing != null) {
+            checkDuplicate(existing, request, replay);
             return get(request.requestId());
         }
-        var catalog = catalog();
-        var ids = request.scenarioIds();
-        var methods = request.methods();
-        var price = quote(catalog, request.mode(), ids, methods);
-        if (replay != null && !List.of("G0", "A0", "A2").containsAll(methods)) {
-            throw new IllegalArgumentException("무료 재생 대상이 아닙니다.");
+        boolean paid = "LIVE".equals(request.mode());
+        if (paid != (request.promptVersion() != null) || paid && request.promptVersion() < 1) {
+            throw new IllegalArgumentException("실모델 평가에만 버전 번호를 지정하세요.");
         }
+        // 무료 점검과 재생에는 원격 프롬프트 조회가 필요 없다.
+        var catalog = catalog(null, null, List.of());
+        var price = quote(catalog, request.mode(), request.scenarioIds(), request.repeats());
         if (!catalog.provider().equals(request.provider()) || request.estimatedCost() == null
                 || price.compareTo(request.estimatedCost()) != 0) {
             throw new IllegalArgumentException("제공자와 예상 비용을 다시 확인하세요.");
         }
-        var version = BenchmarkVersion.current();
-        var rows = new ArrayList<Item>();
-        for (String id : ids) {
-            for (String method : METHODS) {
-                if (methods.contains(method)) {
-                    boolean free = "G0".equals(method) || "A0".equals(method);
-                    rows.add(Item.builder().scenarioId(id).method(method).repeat(1).status("PENDING")
-                            .cost(BigDecimal.ZERO).model(free ? "NONE" : request.mode())
-                            .promptHash(free ? null : version.promptHash()).scores(Set.of()).metrics(Map.of()).build());
-                }
-            }
-        }
-        var run = Run.builder().runId(request.requestId()).mode(request.mode()).provider(request.provider())
-                .unit(catalog.unit()).createdAt(Instant.now()).status("RUNNING").summary(Map.of())
-                .estimatedCost(price).cost(BigDecimal.ZERO).items(rows).replayOf(replay)
-                .gitCommit(version.gitCommit()).methodHash(version.methodHash())
-                .standardsHash(version.standardsHash()).build();
         var lease = store.acquire();
         if (lease == null) {
             throw new IllegalStateException("이미 평가 중입니다.");
         }
         boolean handedOff = false;
         try {
-            var duplicate = store.read(run.runId());
+            var duplicate = store.read(request.requestId());
             if (duplicate != null) {
+                checkDuplicate(duplicate, request, replay);
                 return duplicate;
             }
-            store.checkNewRun(run.runId(), replay, ids);
-            store.save(run);
-            if (price.signum() > 0 && (!catalog.liveEnabled() || price.compareTo(catalog.remaining()) > 0)) {
+            if (worker.hasCharges(request.requestId())) {
+                throw new IllegalStateException("기존 호출 장부에 있는 실행 ID입니다.");
+            }
+            store.checkNewRun(request.requestId(), replay, request.scenarioIds(), request.repeats());
+            var run = prepare(request, replay, catalog, price);
+            if (paid && (!catalog.liveEnabled() || price.compareTo(catalog.remaining()) > 0)) {
                 return finish(run, catalog.liveEnabled() ? "BUDGET_BLOCKED" : "AI_DISABLED");
             }
-            if (!async) {
-                return execute(run);
+            Snapshot prompt;
+            try {
+                prompt = paid ? prompts.evaluation(request.promptVersion()) : prompts.builtin();
+            } catch (IllegalArgumentException unavailable) {
+                return finish(run, "PROMPT_UNAVAILABLE");
             }
+            if (paid) {
+                String system = prompt.system().toLowerCase(Locale.ROOT);
+                if (catalog.scenarios().stream().anyMatch(scenario -> system.contains(scenario.id()))) {
+                    // 평가 자료 ID가 포함된 지시문은 예시별 정답이 유출될 수 있어 결제 전에 중단한다.
+                    return finish(run, "PROMPT_CONTAINS_EXAMPLE");
+                }
+            }
+            if (replay == null) {
+                var items = run.items().stream()
+                        .map(row -> row.toBuilder().promptHash(prompt.hash()).build()).toList();
+                run = run.toBuilder().items(items).promptName(prompt.name()).promptVersion(prompt.version())
+                        .promptSource(paid ? prompt.source() : "FIXED").promptHash(prompt.hash()).build();
+            }
+            store.save(run);
+            if (!async) {
+                return execute(run, prompt);
+            }
+            var accepted = run;
             Thread.startVirtualThread(() -> {
                 try (lease) {
-                    execute(run);
+                    execute(accepted, prompt);
                 } catch (IOException | RuntimeException ex) {
-                    log.error("평가 중단 {} {}", run.runId(), ex.getClass().getSimpleName());
+                    log.error("평가 중단 {} {}", accepted.runId(), ex.getClass().getSimpleName());
                 }
             });
             handedOff = true;
@@ -176,10 +215,48 @@ public class BenchmarkService {
         }
     }
 
+    /** 동일 ID의 재전송에서 선택 조건이 바뀌면 과거 실행을 새 결과처럼 돌려주지 않는다. */
+    private static void checkDuplicate(Run existing, Request request, UUID replay) {
+        var scenarios = existing.items().stream().map(Item::scenarioId).distinct().toList();
+        if (existing.settingsHash() == null || !Objects.equals(existing.requestedVersion(), request.promptVersion())
+                || !Objects.equals(existing.replayOf(), replay) || !existing.mode().equals(request.mode())
+                || !existing.provider().equals(request.provider()) || request.estimatedCost() == null
+                || existing.estimatedCost().compareTo(request.estimatedCost()) != 0
+                || !scenarios.equals(request.scenarioIds())
+                || existing.items().size() != (long) scenarios.size() * request.repeats()) {
+            throw new IllegalArgumentException("요청을 변경하면 새 실행 ID를 사용하세요.");
+        }
+    }
+
+    /** 중단으로 실행되지 않은 항목까지 최초 요청 순서와 비교 기준을 보존한다. */
+    private Run prepare(Request request, UUID replay, Catalog catalog, BigDecimal price) throws IOException {
+        var version = BenchmarkVersion.current();
+        var rows = new ArrayList<Item>();
+        String model = "LIVE".equals(request.mode()) ? catalog.model() : request.mode();
+        for (String id : request.scenarioIds()) {
+            var input = dataset.inputHash(id);
+            var answers = dataset.answerHash(id);
+            var hash = dataset.hash(id);
+            for (int repeat = 1; repeat <= request.repeats(); repeat++) {
+                rows.add(Item.builder().scenarioId(id).method("A2").repeat(repeat).status("PENDING")
+                        .inputHash(input).answerHash(answers).datasetHash(hash).model(model)
+                        .cost(BigDecimal.ZERO).scores(Set.of()).metrics(Map.of()).build());
+            }
+        }
+        return Run.builder().runId(request.requestId()).mode(request.mode()).provider(request.provider())
+                .unit(catalog.unit()).createdAt(Instant.now()).status("RUNNING")
+                .promptName(catalog.promptName()).promptSource(replay == null ? "UNAVAILABLE" : "REPLAY")
+                .requestedVersion(request.promptVersion()).model(model)
+                .estimatedCost(price).cost(BigDecimal.ZERO).items(rows).replayOf(replay)
+                .gitCommit(version.gitCommit()).methodHash(version.methodHash()).settingsHash(version.settingsHash())
+                .validatorHash(version.validatorHash()).solverHash(version.solverHash())
+                .scorerHash(version.scorerHash()).standardsHash(version.standardsHash()).build();
+    }
+
     /** 평가 결과를 먼저 보존한다. 점수 전송이 실패해도 다음 결과를 계속 계산한다. */
-    private Run execute(Run run) throws IOException {
+    private Run execute(Run run, Snapshot prompt) throws IOException {
         for (var item : run.items()) {
-            var result = worker.evaluate(run, item);
+            var result = worker.evaluate(run, item, prompt);
             run = replace(run, result);
             store.save(run);
             run = replace(run, worker.publish(run, result));
@@ -196,17 +273,12 @@ public class BenchmarkService {
     private Run finish(Run run, String reason) throws IOException {
         var rows = run.items().stream().map(item -> "PENDING".equals(item.status())
                 ? item.toBuilder().status("STOPPED").reason(reason).build()
-                : BenchmarkWorker.travelRatio(run, item)).toList();
+                : item).toList();
         boolean failed = rows.stream().anyMatch(item -> !"COMPLETED".equals(item.status()));
         var done = run.toBuilder().items(rows).reason(reason)
                 .status(reason != null ? "STOPPED" : failed ? "FAILED" : "COMPLETED").build();
-        var stats = new HashMap<String, Map<String, Double>>();
-        for (var method : rows.stream().map(Item::method).distinct().toList()) {
-            stats.put(method, BenchmarkStatistics.compute(done, method));
-        }
-        var result = done.toBuilder().summary(stats).build();
-        store.save(result);
-        return result;
+        store.save(done);
+        return done;
     }
 
     /** 명시적 복구는 누락된 점수와 상세 링크만 처리한다. */
@@ -216,7 +288,7 @@ public class BenchmarkService {
                 throw new IllegalStateException("평가 중에는 전송을 재개할 수 없습니다.");
             }
             var run = store.read(id);
-            if (run == null || "RUNNING".equals(run.status())) {
+            if (run == null || run.settingsHash() == null || "RUNNING".equals(run.status())) {
                 throw new IllegalStateException("완료된 평가를 선택하세요.");
             }
             for (var row : run.items()) {

@@ -138,6 +138,17 @@ public final class AiTracing implements AutoCloseable {
             span.setAttribute("gen_ai.usage.output_tokens", outputTokens);
         }
 
+        /** 실제로 버전을 확인한 호출만 Langfuse의 프롬프트에 연결한다. 원문은 속성에 넣지 않는다. */
+        public void prompt(String name, Integer version, String source) {
+            span.setAttribute("langfuse.observation.metadata.prompt_name", name);
+            span.setAttribute("langfuse.observation.metadata.prompt_source", source);
+            if (version != null) {
+                span.setAttribute("langfuse.observation.metadata.prompt_version", version.longValue());
+                span.setAttribute("langfuse.observation.prompt.name", name);
+                span.setAttribute("langfuse.observation.prompt.version", version.longValue());
+            }
+        }
+
         /** 검증 결과는 서버에서 정한 항목별 건수와 사유 코드로만 기록한다. */
         public void count(String key, long value) {
             span.setAttribute("langfuse.observation.metadata." + key, value);

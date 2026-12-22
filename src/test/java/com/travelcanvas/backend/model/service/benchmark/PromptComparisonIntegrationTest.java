@@ -1,0 +1,339 @@
+package com.travelcanvas.backend.model.service.benchmark;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.travelcanvas.backend.config.InMemoryTracingConfig;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
+import com.travelcanvas.backend.model.service.constraint.ConstraintInterpreter;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
+import com.travelcanvas.backend.model.service.tracing.AiTracing;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import org.apache.commons.csv.CSVFormat;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest(properties = {"AI_PROVIDER=GMS", "GMS_BUDGET_CREDITS=25000",
+        "spring.datasource.url=jdbc:h2:mem:prompt_comparison;MODE=MySQL"})
+@ActiveProfiles({"local", "test-db"})
+@Import(InMemoryTracingConfig.class)
+class PromptComparisonIntegrationTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String NAME = "itinerary-conditions";
+    @TempDir static Path directory;
+    @Autowired private BenchmarkService service;
+    @Autowired private ConstraintInterpreter interpreter;
+    @Autowired private ConstraintPrompt builtin;
+    @Autowired private AiTracing tracing;
+    @Autowired private InMemorySpanExporter spans;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private MockEndpoints mock;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        registry.add("benchmark.directory", directory::toString);
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class LocalConnections {
+        @Bean
+        MockEndpoints endpoints() throws IOException {
+            return new MockEndpoints();
+        }
+
+        @Bean
+        @Primary
+        ConstraintPrompts localPrompts(ConstraintPrompt builtin, MockEndpoints mock) {
+            return new ConstraintPrompts(builtin, NAME, Duration.ZERO, Duration.ofSeconds(2),
+                    mock.url(), "local", "local");
+        }
+
+        @Bean
+        ConstraintModel localModel(ConstraintPrompt builtin, MockEndpoints mock) {
+            return ConstraintModel.openAi("local", mock.url(), "gpt-4o-mini", builtin);
+        }
+    }
+
+    @AfterEach
+    void reset() {
+        mock.requests.clear();
+        mock.production.set(1);
+        mock.failure = null;
+        spans.reset();
+    }
+
+    @Test
+    void pinsEachVersionAcrossEightFreshCallsAndJoinsRequestsCsvTracesAndCosts() throws Exception {
+        var catalog = service.catalog();
+        assertThat(catalog.productionVersion()).isEqualTo(1);
+        assertThat(catalog.candidateVersion()).isEqualTo(2);
+        assertThat(catalog.promptVersions()).containsExactly(9, 7, 2, 1);
+        assertThat(mock.requests).isEmpty();
+
+        var first = request(1);
+        var baseline = service.start(first, null, false);
+        var candidate = service.start(request(2), null, false);
+        assertThat(baseline.runId()).isNotEqualTo(candidate.runId());
+        assertThat(mock.requests).hasSize(8);
+        assertRun(baseline, 1, 0);
+        assertRun(candidate, 2, 4);
+        assertThat(baseline.promptHash()).isNotEqualTo(candidate.promptHash());
+        assertThat(baseline.items().getFirst().metrics()).containsEntry("delivered", 2.0)
+                .containsEntry("expected_conditions", 4.0).containsEntry("satisfied", 2.0)
+                .containsEntry("reflected", 3.0).containsEntry("condition_satisfaction", 1.0)
+                .containsEntry("preference_satisfaction", 0.75);
+        for (int i = 0; i < 4; i++) {
+            assertThat(mock.requests.get(i).at("/messages/1")).isEqualTo(mock.requests.get(i + 4).at("/messages/1"));
+        }
+        service.start(first, null, true);
+        for (var changed : List.of(first.toBuilder().promptVersion(2), first.toBuilder().repeats(1),
+                first.toBuilder().scenarioIds(List.of("dev01", "dev03")), first.toBuilder().mode("FIXED"),
+                first.toBuilder().provider("OPENAI"), first.toBuilder().estimatedCost(BigDecimal.ZERO))) {
+            assertThatThrownBy(() -> service.start(changed.build(), null, false))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("새 실행 ID");
+        }
+        service.history();
+        service.get(candidate.runId());
+        service.csv(candidate.runId());
+        assertThat(mock.requests).hasSize(8);
+
+        // 모델이 받은 요청으로 운영 라벨 교체와 복구를 확인한다. 사용자 원문은 추적기로 내보내지 않는다.
+        for (int version : List.of(1, 2, 1)) {
+            mock.production.set(version);
+            try (var trace = tracing.start("plan")) {
+                var input = new ConstraintModel.Input(8, "관광지", "비공개 테스트 메모", "테스트 장소");
+                var result = interpreter.interpret(0, List.of(input), 2, trace);
+                assertThat(result.reason()).isNull();
+                var run = version == 1 ? baseline : candidate;
+                var actual = mock.requests.getLast();
+                assertThat(actual.at("/messages/0"))
+                        .isEqualTo(mock.requests.get(version == 1 ? 0 : 4).at("/messages/0"));
+                assertThat(actual.get("response_format")).isEqualTo(mock.requests.getFirst().get("response_format"));
+                assertThat(jdbc.queryForObject("SELECT prompt_hash FROM ai_call_log WHERE trace_id=?",
+                        String.class, trace.traceId())).isEqualTo(run.promptHash());
+            }
+        }
+        assertThat(mock.requests).hasSize(11);
+        assertThat(spans.getFinishedSpanItems()).allSatisfy(span ->
+                assertThat(span.getAttributes().toString()).doesNotContain("비공개 테스트 메모", "테스트 장소"));
+    }
+
+    private void assertRun(Run run, int version, int offset) throws Exception {
+        assertThat(run.status()).as("중단 사유 %s", run.reason()).isEqualTo("COMPLETED");
+        assertThat(run.promptName()).isEqualTo(NAME);
+        assertThat(run.promptSource()).isEqualTo("LANGFUSE");
+        assertThat(run.promptVersion()).isEqualTo(version);
+        assertThat(run.items()).extracting("traceId").hasSize(4).doesNotHaveDuplicates();
+        var csv = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (var parser = csv.parse(new java.io.StringReader(service.csv(run.runId())))) {
+            var rows = parser.getRecords();
+            assertThat(rows).hasSize(4);
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i);
+                var item = run.items().get(i);
+                var body = mock.requests.get(offset + i);
+                var system = body.at("/messages/0/content").asString();
+                assertThat(system).startsWith("지시문 " + version).doesNotContain("{{TIME_WINDOWS}}");
+                assertThat(body.at("/response_format/json_schema/schema")).isEqualTo(JSON.readTree(builtin.getSchema()));
+                assertThat(body.at("/messages/1/content").asString()).doesNotContain("fixedResponse", "answers");
+                assertThat(run.promptHash()).isEqualTo(builtin.hash(system)).isEqualTo(item.promptHash());
+                assertThat(row.get("prompt_hash")).isEqualTo(run.promptHash());
+                assertThat(row.get("prompt_name")).isEqualTo(NAME);
+                assertThat(row.get("prompt_source")).isEqualTo("LANGFUSE");
+                assertThat(row.get("prompt_version")).isEqualTo(Integer.toString(version));
+                assertThat(row.get("run_id")).isEqualTo(run.runId().toString());
+                assertThat(row.get("trace_id")).isEqualTo(item.traceId());
+                assertThat(item.cost()).isPositive().isEqualByComparingTo(row.get("cost"));
+                assertThat(jdbc.queryForObject("""
+                        SELECT est_cost_credits FROM ai_call_log WHERE trace_id=? AND eval_run_id=?
+                        AND prompt_name=? AND prompt_version=? AND prompt_hash=? AND prompt_source='LANGFUSE'
+                        """, BigDecimal.class, item.traceId(), run.runId().toString(), NAME, version, run.promptHash()))
+                        .isEqualByComparingTo(item.cost());
+                var span = spans.getFinishedSpanItems().stream().filter(entry ->
+                        entry.getTraceId().equals(item.traceId()) && entry.getName().equals("INTERPRET"))
+                        .findFirst().orElseThrow().getAttributes();
+                assertThat(span.get(AttributeKey.stringKey("langfuse.trace.metadata.run_id")))
+                        .isEqualTo(run.runId().toString());
+                assertThat(span.get(AttributeKey.longKey("langfuse.observation.prompt.version"))).isEqualTo(version);
+                assertThat(span.get(AttributeKey.stringKey("langfuse.observation.prompt.name"))).isEqualTo(NAME);
+                assertThat(span.get(AttributeKey.stringKey("langfuse.observation.metadata.prompt_hash")))
+                        .isEqualTo(run.promptHash());
+                assertThat(span.get(AttributeKey.stringKey("langfuse.observation.input")))
+                        .isEqualTo(body.at("/messages/1/content").asString());
+            }
+        }
+    }
+
+    @Test
+    void evaluatesAnUnlabelledVersionEvenWhenBothLabelsAreAbsent() throws Exception {
+        mock.failure = "NO_LABELS";
+        var catalog = service.catalog();
+        assertThat(catalog.productionVersion()).isNull();
+        assertThat(catalog.candidateVersion()).isNull();
+        assertThat(catalog.promptVersions()).containsExactly(9, 7, 2, 1);
+        assertThat(mock.requests).isEmpty();
+        var run = service.start(request(7), null, false);
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(mock.requests).hasSize(4);
+        assertRun(run, 7, 0);
+    }
+
+    @Test
+    void keepsVerifiedLabelVersionsWhenListingIsUnavailable() {
+        mock.failure = "NO_LIST";
+        assertThat(service.catalog().promptVersions()).containsExactly(2, 1);
+        assertThat(mock.requests).isEmpty();
+    }
+
+    @Test
+    void unverifiedVersionsNeverReachTheModel() throws IOException {
+        for (int version : List.of(3, 4, 5)) {
+            var run = service.start(request(version), null, false);
+            assertThat(run.reason()).isEqualTo("PROMPT_UNAVAILABLE");
+            assertThat(run.promptVersion()).isNull();
+            assertThat(run.cost()).isZero();
+            assertThat(run.items()).allMatch(item -> "STOPPED".equals(item.status()));
+        }
+        assertThat(service.start(request(6), null, false).reason()).isEqualTo("PROMPT_CONTAINS_EXAMPLE");
+        assertThat(mock.requests).isEmpty();
+    }
+
+    @Test
+    void unknownUsageOrEvidenceFailureStopsBeforeNextPaidCall() throws IOException {
+        for (String reason : List.of("UNKNOWN_USAGE", "EVIDENCE_LIMIT")) {
+            mock.failure = reason;
+            var request = request(1);
+            var run = service.start(request, null, false);
+            assertThat(run.reason()).isEqualTo(reason);
+            assertThat(run.items().getFirst().cost()).isPositive();
+            assertThat(run.items().subList(1, 4)).allMatch(item -> "STOPPED".equals(item.status()));
+            assertThat(service.start(request, null, false).cost()).isEqualByComparingTo(run.cost());
+        }
+        assertThat(mock.requests).hasSize(2);
+    }
+
+    private Request request(int version) {
+        return Request.builder().requestId(UUID.randomUUID()).mode("LIVE").provider("GMS")
+                .promptVersion(version).repeats(2).scenarioIds(List.of("dev01", "dev02"))
+                .estimatedCost(new BigDecimal("90")).build();
+    }
+
+    /** 양쪽 HTTP 경계를 로컬로 제한한다. 모델은 합성 예시의 고정된 두 조건만 응답한다. */
+    static final class MockEndpoints implements AutoCloseable {
+        private final JsonNode firstExample = JSON.readTree(
+                JSON.writeValueAsString(new DevDataset(JSON).scenario("dev01").inputs()));
+        final HttpServer server;
+        final AtomicInteger production = new AtomicInteger(1);
+        final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+        volatile String failure;
+
+        MockEndpoints() throws IOException {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/public/v2/prompts", this::list);
+            server.createContext("/api/public/v2/prompts/" + NAME, this::prompt);
+            server.createContext("/v1/chat/completions", this::model);
+            server.start();
+        }
+
+        String url() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        private void list(HttpExchange exchange) throws IOException {
+            boolean valid = "GET".equals(exchange.getRequestMethod())
+                    && ("name=" + NAME).equals(exchange.getRequestURI().getQuery());
+            respond(exchange, valid && !"NO_LIST".equals(failure) ? 200 : 503, Map.of("data", List.of(
+                    Map.of("name", "other", "versions", List.of(11)),
+                    Map.of("name", NAME, "versions", List.of(1, 7, 2, 9, 9, 0, -1, 1.5, "8")))));
+        }
+
+        private void prompt(HttpExchange exchange) throws IOException {
+            var query = exchange.getRequestURI().getQuery();
+            if (query.startsWith("label=") && "NO_LABELS".equals(failure)) {
+                respond(exchange, 404, Map.of());
+                return;
+            }
+            int version = switch (query) {
+                case "label=production" -> production.get();
+                case "label=candidate" -> 2;
+                default -> Integer.parseInt(query.substring("version=".length()));
+            };
+            var template = switch (version) {
+                case 4 -> "변수 없음";
+                case 6 -> "dev01 {{TIME_WINDOWS}}";
+                default -> "지시문 " + version + " {{TIME_WINDOWS}}";
+            };
+            respond(exchange, version == 3 ? 404 : 200, Map.of("name", NAME, "type", "text",
+                    "version", version == 5 ? 1 : version, "prompt", template,
+                    "labels", version == 7 ? List.of()
+                            : List.of(version == production.get() ? "production" : "candidate")));
+        }
+
+        private void model(HttpExchange exchange) throws IOException {
+            var body = JSON.readTree(exchange.getRequestBody().readAllBytes());
+            requests.add(body);
+            production.set(2);
+            String content = """
+                    {"constraints":[
+                        {"cardId":1,"type":"DURATION","params":{"minutes":75},"sourceSpan":"75분"},
+                        {"cardId":2,"type":"MEAL_SLOT","params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"}
+                    ]}
+                    """;
+            if (!firstExample.equals(JSON.readTree(body.at("/messages/1/content").asString()))) {
+                content = "{\"constraints\":[]}";
+            }
+            if ("EVIDENCE_LIMIT".equals(failure)) {
+                content = content.replace("75분", "원문에 없음");
+            }
+            int output = "UNKNOWN_USAGE".equals(failure) ? 0 : 12;
+            respond(exchange, 200, Map.of("id", "mock", "model", "gpt-4o-mini", "created", 1,
+                    "object", "chat.completion", "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
+                            "message", Map.of("role", "assistant", "content", content))),
+                    "usage", Map.of("prompt_tokens", 17, "completion_tokens", output, "total_tokens", 17 + output)));
+        }
+
+        private void respond(HttpExchange exchange, int code, Object value) throws IOException {
+            try (exchange) {
+                var data = JSON.writeValueAsBytes(value);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(code, data.length);
+                exchange.getResponseBody().write(data);
+            }
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+}

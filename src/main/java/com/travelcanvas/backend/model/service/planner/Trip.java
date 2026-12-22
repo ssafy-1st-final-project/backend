@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import com.travelcanvas.backend.exception.RoutingUnavailableException;
 import com.travelcanvas.backend.model.service.constraint.CategoryRules;
 
-/** A0 입력에는 이름·설명과 해석 결과를 받지 않는다. 이동시간은 장소 ID 간 방향별 분 단위다. */
+/** 여행 입력과 명시 조건은 분리한다. 이동시간은 장소 ID 간 방향별 분 단위다. */
 public record Trip(LocalDate startDate, int dayCount, Window activity, long lodgingId,
                    List<Candidate> candidates, Map<Long, Map<Long, Integer>> travelMinutes) {
     public Trip {

@@ -10,7 +10,7 @@ import java.util.UUID;
 import com.travelcanvas.backend.model.dao.BenchmarkCallMapper;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
-import com.travelcanvas.backend.model.service.benchmark.arrange.ArrangementBenchmark;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
 import com.travelcanvas.backend.model.service.benchmark.plan.PlanBenchmark;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 class BenchmarkServiceTest {
     @Autowired private JsonMapper json;
     @Autowired private DevDataset dataset;
-    @Autowired private ArrangementBenchmark arrangement;
+    @Autowired private ConstraintPrompts prompts;
     @Autowired private PlanBenchmark plan;
     @Autowired private AiCallRunner budget;
     @Autowired private AiTracing tracing;
@@ -47,46 +47,45 @@ class BenchmarkServiceTest {
 
     private BenchmarkService service(Path temp, BenchmarkScores scores) {
         var store = new BenchmarkStore(temp.toString(), json);
-        var worker = new BenchmarkWorker(dataset, store, arrangement, plan, ledger, tracing, scores, json);
-        return new BenchmarkService(store, worker, dataset, budget, Optional.empty());
+        var worker = new BenchmarkWorker(dataset, store, plan, ledger, tracing, scores, json);
+        return new BenchmarkService(store, worker, dataset, budget, Optional.empty(), prompts);
     }
 
-    private Request request(String mode, List<String> ids, List<String> methods, BigDecimal cost) {
+    private Request request(String mode, List<String> ids, int repeats, BigDecimal cost) {
         return Request.builder().requestId(UUID.randomUUID()).mode(mode).provider(budget.provider().name())
-                .scenarioIds(ids).methods(methods).estimatedCost(cost).build();
+                .scenarioIds(ids).repeats(repeats).promptVersion("LIVE".equals(mode) ? 1 : null).estimatedCost(cost).build();
     }
 
     @Test
-    void runsAllMethodsAndReopensWithoutBillingOrChangingBoards(@TempDir Path temp) throws Exception {
+    void runsEachRepeatAndReopensWithoutBillingOrChangingBoards(@TempDir Path temp) throws Exception {
         var runner = service(temp);
         var before = state();
-        var catalog = runner.catalog();
         var ids = List.of("dev01", "dev02", "dev03");
-        var fixed = request("FIXED", ids, catalog.methods(), BigDecimal.ZERO);
+        var fixed = request("FIXED", ids, 2, BigDecimal.ZERO);
         var result = runner.start(fixed, null, false);
-        assertThat(result.items()).hasSize(18).allSatisfy(item -> {
+        assertThat(result.items()).hasSize(6).allSatisfy(item -> {
             assertThat(item.status()).as(item.scenarioId() + item.method() + item.reason()).isEqualTo("COMPLETED");
             assertThat(item.cost()).isEqualByComparingTo("0");
             assertThat(item.traceId()).hasSize(32);
             assertThat(item.scores()).isNotEmpty();
         });
-        assertThat(result.summary()).hasSize(6);
+        assertThat(result.items()).extracting("traceId").doesNotHaveDuplicates();
+        assertThat(result.items().getFirst().detail().expected()).hasSize(4);
+        assertThat(result.promptSource()).isEqualTo("FIXED");
         var reopened = service(temp);
         var duplicate = reopened.start(fixed, null, true);
         assertThat(duplicate.items()).isEqualTo(result.items());
         assertThat(reopened.history()).hasSize(1);
         assertThat(BenchmarkCsv.render(duplicate))
                 .isEqualTo(Files.readString(temp.resolve("results/" + result.runId() + ".csv")));
-        var replay = request("REPLAY", ids, List.of("A2", "G0", "A0"), BigDecimal.ZERO);
+        var replay = request("REPLAY", ids, 2, BigDecimal.ZERO);
         var again = reopened.start(replay, result.runId(), false);
         assertThat(again.status()).isEqualTo("COMPLETED");
         for (var row : again.items()) {
             var original = result.items().stream().filter(it -> it.scenarioId().equals(row.scenarioId())
-                    && it.method().equals(row.method())).findFirst().orElseThrow();
+                    && it.repeat() == row.repeat()).findFirst().orElseThrow();
             assertThat(row.scheduleHash()).isEqualTo(original.scheduleHash());
-            if ("A2".equals(row.method())) {
-                assertThat(row.interpretationTraceId()).isNotBlank().isEqualTo(original.interpretationTraceId());
-            }
+            assertThat(row.interpretationTraceId()).isNotBlank().isEqualTo(original.interpretationTraceId());
         }
         assertThat(state()).isEqualTo(before);
     }
@@ -95,10 +94,10 @@ class BenchmarkServiceTest {
     void scoresEveryDevFixtureWithoutExternalCalls(@TempDir Path temp) throws Exception {
         var runner = service(temp);
         var ids = dataset.scenarios().stream().map(DevScenario::id).toList();
-        var req = request("FIXED", ids, runner.catalog().methods(), BigDecimal.ZERO);
+        var req = request("FIXED", ids, 1, BigDecimal.ZERO);
         var before = state();
         var result = runner.start(req, null, false);
-        assertThat(result.items()).hasSize(120).allSatisfy(row -> {
+        assertThat(result.items()).hasSize(20).allSatisfy(row -> {
             assertThat(row.status()).as(row.scenarioId() + row.method()).isIn("COMPLETED", "FAILED");
             if ("FAILED".equals(row.status())) {
                 assertThat(row.reason()).as(row.scenarioId() + row.method()).isEqualTo("CONFLICT");
@@ -108,40 +107,56 @@ class BenchmarkServiceTest {
     }
 
     @Test
-    void rejectsForeignInputAndChargesSharedInterpretationOnceInQuote(@TempDir Path temp) throws Exception {
+    void rejectsForeignInputAndQuotesEveryRepeat(@TempDir Path temp) throws Exception {
         var runner = service(temp);
         var catalog = runner.catalog();
         var ids = List.of("dev01");
-        var price = BenchmarkService.quote(catalog, "LIVE", ids, List.of("A4", "A2"));
-        assertThat(price).isEqualByComparingTo(catalog.estimates().get("A4").add(catalog.estimates().get("INTERPRET")));
-        var live = request("LIVE", ids, List.of("A4", "A2"), price);
+        var price = BenchmarkService.quote(catalog, "LIVE", ids, 2);
+        assertThat(price).isEqualByComparingTo(catalog.estimates().get("INTERPRET").multiply(BigDecimal.TWO));
+        var live = request("LIVE", ids, 2, price);
         var stopped = runner.start(live, null, false);
         assertThat(stopped.reason()).isEqualTo("AI_DISABLED");
         assertThat(stopped.items()).allMatch(row -> "STOPPED".equals(row.status()));
         for (var invalid : List.of("dev21", "../dev01", "board")) {
-            var req = request("FIXED", List.of(invalid), List.of("G0"), BigDecimal.ZERO);
+            var req = request("FIXED", List.of(invalid), 1, BigDecimal.ZERO);
             assertThatThrownBy(() -> runner.start(req, null, false)).isInstanceOf(IllegalArgumentException.class);
         }
-        var wrong = request("LIVE", ids, List.of("A4"), BigDecimal.ZERO);
+        for (int invalid : List.of(0, 11)) {
+            var req = request("FIXED", ids, invalid, BigDecimal.ZERO);
+            assertThatThrownBy(() -> runner.start(req, null, false)).isInstanceOf(IllegalArgumentException.class);
+        }
+        var wrong = request("LIVE", ids, 1, BigDecimal.ZERO);
         assertThatThrownBy(() -> runner.start(wrong, null, false)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void downloadsLatestCheckpointIfTheCsvWriteWasInterrupted(@TempDir Path temp) throws Exception {
+        var fixed = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
+        var run = service(temp).start(fixed, null, false);
+        var path = temp.resolve("results/" + run.runId() + ".csv");
+        var expected = Files.readString(path);
+        Files.writeString(path, "stale");
+        assertThat(service(temp).csv(run.runId())).isEqualTo(expected);
+        assertThat(Files.readString(path)).isEqualTo("stale");
     }
 
     @Test
     void checksReplaySourceAndPreservesExistingCsvEvenWithoutCheckpoints(@TempDir Path temp) throws Exception {
         var runner = service(temp);
-        var methods = List.of("G0", "A0");
-        var fixed = request("FIXED", List.of("dev01"), methods, BigDecimal.ZERO);
+        var fixed = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var id = runner.start(fixed, null, false).runId();
         var csv = temp.resolve("results/" + id + ".csv");
         var saved = Files.readString(csv);
         Files.delete(temp.resolve(".runs/" + id + ".json"));
 
-        var replay = request("REPLAY", List.of("dev01"), methods, BigDecimal.ZERO);
-        var other = request("REPLAY", List.of("dev02"), methods, BigDecimal.ZERO);
+        var replay = request("REPLAY", List.of("dev01"), 1, BigDecimal.ZERO);
+        var other = request("REPLAY", List.of("dev02"), 1, BigDecimal.ZERO);
         assertThatThrownBy(() -> runner.start(fixed, null, false)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> runner.start(replay, UUID.randomUUID(), false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> runner.start(other, id, false)).isInstanceOf(IllegalArgumentException.class);
+        var missingRepeat = request("REPLAY", List.of("dev01"), 2, BigDecimal.ZERO);
+        assertThatThrownBy(() -> runner.start(missingRepeat, id, false)).isInstanceOf(IllegalArgumentException.class);
         assertThat(runner.start(replay, id, false).status()).isEqualTo("COMPLETED");
         assertThat(Files.readString(csv)).isEqualTo(saved);
     }
@@ -150,7 +165,7 @@ class BenchmarkServiceTest {
     void neverRetriesAnInterruptedItemOrOverwritesAnActiveJob(@TempDir Path temp) throws Exception {
         var store = new BenchmarkStore(temp.toString(), json);
         var runner = service(temp);
-        var req = request("FIXED", List.of("dev01"), List.of("G0", "A0"), BigDecimal.ZERO);
+        var req = request("FIXED", List.of("dev01"), 2, BigDecimal.ZERO);
         var done = runner.start(req, null, false);
         var interrupted = done.items().getLast().toBuilder().status("RUNNING").build();
         store.save(BenchmarkWorker.replace(done, interrupted).toBuilder().status("RUNNING").build());
@@ -170,7 +185,7 @@ class BenchmarkServiceTest {
         when(sender.publish(any(), any())).thenReturn("FAILED", "SENT");
         var runner = service(temp, sender);
         var before = state();
-        var request = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var request = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var result = runner.start(request, null, false);
         var row = result.items().getFirst();
         assertThat(row.scoreStatus()).isEqualTo("FAILED");
@@ -194,7 +209,7 @@ class BenchmarkServiceTest {
         when(sender.link(any())).thenReturn(null, "https://example.org/trace");
         when(sender.publish(any(), any())).thenReturn("SENT");
         var runner = service(temp, sender);
-        var req = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var req = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var result = runner.start(req, null, false);
 
         assertThat(result.items().getFirst().traceUrl()).isNull();
@@ -210,23 +225,27 @@ class BenchmarkServiceTest {
     void recoversAPendingReservationWithoutRepeatingTheRequest(@TempDir Path temp) throws Exception {
         var store = new BenchmarkStore(temp.toString(), json);
         var runner = service(temp);
-        var req = request("FIXED", List.of("dev01"), List.of("A0"), BigDecimal.ZERO);
+        var req = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var done = runner.start(req, null, false);
-        var row = done.items().getFirst().toBuilder().status("RUNNING").method("A1").build();
-        var active = done.toBuilder().status("RUNNING").mode("LIVE").items(List.of(row)).build();
+        var row = done.items().getFirst().toBuilder().status("RUNNING").build();
+        var live = req.toBuilder().mode("LIVE").promptVersion(1).provider("GMS")
+                .estimatedCost(new BigDecimal("22.5")).build();
+        var active = done.toBuilder().status("RUNNING").mode(live.mode()).provider(live.provider())
+                .requestedVersion(live.promptVersion()).estimatedCost(live.estimatedCost()).items(List.of(row)).build();
         store.save(active);
         jdbc.update("""
                 INSERT INTO ai_call_log (purpose, provider, model, prompt_file, prompt_hash, input_tokens,
                                          output_tokens, est_cost_usd, est_cost_credits, latency_ms, status,
                                          trace_id, eval_run_id)
-                VALUES ('PLAN_A1', 'GMS', 'demo', 'demo', 'demo', 0, 0, 0, 33.12, 0, 'PENDING', ?, ?)
+                VALUES ('INTERPRET', 'GMS', 'demo', 'demo', 'demo', 0, 0, 0, 33.12, 0, 'PENDING', ?, ?)
                 """, row.traceId(), done.runId().toString());
         try {
             var seen = state();
             var recovered = runner.get(done.runId());
             assertThat(recovered.items().getFirst().status()).isEqualTo("UNCERTAIN");
             assertThat(recovered.cost()).isEqualByComparingTo("33.12");
-            assertThat(runner.start(req, null, false)).isEqualTo(recovered);
+            assertThat(runner.start(live, null, false)).isEqualTo(recovered);
+            assertThatThrownBy(() -> runner.start(req, null, false)).isInstanceOf(IllegalArgumentException.class);
             assertThat(state()).isEqualTo(seen);
         } finally {
             jdbc.update("DELETE FROM ai_call_log WHERE trace_id = ?", row.traceId());

@@ -60,7 +60,7 @@ class ConstraintInterpreterTest {
     private ConstraintInterpreter interpreterWith(Optional<ConstraintModel> activeModel) throws Exception {
         var json = JsonMapper.builder().build();
         return new ConstraintInterpreter(activeModel, new ConstraintValidator(json),
-                new ConstraintPrompt(),
+                new ConstraintPrompts(new ConstraintPrompt()),
                 new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json);
     }
 

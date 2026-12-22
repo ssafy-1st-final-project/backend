@@ -8,6 +8,8 @@ import java.util.function.Function;
 
 import com.langfuse.client.LangfuseClient;
 import com.travelcanvas.backend.model.service.benchmark.BenchmarkScores;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
+import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
@@ -27,6 +29,18 @@ class AiTracingConfig {
     private static final String DEFAULT_BASE = "https://cloud.langfuse.com";
     private static final Set<String> CLOUD_HOSTS = Set.of(DEFAULT_BASE, "https://us.cloud.langfuse.com",
             "https://jp.cloud.langfuse.com", "https://hipaa.cloud.langfuse.com");
+
+    /** 프롬프트 조회도 점수와 트레이스 전송에 쓰는 리전과 키 제한을 따른다. */
+    @Bean
+    ConstraintPrompts constraintPrompts(Environment env, ConstraintPrompt builtin) {
+        var settings = new Settings(env::getProperty);
+        boolean enabled = !env.matchesProfiles("test-db") && settings.enabled();
+        var name = setting(env.getProperty("LANGFUSE_PROMPT_NAME"), ConstraintPrompts.DEFAULT_NAME);
+        var ttl = Duration.ofSeconds(env.getProperty("LANGFUSE_PROMPT_CACHE_SECONDS", Long.class, 60L));
+        var timeout = Duration.ofMillis(env.getProperty("LANGFUSE_PROMPT_TIMEOUT_MS", Long.class, 2000L));
+        return new ConstraintPrompts(builtin, name, ttl, timeout, settings.base,
+                enabled ? settings.publicKey : "", enabled ? settings.secretKey : "");
+    }
 
     @Bean
     BenchmarkScores benchmarkScores(Environment env) {

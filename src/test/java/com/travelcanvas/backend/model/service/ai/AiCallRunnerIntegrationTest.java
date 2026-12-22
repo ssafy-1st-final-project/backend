@@ -78,9 +78,9 @@ class AiCallRunnerIntegrationTest {
     void separateRunnersCompeteForOneRemainingReservation() throws Exception {
         var cli = new AiCallRunner(ledger, AiProvider.OPENAI, new BigDecimal("0.003"));
         var first = tracing.start("service");
-        var second = tracing.start("cli", AiTracing.Source.TEAM_SYNTHETIC, "A1", "test-run");
+        var second = tracing.start("cli", AiTracing.Source.TEAM_SYNTHETIC, "INTERPRET", "test-run");
         var service = request(901, "INTERPRET");
-        var evaluation = request(0, "PLAN_A1");
+        var evaluation = request(0, "INTERPRET");
         var ready = new CyclicBarrier(2);
         // 둘 중 먼저 끝나는 호출도 예약액 전부를 사용하므로 하나만 승인되어야 한다.
         var full = new AiModel.Answer("{}", 522, 100);
@@ -102,6 +102,32 @@ class AiCallRunnerIntegrationTest {
             assertThat(cli.remaining()).isEqualByComparingTo("0.000956");
         } finally {
             jdbc.update("DELETE FROM ai_call_log WHERE trace_id IN (?, ?)", first.traceId(), second.traceId());
+        }
+    }
+
+    @Test
+    void evaluationCapIncludesPreviousRunsAndDoesNotReplaceTheSharedProjectCap() {
+        var unrestricted = new AiCallRunner(ledger, AiProvider.OPENAI, new BigDecimal("120"));
+        var evaluation = request(0, "INTERPRET");
+        var service = request(901, "INTERPRET");
+        var batch = tracing.start("cli", AiTracing.Source.TEAM_SYNTHETIC, "INTERPRET", "new-run");
+        var plan = tracing.start("plan");
+        try (batch; plan) {
+            jdbc.update("""
+                    INSERT INTO ai_call_log (purpose, model, prompt_file, prompt_hash, input_tokens,
+                                             output_tokens, est_cost_usd, latency_ms, status, trace_id, eval_run_id)
+                    VALUES ('INTERPRET', 'old', 'old.txt', 'abc', 0, 0, 39.999, 0, 'PENDING', ?, 'old-run')
+                    """, batch.traceId());
+            assertThat(unrestricted.remaining()).isEqualByComparingTo("0.001");
+            assertThat(unrestricted.run(batch, evaluation, json -> json).reason()).isEqualTo("BUDGET_BLOCKED");
+            verify(evaluation.model(), never()).call(anyString(), anyString());
+            when(service.model().call(anyString(), anyString())).thenReturn(new AiModel.Answer("{}", 10, 2));
+            assertThat(unrestricted.run(plan, service, json -> json).value()).isEqualTo("{}");
+            jdbc.update("UPDATE ai_call_log SET est_cost_usd = 60 WHERE trace_id = ?", plan.traceId());
+            assertThat(unrestricted.run(plan, service, json -> json).reason()).isEqualTo("BUDGET_BLOCKED");
+            verify(service.model()).call(anyString(), anyString());
+        } finally {
+            jdbc.update("DELETE FROM ai_call_log WHERE trace_id IN (?, ?)", batch.traceId(), plan.traceId());
         }
     }
 

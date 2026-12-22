@@ -1,7 +1,6 @@
 package com.travelcanvas.backend.model.service.benchmark;
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -14,6 +13,7 @@ import com.travelcanvas.backend.model.service.planner.Itinerary;
 import com.travelcanvas.backend.model.service.planner.Trip;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,16 +30,26 @@ class DevDatasetTest {
         assertThatThrownBy(() -> dataset.answers("dev21")).isInstanceOf(IllegalArgumentException.class);
         assertThat(dataset.scenarios()).hasSize(20).extracting(DevScenario::id).doesNotHaveDuplicates();
         assertThat(dataset.inputHash("dev01")).hasSize(64).isNotEqualTo(dataset.hash("dev01"));
+        assertThat(dataset.answerHash("dev01")).hasSize(64).isNotEqualTo(dataset.inputHash("dev01"));
     }
 
     @Test
-    void validatesEveryCardCandidateLabelAndResponseBeforeEvaluation() throws IOException {
-        var mapping = json.readTree(new ClassPathResource("eval/datasets/dev/answers/regions.json")
-                .getContentAsByteArray());
-        assertThat(mapping.required("status").asString()).isEqualTo("DRAFT");
-        var regions = new HashMap<String, String>();
-        mapping.required("regions").properties().forEach(entry -> entry.getValue().forEach(name ->
-                assertThat(regions.put(name.asString(), entry.getKey())).isNull()));
+    void rejectsOtherOriginsEvenWhenTheScenarioIdMatches() throws IOException {
+        var resource = new ClassPathResource("eval/datasets/dev/dev01.json");
+        var fixture = json.readTree(resource.getContentAsByteArray()).asObject();
+        var ambiguous = "{\"dataOrigin\":\"REAL_USER\"," + fixture.toString().substring(1);
+        assertThatThrownBy(() -> dataset.parseScenario("dev01", ambiguous)).isInstanceOf(JacksonException.class);
+        assertThatThrownBy(() -> dataset.parseScenario("dev02", fixture.toString()))
+                .isInstanceOf(IllegalStateException.class);
+        for (var source : List.of("REAL_USER", "EXTERNAL_AUTHOR")) {
+            fixture.put("dataOrigin", source);
+            assertThatThrownBy(() -> dataset.parseScenario("dev01", fixture.toString()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void validatesEveryCardCandidateAndResponseBeforeEvaluation() {
         for (var scenario : dataset.scenarios()) {
             var answers = dataset.answers(scenario.id());
             assertThat(answers.status()).isEqualTo("DRAFT");
@@ -48,15 +58,6 @@ class DevDatasetTest {
                     .anyMatch(card -> card.placeId() == null && card.nameDesc() == null)
                     .anyMatch(card -> card.placeId() != null).anyMatch(card -> card.placeId() == null);
             var cards = scenario.cards().stream().collect(Collectors.toMap(Card::cardId, card -> card));
-            assertThat(answers.labels().keySet()).containsExactlyInAnyOrderElementsOf(cards.keySet());
-            answers.labels().forEach((id, label) -> {
-                assertThat(label.region()).isIn(regions.values());
-                assertThat(label.theme()).isIn("자연·풍경", "문화·역사", "맛집", "카페·디저트",
-                        "체험·액티비티", "쇼핑", "숙박", "UNCLASSIFIED");
-                if (cards.get(id).placeId() != null) {
-                    assertThat(regions.get(cards.get(id).placeName())).isEqualTo(label.region());
-                }
-            });
             checkTrip(scenario, answers, cards);
         }
     }
@@ -83,12 +84,7 @@ class DevDatasetTest {
         }).toList();
         validateAnswers(scenario.id(), inputs, trip.dayCount(), answers.constraints());
         validate(scenario.id(), inputs, trip.dayCount(), scenario.fixedResponse().required("constraints"));
-        var plan = json.treeToValue(scenario.fixedPlan(), Schedule.class);
-        assertThat(plan.days()).extracting(Itinerary.Day::date).containsExactlyElementsOf(days);
-        var stops = plan.days().stream().flatMap(day -> day.stops().stream())
-                .map(Itinerary.Stop::cardId).collect(Collectors.toList());
-        plan.exclusions().forEach(item -> stops.add(item.cardId()));
-        assertThat(stops).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(scenario.inputs()).containsExactlyElementsOf(inputs);
     }
 
     /** 정답은 실제 일차를 쓰고 모델만 마지막 날에 -1을 쓴다. 변환 후 모든 필드가 같아야 한다. */
@@ -112,8 +108,5 @@ class DevDatasetTest {
     private void validate(String id, List<Input> inputs, int days, JsonNode rows) {
         var raw = json.writeValueAsString(Map.of("constraints", rows));
         assertThat(new ConstraintValidator(json).validate(raw, inputs, days)).as(id).hasSize(rows.size());
-    }
-
-    private record Schedule(List<Itinerary.Day> days, List<Itinerary.Exclusion> exclusions) {
     }
 }

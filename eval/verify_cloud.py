@@ -31,7 +31,11 @@ def reader():
     base = settings.get("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").rstrip("/")
     if base not in {"https://" + prefix + "cloud.langfuse.com" for prefix in ("", "us.", "jp.", "hipaa.")}:
         raise SystemExit("Langfuse 리전을 확인하세요.")
-    auth = settings["LANGFUSE_PUBLIC_KEY"] + ":" + settings["LANGFUSE_SECRET_KEY"]
+    public_key = settings.get("LANGFUSE_PUBLIC_KEY", "").strip().strip("\"'")
+    secret_key = settings.get("LANGFUSE_SECRET_KEY", "").strip().strip("\"'")
+    if not public_key or not secret_key:
+        raise SystemExit("Langfuse 키가 없어 원격 조회를 생략합니다.")
+    auth = public_key + ":" + secret_key
     headers = {"Authorization": "Basic " + base64.b64encode(auth.encode()).decode()}
     client = build_opener(NoRedirect())
 
@@ -77,6 +81,11 @@ def check(row, read):
             errors.append(purpose)
             continue
         generations.remove(match)
+        if row.get("prompt_version"):
+            meta = match["metadata"]
+            for field in ("prompt_name", "prompt_version", "prompt_source", "prompt_hash"):
+                if str(meta.get(field)) != row[field]:
+                    errors.append(field)
         elapsed = datetime.fromisoformat(match["endTime"]) - datetime.fromisoformat(match["startTime"])
         duration_diff.append(round(int(latency) - 1000 * elapsed.total_seconds()))
         if status == "FAILED" and match.get("level") != "ERROR":

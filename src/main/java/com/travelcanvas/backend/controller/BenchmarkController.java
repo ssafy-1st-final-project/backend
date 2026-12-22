@@ -9,7 +9,6 @@ import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Catalog;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.History;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
-import com.travelcanvas.backend.model.service.benchmark.BenchmarkCsv;
 import com.travelcanvas.backend.model.service.benchmark.BenchmarkService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -45,7 +44,7 @@ public class BenchmarkController {
     private final BenchmarkService service;
 
     @GetMapping("/catalog")
-    @Operation(summary = "DEV 시나리오·방식·제공자·예상 단가 조회")
+    @Operation(summary = "DEV 시나리오·전체 프롬프트 버전·운영 및 후보 표시·제공자·예상 단가 조회")
     @ApiResponse(responseCode = "200", description = "선택 가능한 DEV 시나리오와 비용 단위")
     Catalog catalog() {
         return service.catalog();
@@ -54,7 +53,7 @@ public class BenchmarkController {
     @PostMapping("/runs")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @SecurityRequirement(name = "csrfToken")
-    @Operation(summary = "선택한 평가 접수", description = "재시도할 때 기존 requestId를 사용합니다.")
+    @Operation(summary = "선택한 평가 접수", description = "실행마다 새 requestId를 부여합니다. 접수 응답이 끊기면 기존 ID로 조회합니다.")
     @ApiResponse(responseCode = "202", description = "접수 상태 또는 같은 ID의 기존 실행")
     @ApiResponse(responseCode = "400", description = "선택·요청 ID 또는 예상 비용 오류",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -84,7 +83,7 @@ public class BenchmarkController {
 
     @GetMapping(path = "/runs/{id}/csv", produces = "text/csv;charset=UTF-8")
     @Operation(summary = "저장된 평가 결과 다운로드")
-    @ApiResponse(responseCode = "200", description = "시나리오·방식·반복별 CSV",
+    @ApiResponse(responseCode = "200", description = "시나리오·버전·반복별 CSV",
             content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "실행 ID 형식 오류",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
@@ -92,7 +91,7 @@ public class BenchmarkController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     ResponseEntity<String> csv(@PathVariable UUID id) throws IOException {
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + id + ".csv")
-                .body(BenchmarkCsv.render(service.get(id)));
+                .body(service.csv(id));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class,

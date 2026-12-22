@@ -30,11 +30,17 @@ public final class AiCallRunner {
     }
 
     public BigDecimal remaining() {
-        return limit.subtract(ledger.totalCost(provider.name()));
+        return ledger.remaining(provider.name(), limit, true);
     }
 
     public record Request(long boardId, String purpose, AiModel model, String file, String hash,
-                          String system, String schema, int maxOutput, String input) {
+                          String system, String schema, int maxOutput, String input,
+                          String promptName, Integer promptVersion, String promptSource) {
+        public Request(long boardId, String purpose, AiModel model, String file, String hash,
+                       String system, String schema, int maxOutput, String input) {
+            this(boardId, purpose, model, file, hash, system, schema, maxOutput, input, file, null, "BUILTIN");
+        }
+
         @Override
         public String toString() {
             return "Request[purpose=" + purpose + ", file=" + file + "]";
@@ -68,6 +74,7 @@ public final class AiCallRunner {
         try {
             try (var generation = trace.generation(request.purpose(), request.model().name(),
                     request.file(), request.hash())) {
+                generation.prompt(request.promptName(), request.promptVersion(), request.promptSource());
                 try {
                     answer = request.model().call(request.system(), request.input());
                     generation.usage(answer.inputTokens(), answer.outputTokens());
@@ -112,6 +119,9 @@ public final class AiCallRunner {
                 request.file(), request.hash(),
                 reserved, trace.traceId());
         call.setRunId(trace.runId());
+        call.setPromptName(request.promptName());
+        call.setPromptVersion(request.promptVersion());
+        call.setPromptSource(request.promptSource());
         return ledger.reserve(call, limit) ? call : null;
     }
 }

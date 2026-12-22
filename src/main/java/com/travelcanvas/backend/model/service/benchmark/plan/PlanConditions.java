@@ -3,6 +3,7 @@ package com.travelcanvas.backend.model.service.benchmark.plan;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.service.benchmark.DevScenario;
@@ -14,9 +15,10 @@ import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.VisitRule;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 검증된 명시 조건만 공유한다. 설명·인용·카테고리 기본값을 보관하거나 채점 분모에 넣지 않는다. */
+/** 검증된 명시 조건만 저장한다. 설명·인용·카테고리 기본값을 보관하거나 채점 분모에 넣지 않는다. */
 record PlanConditions(String scenario, String inputHash, String traceId, String model, String promptHash,
-                      int proposed, int rejectedEvidence, List<Rule> conditions) {
+                      int proposed, int rejectedEvidence, List<Rule> conditions,
+                      String promptName, Integer promptVersion, String promptSource) {
     record Rule(String type, long cardId, Map<String, Object> params) {
         static Rule from(Condition item) {
             return new Rule(item.type(), item.cardId(), item.params());
@@ -25,7 +27,8 @@ record PlanConditions(String scenario, String inputHash, String traceId, String 
 
     PlanConditions {
         conditions = List.copyOf(conditions);
-        if (proposed < 0 || rejectedEvidence < 0 || proposed - conditions.size() < rejectedEvidence) {
+        if (proposed < 0 || rejectedEvidence < 0 || proposed - conditions.size() < rejectedEvidence
+                || Set.copyOf(conditions).size() != conditions.size()) {
             throw new IllegalArgumentException("해석 제안·통과·근거 오류 건수가 맞지 않습니다.");
         }
     }

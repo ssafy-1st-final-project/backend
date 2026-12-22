@@ -283,7 +283,7 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 2. 실제 호출이 필요할 때 선택한 키만 설정하고 `AI_PAID_CALLS_ENABLED=true`로 변경한 뒤 재시작합니다. 스위치가 꺼져 있거나 선택한 키가 비어 있으면 외부 호출과 비용 예약을 생략합니다. 키 누락·예산 초과·호출 실패 시 다른 제공자로 자동 전환하지 않습니다.
 3. [V11](src/main/resources/db/migration/V11__separate_gms_credits.sql)은 기존 장부를 OPENAI로 보존합니다. 단일 서버에서 정리와 해석의 진행 중인 예약액과 누적 금액을 같은 제공자끼리 합산합니다. 사용량이 불명확하면 예약액을 유지합니다. GMS는 입력·출력 1천 토큰당 각각 1.5·6크레딧, OpenAI는 100만 토큰당 각각 2·10달러를 적용합니다. 팀의 다른 앱에서 사용한 크레딧은 [GMS 사용 현황](https://gms.ssafy.io/web/student/usage)에서 따로 확인합니다.
 
-정리는 모델이 필요한 카드를 10장씩 나눠 요청당 최대 3묶음을 동시에 처리합니다. 각 묶음의 응답을 10초까지 기다리고, 한 묶음이라도 실패하면 전체에 G0를 적용합니다. 조건 해석은 후보 사이의 방문 순서를 읽을 수 있도록 전체를 함께 보내고 시도당 30초까지 기다립니다. 각 호출은 별도로 비용을 예약하고 기록합니다.
+정리는 모델이 필요한 카드를 10장씩 나눠 요청당 최대 3묶음을 동시에 처리합니다. 각 묶음의 응답을 10초까지 기다리고, 한 묶음이라도 실패하면 전체에 규칙만 적용합니다. 조건 해석은 후보 사이의 방문 순서를 읽을 수 있도록 전체를 함께 보내고 시도당 30초까지 기다립니다. 각 호출은 별도로 비용을 예약하고 기록합니다.
 
 자동 테스트는 `test-db` 프로필에서 외부 모델을 등록하지 않습니다. 로컬 HTTP 모의 서버로 인증 헤더, 요청 경로, 모델과 응답 스키마를 확인합니다.
 
@@ -293,8 +293,8 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 
 - 성공하면 `201`과 함께 `arrangementId`, `status=PREVIEW`, `axis`, `mode`, 묶음별 카드 수(`groups`), 카드별 분류·근거와 이동 전후 좌표(`items`)를 반환합니다. 두 축을 모두 분류하고 선택한 축으로만 묶습니다. 미분류는 마지막에 둡니다.
 - 권역과 테마를 전환할 때는 `{"axis":"THEME","sourceArrangementId":12}`처럼 직전 미리보기 ID를 함께 보낼 수 있습니다. 같은 보드에서 본인이 만든 미적용 AI 미리보기이고 축이 다르며 카드 목록·버전, 모델과 프롬프트가 일치하면 분류를 재사용합니다. 배치와 미리보기 ID는 매번 새로 만듭니다. ID를 생략하거나 조건이 맞지 않으면 다시 분류합니다.
-- G0 규칙은 연결된 장소의 주소·이름과 관광 분류를 사용합니다. 장소가 없으면 카테고리로 확정 가능한 테마만 정합니다.
-- G1은 이름·설명이 있는 카드에서 장소가 없으면 권역을, G0가 테마를 정하지 못했으면 테마를 요청합니다. 서버는 카드 ID, 요청한 축, 중복, 허용 목록과 원문 인용을 검사합니다. 인용문을 잘못 해석한 배정은 미리보기에 남아 G1 평가 대상이 됩니다. 이미지와 계정 정보는 모델에 보내지 않습니다.
+- 기본 규칙은 연결된 장소의 주소·이름과 관광 분류를 사용합니다. 장소가 없으면 카테고리로 확정 가능한 테마만 정합니다.
+- AI 보완 단계는 이름·설명이 있는 카드에서 장소가 없으면 권역을, 규칙이 테마를 정하지 못했으면 테마를 요청합니다. 서버는 카드 ID, 요청한 축, 중복, 허용 목록과 원문 인용을 검사합니다. 인용문을 잘못 해석한 배정은 미리보기에서 확인할 수 있습니다. 이미지와 계정 정보는 모델에 보내지 않습니다.
 - `RULE_ONLY`의 `reason`은 모델 판정 대상 없음(`NO_MODEL_NEEDED`), 유료 호출 해제·키 누락(`AI_DISABLED`), 예산 부족(`BUDGET_BLOCKED`), 호출 실패·시간 초과(`MODEL_FAILED`), 응답 형식 오류(`INVALID_OUTPUT`)를 구분합니다. 모델이 필요 없거나 비활성 상태면 비용을 예약하지 않습니다.
 - V15는 전환 사유를 `arrangement.fallback_reason`에 저장합니다. 예산 차단이나 모델 실패 후에도 같은 카드·모델·프롬프트로 축만 바꾸면 규칙 결과와 사유를 유지합니다. 모델 호출이나 응답 검증에 실패한 뒤 사용자가 직접 다시 시도할 때는 `sourceArrangementId`를 보내지 않습니다.
 
@@ -398,13 +398,12 @@ JDK 21에서 합성 이동시간 행렬과 H2로 계산 및 동시 수정 처리
 .\mvnw.cmd "-Dtest=AiTracingConfigTest,AiTracingTest,ArrangementClassifierTest,ArrangementIntegrationTest,ConstraintInterpreterTest,ConstraintIntegrationTest,ItineraryIntegrationTest,SwaggerIntegrationTest" test
 ```
 
-## A0 일정 생성과 독립 채점 (WBS 6.1)
+## 기본 체류시간으로 일정 생성과 독립 채점 (WBS 6.1)
 
 JDK 21에서 `Backend/`를 작업 폴더로 두고 다음 명령을 실행합니다. DB, OSRM, AI 키 없이 [고정 입력](src/test/resources/planner/a0-jeju.json)을 사용합니다.
 
 ```powershell
-.\mvnw.cmd "-Dtest=A0PlannerTest,PlanScorerTest" test
-Get-Content -Raw -Encoding UTF8 target/a0-preview.json
+.\mvnw.cmd "-Dtest=DefaultStayPlannerTest,PlanScorerTest" test
 ```
 
 첫날은 101번 카드에 09시 20분부터 10시 20분까지 머무릅니다. 다음 장소까지 15분이 걸리고 두 번째 영업 구간이 시작되는 11시까지 기다립니다. 둘째 날에는 103번 카드를 방문합니다. 숙소 복귀를 포함한 이동시간은 105분입니다. 미배정 3건은 종일 휴무, 위치 누락, 운영시간과 활동시간 불일치로 나뉩니다.
@@ -412,19 +411,36 @@ Get-Content -Raw -Encoding UTF8 target/a0-preview.json
 | 입력과 결과 | 처리 방식 |
 | --- | --- |
 | [Trip](src/main/java/com/travelcanvas/backend/model/service/planner/Trip.java) | 여행 시작일, 일수, 공통 활동시간, 숙소 장소 ID, 카드 ID·카테고리·장소·날짜별 운영 구간, 방향별 이동시간(분)을 받습니다. 같은 장소 간 이동은 0분입니다. 휴무일은 빈 배열로 지정하고 날짜나 경로가 누락되면 입력 오류로 처리합니다. |
-| [A0Planner](src/main/java/com/travelcanvas/backend/model/service/planner/A0Planner.java) | 숙소 카드를 거부하고 위치 없는 카드는 `NO_LOCATION`으로 분리합니다. Timefold 2.9.0이 하루별 방문 목록을 계산합니다. 평가 재현을 위해 시드 42, 지역 탐색 최대 100단계 또는 이동 검토 10,000회를 사용합니다. 최적해를 보장하지는 않습니다. |
+| [ItineraryPlanner](src/main/java/com/travelcanvas/backend/model/service/planner/ItineraryPlanner.java) | 숙소 카드를 거부하고 위치 없는 카드는 `NO_LOCATION`으로 분리합니다. Timefold 2.9.0이 하루별 방문 목록을 계산합니다. 평가 재현을 위해 시드 42, 지역 탐색 최대 100단계 또는 이동 검토 10,000회를 사용합니다. 최적해를 보장하지는 않습니다. |
 | [PlanScorer](src/main/java/com/travelcanvas/backend/model/service/eval/PlanScorer.java) | 원본 입력과 결과로 구간별 이동시간, 체류시간, 운영시간, 숙소 복귀 시각, 카드 중복·누락을 검사합니다. 솔버가 보고한 점수를 사용하지 않습니다. 미배정 사유 일치 건수는 시간 위반과 따로 기록합니다. |
 
-**개발용 점수 기준**은 팀 검토 전 임시값입니다. [체류시간](src/main/java/com/travelcanvas/backend/model/service/constraint/CategoryRules.java)은 관광지와 음식·카페 60분, 체험 90분, 쇼핑 45분, 기타 30분입니다. 방문은 한 운영 구간 안에 끝나야 하고 숙소 복귀까지 하루 활동시간 안에 들어야 합니다. A0는 이름·설명과 해석 조건을 받지 않아 필수 후보 벌점은 0입니다.
+**개발용 점수 기준**은 팀 검토 전 임시값입니다. [체류시간](src/main/java/com/travelcanvas/backend/model/service/constraint/CategoryRules.java)은 관광지와 음식·카페 60분, 체험 90분, 쇼핑 45분, 기타 30분입니다. 방문은 한 운영 구간 안에 끝나야 하고 숙소 복귀까지 하루 활동시간 안에 들어야 합니다.
 
 위치가 있는 후보를 최대한 많이 방문한 뒤 이동시간을 줄이도록 미배정 1건에 여행 전체 활동시간(분)보다 1점 큰 벌점을 둡니다. 예시에서는 2일 × 300분에 1을 더한 601점입니다. 위치 없는 105번은 솔버에 넣지 않습니다. 나머지 미배정 2건과 이동 105분을 합쳐 `hard=0, medium=0, soft=-1307`이 됩니다.
 
 솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다.
 
+## 조건 해석 프롬프트 등록과 수동 전환
+
+| 서버 설정 | 기본값과 역할 |
+| --- | --- |
+| `LANGFUSE_PROMPT_NAME` | `itinerary-conditions`로 조건 해석 지시문을 카드 정리 지시문과 구별합니다. 등록할 때 같은 이름을 사용합니다. |
+| `LANGFUSE_PROMPT_CACHE_SECONDS` | `60`. 요청마다 원격 조회하는 비용을 줄이면서 시연 중 약 1분 안에 운영 변경을 확인하도록 정했습니다. 0이면 매 분석마다 조회합니다. |
+| `LANGFUSE_PROMPT_TIMEOUT_MS` | `2000`. 조회 장애가 모델 대기 시간에 미치는 영향을 제한합니다. |
+| `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | 위 추적 설정과 같습니다. 키가 하나라도 없으면 원격 읽기와 전송을 모두 생략합니다. |
+| `AI_PROVIDER`, `AI_PAID_CALLS_ENABLED` | 위 F14의 키와 예산 설정을 따릅니다. Langfuse 연결로 유료 호출을 활성화할 수 없습니다. |
+
+1. [기본 지시문](src/main/resources/prompts/interpret-v1.txt)의 전체 내용을 줄바꿈까지 유지해 Langfuse의 **Text** 프롬프트로 등록합니다. `{{TIME_WINDOWS}}` 외의 변수를 넣지 않습니다. [응답 형식](src/main/resources/prompts/interpret-schema.json), 시간대 표, 모델과 검증기는 서버에서 관리합니다. 첫 버전에 `production`을 붙입니다.
+2. 변경 이유를 기록해 같은 이름으로 새 버전을 만듭니다. 검토 중인 버전에는 선택적으로 `candidate`를 붙입니다. 카탈로그는 라벨이 없는 버전까지 최신순으로 보여 줍니다. 운영 라벨을 옮기지 않고도 과거 버전을 다시 평가할 수 있습니다. 정답·채점 메모나 예시 번호가 들어간 버전은 비교에서 제외합니다. DEV 번호가 포함된 지시문은 서버도 중단하지만, 정답 누출 여부는 사람이 검토합니다. 운영과 평가 모두 카드 문구나 이미지를 지시문에 포함하지 않습니다.
+3. 아래 절차로 두 실행을 비교합니다. 검토자가 채택하기로 결정한 경우에만 Langfuse에서 `production`을 수동으로 옮깁니다. TTL 만료 후 새 분석을 시작하고 `X-Trace-Id`에 해당하는 `INTERPRET` 기록의 이름·번호·해시를 확인합니다. 복구 시 같은 라벨을 직전 번호에 돌리고 다시 확인합니다. 앱은 라벨을 변경하지 않습니다.
+4. 한 분석의 재시도와 한 평가 전체는 최초에 확인한 사본을 유지합니다. 운영 조회 실패 시 프로세스 메모리의 마지막 정상 운영본(`LAST_GOOD`), 내장본(`BUILTIN`) 순으로 사용합니다. 재기동 직후 사본이 없으면 내장본입니다. 모델을 사용할 수 없으면 `RULE_ONLY`로 처리합니다. 저장된 카드·수정 조건·확정 일정에는 소급 적용하지 않습니다.
+
+Flyway V18은 `ai_call_log`에 nullable `prompt_name`, `prompt_version`, `prompt_source`를 추가합니다. 과거 행을 변경하지 않습니다. 해시는 시간대 치환과 CRLF 정규화 후의 시스템 지시문, LF 하나, 응답 스키마의 UTF-8 바이트로 계산한 SHA-256입니다. 서비스의 형식 오류 재시도에는 안내가 붙으므로 같은 번호여도 해시가 다릅니다.
+
 ## 개발자 벤치마크 (F17)
 
-[제주 DEV 20개](eval/datasets/dev/README.md)의 입력과 정답은 교차 검수 전 초안입니다. A1·A4 프롬프트도 검수 전입니다.
-회원 보드를 입력으로 받지 않습니다. 일반 회원과 개발자의 여행 보드는 모두 `REAL_USER`입니다.
+[제주 DEV 20개](eval/datasets/dev/README.md)의 입력과 정답은 교차 검수 전 초안입니다. 두 사람이 정답과 채점 기준을 검토한 예시만 실모델 평가에 사용하세요.
+DEV 자료는 최초 조회 시 서버 메모리에 보관합니다. 입력이나 정답을 수정하면 서버를 다시 시작하세요. 회원 보드를 입력으로 받지 않습니다. 일반 회원과 개발자의 여행 보드는 모두 `REAL_USER`입니다.
 
 ### 권한과 API
 
@@ -443,95 +459,51 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 
 | 요청 | 결과 |
 | --- | --- |
-| GET /catalog | DEV 시나리오와 방식, 활성화 상태, 제공자, 모델, 단가 가정, 앱 잔여액 |
-| POST /runs | 202로 접수한 실행을 반환합니다. 새 요청은 UUID를 만들고 통신 재시도에는 같은 requestId를 보냅니다. |
-| GET /runs | 최근 실행부터 항목별 상태와 방식별 summary |
-| GET /runs/{id} | 실행 한 건의 진행 상황과 비용, 실패 사유, traceId와 링크. 없으면 404 |
-| GET /runs/{id}/csv | 같은 실행의 저장된 행을 UTF-8 CSV로 다운로드. 없으면 404 |
+| GET /catalog | DEV 예시, 전체 번호 `promptVersions`, `productionVersion`·`candidateVersion`(조회 실패 시 null), 모델, 단위, 단가와 잔여 예산 |
+| POST /runs | 202로 한 버전을 접수합니다. 응답이 끊기면 같은 ID로 조회합니다. |
+| GET /runs | 최근 실행부터 상태·비용과 예시별 결과 목록 |
+| GET /runs/{id} | 버전, 실행 설정, 실패 사유, 원문·기대 조건·추출 조건·방문 일정과 호출 ID. 없으면 404 |
+| GET /runs/{id}/csv | 새 실행은 최신 체크포인트에서 UTF-8 CSV 생성, 구버전은 원본 다운로드. 없으면 404 |
+
+모델을 부르지 않는 고정 응답 점검은 다음과 같이 보냅니다.
 
 ```json
-{"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01"],"methods":["A4","A2"],"mode":"FIXED","provider":"GMS","estimatedCost":0}
+{"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01","dev02"],"repeats":2,"mode":"FIXED","provider":"GMS","estimatedCost":0}
 ```
 
-- `FIXED`는 미리 작성한 응답을 검증합니다. `LIVE`는 활성화된 제공자만 사용합니다. 실모델 견적은 기획 10.2의 토큰 가정으로 계산합니다. 시나리오마다 선택한 방식의 `estimates`를 더하고 A4 또는 A2가 있으면 INTERPRET를 한 번 더합니다. G1은 한 묶음 가정이어서 여러 묶음이면 늘어납니다. 실제 상한 검사는 각 요청의 입력 크기와 최대 출력으로 예약하며 사용량 미확인 시 유지합니다.
-- 선택·제공자·견적 오류는 400, 다른 실행 중이면 409입니다. 중단 사유와 미실행 행을 보존합니다. 이미 접수된 ID는 같은 실행을 반환합니다. 실행이 끊기면 완료 행은 유지하고 진행 중이던 비용은 장부에서 복원하며 자동 재결제하지 않습니다.
-- 웹과 CLI는 같은 DB와 지속되는 `eval/` 디렉터리를 사용해야 합니다. `benchmark.directory`로 경로를 지정할 수 있습니다. 단일 공유 파일 시스템에서 쓰기 잠금과 원자적 교체가 필요합니다. 실행 이력 `.runs/`는 로컬 보존 대상이며 Git에서 제외합니다. 파일을 삭제하거나 새로 복제한 환경은 기존 이력이 화면에 자동으로 나타나지 않습니다.
+- 실모델은 `mode=LIVE`와 선택한 양의 정수 `promptVersion`을 보냅니다. 매 실행은 서로 다른 UUID를 사용합니다. 비용은 `estimates.INTERPRET × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 건당 7천 입력·2천 출력 토큰 가정으로 22.5크레딧 또는 0.034달러입니다. 실제 예약은 최대 출력과 입력 크기로 다시 확인합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
+- 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 평가 대상에는 라벨을 요구하지 않습니다. 지정한 번호·이름·Text 형식·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다. 모델 장애·사용량 누락·한도·예산·채점 오류 또는 한 예시의 근거 탈락률 5% 초과 시 다음 호출을 멈춥니다. 완료 행과 미실행 사유는 보존하고 사용량 미확인 시 예약을 유지합니다.
+- 웹과 CLI는 같은 DB와 영속 디렉터리 `benchmark.directory`(기본 `eval`)를 공유합니다. 파일 잠금과 원자적 교체가 필요합니다. `.runs/{id}.json`, `interpretations/{id}/{예시}-{반복}.json`, `results/{id}.csv`와 DB 비용 장부를 함께 보존하세요. `.runs`는 Git에 올리지 않습니다. CSV만 남은 과거 DEV 자료도 읽을 수 있지만 원문이나 버전을 추정하지 않습니다. [과거 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 문제 발견용입니다.
+- 실행과 CSV의 `runId`·`traceId`를 장부의 `eval_run_id`·`trace_id`와 맞추고, [Langfuse 호출 기록](https://langfuse.com/docs/prompt-management/features/link-to-traces)의 프롬프트와 `promptName`, `promptVersion`, `promptSource`, `promptHash`를 대조합니다. CSV의 열 이름은 snake_case입니다. 변경된 값으로 과거 기록을 다시 쓰지 않습니다.
+- 두 실행의 예시 ID와 반복 번호가 같은 완료 쌍만 비교합니다. 입력·정답·모델·설정·검증기·솔버·채점 기준이 다르거나 무료 점검·재생·버전 없는 과거 이력이면 개선 폭을 표시하지 않습니다. [지표 정의](eval/standards/itinerary-conditions.json)에 따라 분자와 분모를 합산합니다. 예를 들어 2개를 전달해 2개 충족한 경우 100%, 전체 정답 4개 중 3개를 반영한 경우 75%입니다.
 
 ### CLI와 재현
 
-JDK 21과 개발 DB를 준비하고 Backend 루트에서 실행합니다. 저장소 밖에서 패키지를 실행하면 빌드에 사용한 40자리 `GIT_COMMIT`을 제공합니다.
-아래 예시는 GMS 설정에서 고정 응답만 사용합니다. 실제 호출은 화면 또는 별도 명령에서 명시적으로 시작합니다.
+JDK 21, 격리한 개발 DB와 영속 평가 경로를 사용합니다. 저장소 밖에서 실행하면 빌드에 사용한 40자리 `GIT_COMMIT`을 제공합니다. 다음은 GMS 설정에서 모델을 부르지 않는 명령입니다.
 
 ```powershell
 .\mvnw.cmd clean verify
 $jar = (Get-ChildItem target/*.jar | Select-Object -First 1).FullName
-$run = [guid]::NewGuid()
 $cli = @('-jar', $jar, '--spring.main.web-application-type=none')
-$selection = @("--run-id=$run", '--scenarios=dev01,dev02,dev03', '--methods=G0,G1,A0,A1,A4,A2', '--provider=GMS')
-java @cli --benchmark=quote --mode=LIVE @selection
-java @cli --benchmark=run --mode=FIXED @selection
-java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" '--scenarios=dev01,dev02,dev03' '--methods=G0,A0,A2' --provider=GMS
+$selection = @('--scenarios=dev01,dev02', '--repeats=2', '--provider=GMS')
+$run = [guid]::NewGuid()
+java @cli --benchmark=quote --mode=LIVE "--run-id=$run" @selection
+java @cli --benchmark=run --mode=FIXED "--run-id=$run" @selection
+java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" @selection
 ```
 
-- `quote`는 모델을 부르지 않습니다. `run`의 `LIVE`는 새 UUID를 사용해야 합니다. DEV는 1회입니다. A4가 공유 해석을 저장한 뒤 계획을 호출합니다. A2 단독 실행도 해석을 한 번 생성합니다. A1과 A4의 계획은 보정 없이 검사합니다. A0와 G0는 모델을 쓰지 않습니다.
-- `eval/interpretations/{실행 ID}/{시나리오}-1.json`에는 검증된 조건과 원본 입력·해석 해시를 둡니다. 재생은 원본 DEV CSV에서 실행 ID와 해당 시나리오의 실행 여부를 검사합니다. A2는 해석 파일도 필요합니다. G0와 A0는 고정 입력을 사용합니다. 기존 CSV의 실행 ID로 새 실행을 만들 수 없습니다. 재생에서도 Langfuse가 활성화되어 있으면 새 단계와 점수를 전송합니다.
-- `eval/results/{실행 ID}.csv`의 빈 지표는 적용 대상이 아니거나 분모·표본이 부족한 경우입니다. `COMPLETED`는 채점 완료를 나타내며 강한 위반은 `feasible`과 `violation_*`에서 봅니다. `CONFLICT`는 실행 불가능으로 세며 호출 실패와 미실행은 별도 집계합니다. `phases`는 용도, 입력·출력 토큰, 장부액, 지연 ms, 상태, 프롬프트 해시 순입니다. 공유 해석은 실제 요청 행에만 비용을 더하고 `interpretation_trace_id`로 연결합니다.
-- `summary_*`는 같은 방식의 분자·분모 합계로 계산한 비율과 실행 상태별 건수입니다. 품질은 측정값이 남은 실패 행도 포함합니다. 총액에 실패·미정산 예약을 포함하고 평균 단가는 완료 행에서 구합니다. p50·p95는 완료 2건부터 최근접 순위를 사용하며 계획 단계 지연도 따로 계산합니다. 같은 시나리오의 차이를 2,000회 복원 추출한 95% 구간이 0을 포함하면 차이 확인 안 됨으로 읽습니다. 표본 1개에는 구간이 없습니다.
-- 점수 전송 실패 시에도 CSV가 남습니다. `java @cli --benchmark=resend "--run-id=$run"`은 실패한 행의 점수를 동일 ID로 재전송하고, 상세 링크만 누락된 경우 링크만 다시 조회합니다. `SENT`는 요청 성공입니다. Python 3.11에서 `python eval/verify_cloud.py $run`으로 실제 단계·점수를 재조회합니다. `--trace`로 일부만 다시 조회할 수 있습니다. 마지막 숫자 목록은 장부 지연에서 Cloud 생성 시간을 뺀 ms입니다. 장부에는 검증 시간이 포함됩니다.
-
-### DEV 파일럿 연동 점검
-
-2026-12-22에 `4cf55a5`에서 dev01·02·03을 한 번씩 시도했습니다. 정답·프롬프트 검수 전이며 방식별 우위나 최종 성능을 판정하지 않습니다.
-
-- [고정 응답](eval/results/f6b4624d-9c3c-49b8-8d84-a6ed0e583b5b.csv)에서 18개를 채점하고 Cloud 단계 72개와 점수 150개를 확인했습니다.
-- [GMS 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 18개 중 15개 채점 완료, 1개 실패, 2개 미실행입니다. dev03 A1이 근거에 없는 체류시간과 시간대를 제안했습니다. 근거 탈락률 2/9가 5%를 넘어 해당 행을 실패로 기록하고 A4·A2 전에 중단했습니다. Cloud에서 16개 트레이스의 67단계와 점수 142개를 재조회했습니다. 점수 이름과 값이 CSV와 일치했습니다.
-- [무료 재생](eval/results/2dcda7f5-e865-44cb-b348-fd1c85c0dc32.csv)은 [저장한 해석](eval/interpretations/1b898e63-e31f-45b0-947f-5730b48f32f9)이 있는 dev01·02의 G0·A0·A2만 실행했습니다. 정리 지표와 일정 해시가 원본과 일치했습니다. Cloud의 20단계와 점수 46개도 대조했습니다.
-- 초기 연동용 고정 응답 [A0](eval/results/f9a239dc-0a4a-4913-93cc-06384bba4e2e.csv)와 [A0·A2](eval/results/41c5a6ba-8ed5-4d62-bacf-0a1ec00b5f6d.csv)는 구현 도중의 기록입니다. 후자의 해석에는 무결성 확인용 해시가 없어 재생 시 위 고정 응답 실행을 사용합니다.
-
-| GMS gpt-4o-mini | 호출 | 입력 토큰 | 출력 토큰 | 추정 크레딧 |
-| --- | --- | --- | --- | --- |
-| G1 정리 | 4 | 5,151 | 606 | 11.3625 |
-| A1 해석과 계획 | 3 | 6,942 | 1,153 | 17.331 |
-| A4·A2 공유 해석 | 2 | 2,121 | 144 | 4.0455 |
-| A4 계획 | 2 | 2,879 | 447 | 7.0005 |
-| 파일럿 합계 | 11 | 17,093 | 2,350 | 39.7395 |
-
-모델 응답의 토큰 수와 기획 단가로 추정한 금액입니다. G0·A0 및 해석을 재사용한 A2의 추가 호출은 0건입니다. 실패 행에 청구될 수 있는 6.96도 포함했습니다. 유료 후속 평가는 진행하지 않았습니다.
-
-## 이전 일정 고정 응답 검사 (F17)
-
-JDK 21에서 이 저장소 루트의 PowerShell로 실행합니다. [고정 응답 예시](eval/datasets/plan-smoke.json)는 팀이 만든 두 여행으로 구성됩니다. A0는 카테고리 기본값으로 계산하고 A2는 미리 적어 둔 모델 응답을 실제 조건 검증기에 통과시킨 뒤 계산합니다. 두 방식 모두 Timefold와 독립 채점기를 사용합니다. GMS·OpenAI 호출과 운영 DB 접속은 없습니다. 일반 `clean verify`는 결과 파일을 만들지 않습니다.
+목록 조회에 실패하면 별도로 확인한 운영·후보 번호만 표시합니다. CLI에서는 `--prompt-version`으로 같은 이름의 등록 번호를 직접 지정해도 됩니다. 실모델 실행은 비용이 발생합니다. 화면의 유료 실행 동의 또는 다음 별도 명령으로 한 버전씩 시작합니다. 먼저 견적과 한도, 정답 검수 여부를 확인하고 1·2를 실제 운영·후보 번호로 바꾸세요. 첫 실행이 중단됐다면 원인을 확인한 뒤 후속 실행을 결정합니다.
 
 ```powershell
-.\mvnw.cmd "-Dtest=PlanEvaluation" test
+$baseId = [guid]::NewGuid()
+java @cli --benchmark=run --mode=LIVE "--run-id=$baseId" --prompt-version=1 @selection
+$candidateId = [guid]::NewGuid()
+java @cli --benchmark=run --mode=LIVE "--run-id=$candidateId" --prompt-version=2 @selection
 ```
 
-콘솔 마지막의 `Plan evaluation (FIXED)` 줄에서 CSV 경로를 확인합니다. 실행 ID를 정하지 않으면 새 ID가 발급됩니다. 아래 예시는 동일한 입력으로 두 번씩 계산한 뒤 저장된 해석을 재사용합니다.
+`LIVE`는 이전 해석을 읽지 않습니다. `REPLAY`는 원본 DEV CSV에서 예시와 반복 번호를 확인하고 해당 회차의 해석 파일이 모두 있을 때만 접수합니다. 입력·해석 해시를 확인한 뒤 저장된 조건으로 다시 계산합니다. 점수 전송 실패 시 `java @cli --benchmark=resend "--run-id=$baseId"`로 미전송 점수와 상세 링크만 복구합니다. 모델을 재호출하지 않습니다. 자동 검증은 `PromptComparisonIntegrationTest`의 로컬 모의 Langfuse·모델과 H2만 사용합니다. 모의 점수는 품질 판단 근거로 사용할 수 없습니다.
 
-```powershell
-.\mvnw.cmd "-Dtest=PlanEvaluation" "-Deval.runId=my-test" "-Deval.repeat=2" test
-.\mvnw.cmd "-Dtest=PlanEvaluation" "-Deval.methods=A2" "-Deval.replay=my-test" "-Deval.repeat=2" test
-Import-Csv .\eval\results\my-test.csv | Format-Table scenario_id, repetition, method, status, feasible, visited, condition_satisfaction
-```
-
-| 옵션 | 기본값과 의미 |
-| --- | --- |
-| `eval.dataset` | `plan-smoke`. `eval/datasets/{이름}.json`의 `dataOrigin`은 `TEAM_SYNTHETIC`이어야 합니다. |
-| `eval.methods`, `eval.scenarios` | 기본은 `A0,A2`와 전체 시나리오입니다. `"-Deval.scenarios=short-morning,clear-day"`처럼 선택합니다. |
-| `eval.repeat`, `eval.runId` | 1회, 자동 발급. 같은 실행 ID는 다시 쓸 수 없습니다. 파일명과 시나리오 ID는 영숫자로 시작하는 영숫자·하이픈·밑줄 1~64자입니다. |
-| `eval.replay` | 원본 실행 ID입니다. 데이터셋과 저장된 JSON의 해시, 시나리오와 반복 번호가 일치해야 합니다. A2가 해석 단계를 건너뜁니다. |
-| `eval.purpose` | 고정 응답은 `DEV`만 허용합니다. `execution_mode=FIXED`는 실제 모델 성능·비용·응답 시간 집계에서 제외합니다. |
-| `eval.langfuse` | 기본은 `false`입니다. `"-Deval.langfuse=true"`일 때만 위의 Langfuse 환경 변수 또는 로컬 `.env`를 읽습니다. 키와 리전이 유효하면 팀 합성 입력·고정 응답도 전송될 수 있습니다. |
-
-### 결과 읽기
-
-- `eval/results/{실행 ID}.csv`의 한 행은 시나리오·반복·방식 한 번입니다. `git_commit`과 `git_dirty`, 데이터셋·프롬프트·기준 파일(`standards_hash`)·일정 계산 및 채점 코드(`method_hash`)의 해시를 함께 봅니다. 모델을 쓰지 않은 행은 `model=NONE`입니다.
-- A2가 포함되면 `eval/interpretations/{실행 ID}/conditions.json`에 검증된 명시 조건과 건수를 저장합니다. 카드 설명과 근거 구간, 카테고리 기본값은 제외합니다. `interpretations_hash`로 해당 파일을, `schedule_hash`로 방문 순서·시각·이동·제외 결과가 같은지 확인합니다. CSV는 마지막에 생성됩니다.
-- `feasible`은 독립 채점에서 강한 제약 위반이 없는지 나타냅니다. `CONFLICT`는 일정 생성에 실패한 시도로 세고 `feasible=false`와 충돌 조건 번호를 남깁니다. 일정이 필요한 측정값과 분모가 0인 비율은 빈칸입니다.
-- `short-morning`에서 A0는 한 곳을 방문합니다. A2는 체류 120분과 왕복 30분이 오전 2시간을 넘겨 해당 장소를 뺍니다. 이때 `feasible=true`이고 `condition_satisfaction=0`입니다. `clear-day`에서 A2는 맑은 둘째 날에 방문해 조건을 충족합니다.
-- `condition_satisfaction`은 전달된 명시 조건 중 지킨 비율입니다. 제외 요청은 실제 제외, 선후 관계는 두 장소를 순서대로 방문해야 충족합니다. `unsupported_evidence_rate`는 모델 제안 중 근거 검사에서 탈락한 비율이며 참조 누락은 별도로 취급합니다. `travel_ratio`는 같은 시나리오·반복의 실행 가능한 일정 중 최소 이동시간과 비교합니다.
-- `plan_ms`는 계획 계산만, `total_ms`는 해석과 계획의 합을 기록합니다. 채점·파일 저장·점수 전송은 제외합니다. 고정 응답 비용은 0입니다. 정답 라벨을 사용하는 선호 반영률과 해석 F1은 이 시험에서 측정하지 않습니다.
-- Langfuse를 켜면 `plan-eval-fixed` 트레이스에 방식과 실행 ID를 넣습니다. CSV의 `trace_id`로 조회합니다. CSV 저장 후 실행 가능 여부와 계산 가능한 조건 충족률을 전송합니다. 근거 없는 조건 비율은 새로 해석한 트레이스에만 전송합니다. 재생 CSV에는 원래 해석 지표와 출처를 남기므로 해석 품질을 집계할 때는 `replay_of`가 빈 행만 사용합니다. 전송 실패 시에도 CSV는 유지합니다.
+모의 통합 검증은 JDK 21에서 `./mvnw clean verify`를 사용합니다. `test-db`는 실제 모델과 Langfuse 전송을 비활성화합니다. Python 3.10 이상에서 `python -B -m unittest eval.test_verify_cloud`로 외부 연결 없이 대조 도구도 검사할 수 있습니다. 별도의 Cloud 연동 검증에서는 `python eval/verify_cloud.py <실행 UUID>`로 DEV CSV와 전송한 호출·점수를 조회해 대조합니다. 키가 없으면 원격 조회를 시작하지 않습니다.
 
 ## 카카오 설정
 

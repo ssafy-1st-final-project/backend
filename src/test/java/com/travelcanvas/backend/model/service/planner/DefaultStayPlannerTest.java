@@ -1,7 +1,6 @@
 package com.travelcanvas.backend.model.service.planner;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -18,7 +17,6 @@ import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.Trip.Window;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import tools.jackson.databind.json.JsonMapper;
 
 import static com.travelcanvas.backend.model.service.planner.PlannerFixtures.fixture;
 import static com.travelcanvas.backend.model.service.planner.PlannerFixtures.singleVisit;
@@ -26,18 +24,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Timeout(10)
-class A0PlannerTest {
+class DefaultStayPlannerTest {
     private static final LocalDate DATE = LocalDate.of(2027, 1, 15);
     private final ItineraryPlanner itineraries = new ItineraryPlanner();
-    private final A0Planner planner = new A0Planner(itineraries);
-
-    private record Preview(Itinerary itinerary, PlanScorer.Evaluation evaluation) {
-    }
 
     @Test
     void reproducesTwoDaysWithWaitingBreaksAndUnassignedCards() throws IOException {
         var trip = fixture();
-        var result = planner.plan(trip);
+        var result = itineraries.plan(PlanningInput.baseline(trip));
         assertThat(result.days()).hasSize(2);
         assertThat(result.days().getFirst().stops()).containsExactly(
                 new Stop(101, LocalTime.of(9, 20), LocalTime.of(10, 20), 10),
@@ -50,14 +44,12 @@ class A0PlannerTest {
                 new Exclusion(105, Reason.NO_LOCATION),
                 new Exclusion(106, Reason.WINDOW_CONFLICT));
         assertThat(result.score()).isEqualTo(new Score(0, 0, -1307));
-        assertThat(planner.plan(trip)).isEqualTo(result);
+        assertThat(itineraries.plan(PlanningInput.baseline(trip))).isEqualTo(result);
         var evaluation = new PlanScorer().evaluate(trip, result);
         assertThat(evaluation.feasible()).isTrue();
         assertThat(evaluation.score()).isEqualTo(result.score());
         assertThat(evaluation.travelMinutes()).isEqualTo(105);
         assertThat(evaluation.correctReasons()).isEqualTo(3);
-        JsonMapper.builder().build().writerWithDefaultPrettyPrinter().writeValue(
-                Path.of("target", "a0-preview.json").toFile(), new Preview(result, evaluation));
     }
 
     private RoutePlan baselinePlan(Trip trip) {
@@ -100,12 +92,12 @@ class A0PlannerTest {
 
     @Test
     void allowsExactReturnButRejectsOneMinuteOvertime() {
-        var exact = planner.plan(singleVisit(20));
+        var exact = itineraries.plan(PlanningInput.baseline(singleVisit(20)));
         assertThat(exact.days().getFirst().stops()).containsExactly(
                 new Stop(101, LocalTime.of(9, 10), LocalTime.of(10, 10), 10));
         assertThat(exact.score()).isEqualTo(new Score(0, 0, -30));
         var late = singleVisit(21);
-        var result = planner.plan(late);
+        var result = itineraries.plan(PlanningInput.baseline(late));
         assertThat(result.days().getFirst().stops()).isEmpty();
         assertThat(result.exclusions()).containsExactly(new Exclusion(101, Reason.NO_TIME));
         assertThat(new PlanScorer().evaluate(late, result).feasible()).isTrue();
@@ -116,7 +108,7 @@ class A0PlannerTest {
         var activity = new Window(LocalTime.of(9, 0), LocalTime.of(17, 0));
         var missing = new Candidate(99, "관광지", null, Map.of());
         var trip = new Trip(DATE, 2, activity, 1, List.of(missing), Map.of());
-        var result = planner.plan(trip);
+        var result = itineraries.plan(PlanningInput.baseline(trip));
         assertThat(result.days()).hasSize(2).allMatch(day -> day.stops().isEmpty());
         assertThat(result.exclusions()).containsExactly(new Exclusion(99, Reason.NO_LOCATION));
         assertThat(result.score()).isEqualTo(new Score(0, 0, 0));
@@ -144,7 +136,8 @@ class A0PlannerTest {
         var second = new Candidate(12, "쇼핑", 3L, hours);
         var matrix = Map.of(1L, Map.of(2L, 40, 3L, 5),
                 2L, Map.of(1L, 5, 3L, 40), 3L, Map.of(1L, 40, 2L, 5));
-        var result = planner.plan(new Trip(DATE, 1, activity, 1, List.of(first, second), matrix));
+        var trip = new Trip(DATE, 1, activity, 1, List.of(first, second), matrix);
+        var result = itineraries.plan(PlanningInput.baseline(trip));
         assertThat(result.days().getFirst().stops()).extracting(Stop::cardId).containsExactly(12L, 11L);
         assertThat(result.score()).isEqualTo(new Score(0, 0, -15));
     }
@@ -156,7 +149,7 @@ class A0PlannerTest {
         var cards = List.of(new Candidate(11, "관광지", 2L, hours), new Candidate(12, "관광지", 2L, hours),
                 new Candidate(13, "관광지", 2L, hours));
         var trip = new Trip(DATE, 1, activity, 2, cards, Map.of());
-        var result = planner.plan(trip);
+        var result = itineraries.plan(PlanningInput.baseline(trip));
         var evaluation = new PlanScorer().evaluate(trip, result);
         assertThat(evaluation.feasible()).isTrue();
         assertThat(evaluation.visited()).isEqualTo(2);
@@ -183,7 +176,7 @@ class A0PlannerTest {
             }
         }
         var trip = new Trip(DATE, 3, activity, 0, cards, matrix);
-        var result = planner.plan(trip);
+        var result = itineraries.plan(PlanningInput.baseline(trip));
         var grade = new PlanScorer().evaluate(trip, result);
         assertThat(grade.findings()).isEmpty();
         assertThat(grade.score()).isEqualTo(result.score());

@@ -5,16 +5,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
+import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
 import com.travelcanvas.backend.model.service.tracing.AiTracing.Source;
 import tools.jackson.databind.JsonNode;
 
-/** 정리와 일정이 같은 카드에서 출발한다. 후보 목록은 정리 결과와 무관하게 고정한다. */
+/** 팀 합성 여행에서 선택된 후보를 원래 순서로 유지한다. */
 public record DevScenario(String id, String title, int members, Trip trip, Map<LocalDate, Weather> weather,
-                          Map<Long, Text> texts, JsonNode fixedResponse, JsonNode fixedPlan, List<Card> cards,
-                          JsonNode fixedArrangement) {
+                          Map<Long, Text> texts, JsonNode fixedResponse, List<Card> cards) {
+    /** 서비스와 동일하게 후보별 ID·카테고리·설명·장소명만 모델에 전달한다. */
+    public List<ConstraintModel.Input> inputs() {
+        return trip.candidates().stream().map(card -> {
+            var text = texts.get(card.cardId());
+            return new ConstraintModel.Input(card.cardId(), card.category(), text.nameDesc(), text.placeName());
+        }).toList();
+    }
+
     public record Text(String nameDesc, String placeName) {
     }
 
@@ -26,8 +35,9 @@ public record DevScenario(String id, String title, int members, Trip trip, Map<L
         }
     }
 
+    @JsonIgnoreProperties({"fixedPlan", "fixedArrangement"})
     record Input(String id, String title, Source dataOrigin, int members, Trip trip, Map<LocalDate, Weather> weather,
-                 List<CardInput> cards, JsonNode fixedResponse, JsonNode fixedPlan, JsonNode fixedArrangement) {
+                 List<CardInput> cards, JsonNode fixedResponse) {
         DevScenario scenario() {
             if (dataOrigin != Source.TEAM_SYNTHETIC) {
                 throw new IllegalArgumentException("DEV 입력은 팀 합성 자료만 허용합니다.");
@@ -38,7 +48,7 @@ public record DevScenario(String id, String title, int members, Trip trip, Map<L
                     .collect(Collectors.toUnmodifiableMap(Card::cardId, card ->
                             new Text(card.nameDesc(), card.placeName())));
             return new DevScenario(id, title, members, trip, Map.copyOf(weather), texts,
-                    fixedResponse, fixedPlan, mapped, fixedArrangement);
+                    fixedResponse, mapped);
         }
     }
 }

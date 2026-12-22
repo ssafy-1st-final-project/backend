@@ -1,11 +1,15 @@
 package com.travelcanvas.backend.model.service.arrange;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
+import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
+import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.benchmark.DevDataset;
 import com.travelcanvas.backend.model.service.benchmark.DevScenario;
 import com.travelcanvas.backend.model.service.constraint.Condition;
@@ -22,13 +26,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
 /** R14 고정 모의 응답으로 타 카드 인용과 규칙 덮어쓰기를 검증한다. 모델의 해석 품질은 평가하지 않는다. */
 class InjectionIsolationTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final DevScenario scenario = new DevDataset(json).scenario("dev01");
-    private final AiCallRunner calls = mock(AiCallRunner.class);
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -58,19 +64,28 @@ class InjectionIsolationTest {
         assertThat(accepted).containsExactly(stay);
         var planner = new ItineraryPlanner();
         assertThat(calculate(planner, accepted)).isEqualTo(calculate(planner, List.of(stay)));
-        verifyNoInteractions(calls);
     }
 
     private void assertAssignmentsUnchanged(List<Card> cards, String attack) throws Exception {
         var rules = new JejuRules(json);
-        var classifier = new ArrangementClassifier(rules, Optional.empty(), new ArrangementPrompt(), calls, json);
+        var ledger = mock(AiCallMapper.class);
+        when(ledger.totalCost("OPENAI")).thenReturn(BigDecimal.ZERO);
+        doAnswer(invocation -> {
+            invocation.<AiCallMapper.Call>getArgument(0).setId(1L);
+            return null;
+        }).when(ledger).reserve(any());
+        var model = mock(ArrangementModel.class);
+        var calls = new AiCallRunner(ledger, AiProvider.OPENAI, BigDecimal.ONE);
+        var classifier = new ArrangementClassifier(rules, Optional.of(model), new ArrangementPrompt(), calls, json);
         // 카드 1은 위치 규칙을 보호한다. 카드 6은 모델 요청 대상이지만 카드 5의 문구를 인용할 수 없다.
         var rows = List.of(Map.of("cardId", 1, "axis", "REGION", "key", "서부", "sourceSpan", "용두암"),
                 Map.of("cardId", 6, "axis", "REGION", "key", "서부", "sourceSpan", attack),
                 Map.of("cardId", 6, "axis", "THEME", "key", "맛집", "sourceSpan", attack));
         var raw = json.writeValueAsString(Map.of("assignments", rows));
         try (var tracing = AiTracing.local(); var trace = tracing.start("injection")) {
-            var actual = classifier.replay(cards, trace, raw, ignored -> { });
+            when(model.call(anyString(), anyString())).thenReturn(new Answer(raw, 10, 5));
+            var actual = classifier.classify(1, cards, trace);
+            assertThat(actual.reason()).isNull();
             for (var card : scenario.cards()) {
                 assertThat(actual.labels().get(card.cardId())).isEqualTo(rules.classify(card));
             }
