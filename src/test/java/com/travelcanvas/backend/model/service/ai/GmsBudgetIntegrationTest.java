@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +26,11 @@ class GmsBudgetIntegrationTest {
     @Autowired private AiCallMapper calls;
     @Autowired private AiTracing tracing;
     @Autowired private JdbcTemplate jdbc;
+
+    @AfterTransaction
+    void removeCommittedCosts() {
+        jdbc.update("DELETE FROM ai_call_log WHERE board_id = 901 AND provider = 'GMS' AND prompt_file = 'test.txt'");
+    }
 
     @Test
     void creditsExcludeLegacyDollarsAndRetainReservationsWhenUsageIsUnknown() {

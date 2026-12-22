@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.SavedLabels;
@@ -46,6 +47,9 @@ public class ArrangementClassifier {
     private record Slot(long cardId, String axis) {
     }
 
+    public record Proposal(long cardId, String axis, boolean evidenceRejected) {
+    }
+
     /** 양쪽 조회는 카드 ID순이다. 한 장이라도 달라지면 현재 카드 전체를 다시 분류한다. */
     Optional<Result> reuse(List<Card> cards, List<SavedLabels> saved) {
         if (saved.isEmpty() || cards.size() != saved.size() || model.isEmpty()) {
@@ -74,6 +78,11 @@ public class ArrangementClassifier {
 
     /** G0 결과를 보존하고 장소가 없는 카드의 권역과 미분류 테마를 모델에 요청한다. */
     public Result classify(long boardId, List<Card> cards, AiTracing.Trace trace) {
+        return classify(boardId, cards, trace, ignored -> { });
+    }
+
+    /** 호출별 검증 결과만 전달한다. 여러 묶음이 동시에 관찰자를 호출할 수 있다. */
+    public Result classify(long boardId, List<Card> cards, AiTracing.Trace trace, Consumer<Proposal> observer) {
         var baseline = new LinkedHashMap<Long, Labels>();
         var inputs = new LinkedHashMap<Long, Input>();
         try (var step = trace.step("rules")) {
@@ -82,21 +91,37 @@ public class ArrangementClassifier {
         if (inputs.isEmpty() || model.isEmpty()) {
             return new Result(baseline, null, null, inputs.isEmpty() ? "NO_MODEL_NEEDED" : "AI_DISABLED");
         }
-        var result = classifyInputs(boardId, inputs, trace);
-        var accepted = result.value();
+        var result = classifyInputs(boardId, inputs, trace, observer);
+        apply(baseline, result.value());
+        return new Result(baseline, model.orElseThrow().name(), prompt.hash, result.reason());
+    }
+
+    /** 저장된 응답도 같은 요청 축과 검증기를 거치며 비용을 예약하지 않는다. */
+    public Result replay(List<Card> cards, AiTracing.Trace trace, String raw, Consumer<Proposal> observer) {
+        var baseline = new LinkedHashMap<Long, Labels>();
+        var inputs = new LinkedHashMap<Long, Input>();
+        try (var step = trace.step("rules")) {
+            classifyByRules(cards, baseline, inputs);
+        }
+        try (var step = trace.step("validate")) {
+            apply(baseline, validate(raw, inputs, observer));
+        }
+        return new Result(baseline, "FIXED", prompt.hash, null);
+    }
+
+    private void apply(Map<Long, Labels> baseline, Map<Slot, Assignment> accepted) {
         if (accepted != null) {
             baseline.replaceAll((id, labels) -> new Labels(
                     accepted.getOrDefault(new Slot(id, REGION), labels.region()),
                     accepted.getOrDefault(new Slot(id, THEME), labels.theme())));
         }
-        return new Result(baseline, model.orElseThrow().name(), prompt.hash, result.reason());
     }
 
     /** 카드끼리 참조하지 않는 정리만 나눈다. 한 묶음이라도 실패하면 전체에 규칙을 적용한다. */
-    private AiCallRunner.Result<Map<Slot, Assignment>> classifyInputs(long boardId, Map<Long, Input> inputs,
-                                                                     AiTracing.Trace trace) {
+    private AiCallRunner.Result<Map<Slot, Assignment>> classifyInputs(
+            long boardId, Map<Long, Input> inputs, AiTracing.Trace trace, Consumer<Proposal> observer) {
         if (inputs.size() <= BATCH_SIZE) {
-            return requestBatch(boardId, inputs, trace);
+            return requestBatch(boardId, inputs, trace, observer);
         }
         var cards = List.copyOf(inputs.values());
         var accepted = new HashMap<Slot, Assignment>();
@@ -107,7 +132,8 @@ public class ArrangementClassifier {
                 for (var card : cards.subList(start, Math.min(start + BATCH_SIZE, cards.size()))) {
                     batch.put(card.cardId(), card);
                 }
-                requests.add(CompletableFuture.supplyAsync(() -> requestBatch(boardId, batch, trace), executor));
+                requests.add(CompletableFuture.supplyAsync(
+                        () -> requestBatch(boardId, batch, trace, observer), executor));
             }
             for (var request : requests) {
                 var result = request.join();
@@ -120,12 +146,12 @@ public class ArrangementClassifier {
         return new AiCallRunner.Result<>(accepted, null);
     }
 
-    private AiCallRunner.Result<Map<Slot, Assignment>> requestBatch(long boardId, Map<Long, Input> inputs,
-                                                                  AiTracing.Trace trace) {
+    private AiCallRunner.Result<Map<Slot, Assignment>> requestBatch(
+            long boardId, Map<Long, Input> inputs, AiTracing.Trace trace, Consumer<Proposal> observer) {
         var request = new AiCallRunner.Request(boardId, "ARRANGE", model.orElseThrow(), ArrangementPrompt.FILE,
                 prompt.hash, prompt.system, prompt.schema, OpenAiArrangementModel.MAX_OUTPUT,
                 json.writeValueAsString(inputs.values()));
-        return calls.run(trace, request, raw -> validate(raw, inputs));
+        return calls.run(trace, request, raw -> validate(raw, inputs, observer));
     }
 
     private void classifyByRules(List<Card> cards, Map<Long, Labels> baseline, Map<Long, Input> inputs) {
@@ -149,7 +175,7 @@ public class ArrangementClassifier {
     }
 
     /** 보드 외 ID, 요청하지 않은 축, 중복 배정, 허용 목록 밖의 값과 원문에 없는 근거를 버린다. */
-    private Map<Slot, Assignment> validate(String raw, Map<Long, Input> inputs) {
+    private Map<Slot, Assignment> validate(String raw, Map<Long, Input> inputs, Consumer<Proposal> observer) {
         var document = json.readTree(raw);
         var rows = document.path("assignments");
         if (!rows.isArray() || document.size() != 1) {
@@ -166,6 +192,11 @@ public class ArrangementClassifier {
             }
             var input = inputs.get(id.asLong());
             String axis = row.get("axis").asString();
+            String span = row.get("sourceSpan").asString();
+            // 없는 카드 참조는 인용 검사 실패와 별도로 다루되 전체 제안 수에는 포함한다.
+            boolean rejected = input != null && (span.isBlank() || span.codePointCount(0, span.length()) > 100
+                    || !input.nameDesc().contains(span));
+            observer.accept(new Proposal(id.asLong(), axis, rejected));
             if (input == null || !input.axes().contains(axis)) {
                 continue;
             }
@@ -175,10 +206,8 @@ public class ArrangementClassifier {
                 continue;
             }
             String key = row.get("key").asString();
-            String span = row.get("sourceSpan").asString();
             // 인용문에 근거한 권역·테마 판단의 정확성은 G1 평가에서 확인한다.
-            if (rules.options(axis).containsKey(key) && !span.isBlank()
-                    && span.codePointCount(0, span.length()) <= 100 && input.nameDesc().contains(span)) {
+            if (rules.options(axis).containsKey(key) && !rejected) {
                 accepted.put(slot, Assignment.builder().key(key).origin("LLM").sourceSpan(span).build());
             }
         }

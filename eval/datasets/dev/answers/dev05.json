@@ -1,0 +1,25 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"TIME_WINDOW","cardId":1,"params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전"},
+    {"type":"DURATION","cardId":2,"params":{"minutes":90},"sourceSpan":"1시간 반"},
+    {"type":"MUST_VISIT","cardId":3,"params":{},"sourceSpan":"무조건"},
+    {"type":"WEATHER","cardId":4,"params":{"weather":"RAIN"},"sourceSpan":"비 오면"},
+    {"type":"MEAL_SLOT","cardId":5,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침 식사"}
+  ],
+  "exclusions": {"6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "2": {"region":"제주시 도심·공항","theme":"체험·액티비티"},
+    "3": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "4": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "5": {"region":"제주시 도심·공항","theme":"맛집"},
+    "6": {"region":"동부","theme":"문화·역사"},
+    "7": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "8": {"region":"중산간·한라산","theme":"맛집"},
+    "9": {"region":"제주시 도심·공항","theme":"쇼핑"},
+    "10": {"region":"동부","theme":"자연·풍경"},
+    "11": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "12": {"region":"UNCLASSIFIED","theme":"체험·액티비티"}
+  }
+}

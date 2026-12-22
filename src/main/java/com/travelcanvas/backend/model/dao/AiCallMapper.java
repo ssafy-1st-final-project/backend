@@ -10,6 +10,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface AiCallMapper {
+    int lockProvider(@Param("provider") String provider);
+
     BigDecimal totalCost(@Param("provider") String provider);
 
     void reserve(Call call);
@@ -21,6 +23,7 @@ public interface AiCallMapper {
     @RequiredArgsConstructor
     class Call {
         @Setter private Long id;
+        @Setter private String runId;
         private final long boardId;
         private final String purpose;
         private final String provider;

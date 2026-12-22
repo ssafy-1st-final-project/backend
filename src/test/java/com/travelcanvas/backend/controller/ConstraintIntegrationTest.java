@@ -27,10 +27,14 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import static io.opentelemetry.api.common.AttributeKey.stringKey;
@@ -79,11 +83,17 @@ class ConstraintIntegrationTest {
     @Autowired private InMemorySpanExporter spans;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private JsonMapper json;
     @MockitoBean private ConstraintModel model;
     @MockitoBean private ArrangementModel arrangement;
     private final MockHttpSession member = session(801);
     private final MockHttpSession outsider = session(802);
+
+    @AfterTransaction
+    void removeCommittedCosts() {
+        jdbc.update("DELETE FROM ai_call_log WHERE board_id = 811 AND model = 'test-model'");
+    }
 
     @BeforeEach
     void prepare() {
@@ -356,7 +366,10 @@ class ConstraintIntegrationTest {
         doReturn(answer("{}")).when(model).call(anyString(), anyString());
         assertEdits(setId, window, duration).andExpect(jsonPath("$.reason").value("INVALID_OUTPUT"));
         // 누적 비용이 상한에 도달하면 다음 모델 호출을 예약하지 않는다.
-        jdbc.update("UPDATE ai_call_log SET est_cost_usd = 1 WHERE board_id = 811");
+        var ledger = new TransactionTemplate(transactionManager);
+        ledger.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        ledger.executeWithoutResult(status ->
+                jdbc.update("UPDATE ai_call_log SET est_cost_usd = 1 WHERE board_id = 811"));
         assertEdits(setId, window, duration).andExpect(jsonPath("$.mode").value("RULE_ONLY"))
                 .andExpect(jsonPath("$.reason").value("BUDGET_BLOCKED"));
         verify(model, times(4)).call(anyString(), anyString());

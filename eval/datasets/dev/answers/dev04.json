@@ -1,0 +1,25 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"ORDER","cardId":1,"params":{"afterCardId":2},"sourceSpan":"먼저 보고 천지연폭포"},
+    {"type":"TIME_WINDOW","cardId":2,"params":{"start":"19:00","end":"23:59"},"sourceSpan":"밤"},
+    {"type":"NICE_TO_HAVE","cardId":3,"params":{},"sourceSpan":"시간이 되면"},
+    {"type":"WEATHER","cardId":5,"params":{"weather":"RAIN"},"sourceSpan":"비 올 때만"}
+  ],
+  "exclusions": {"5":"WEATHER_MISMATCH","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"남부","theme":"자연·풍경"},
+    "2": {"region":"남부","theme":"자연·풍경"},
+    "3": {"region":"남부","theme":"자연·풍경"},
+    "4": {"region":"남부","theme":"맛집"},
+    "5": {"region":"남부","theme":"카페·디저트"},
+    "6": {"region":"남부","theme":"맛집"},
+    "7": {"region":"남부","theme":"문화·역사"},
+    "8": {"region":"남부","theme":"체험·액티비티"},
+    "9": {"region":"남부","theme":"체험·액티비티"},
+    "10": {"region":"남부","theme":"숙박"},
+    "11": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "12": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "13": {"region":"UNCLASSIFIED","theme":"쇼핑"}
+  }
+}

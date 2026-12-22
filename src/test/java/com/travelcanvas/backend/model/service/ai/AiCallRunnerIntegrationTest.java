@@ -2,15 +2,18 @@ package com.travelcanvas.backend.model.service.ai;
 
 import java.math.BigDecimal;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +27,8 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles({"local", "test-db"})
 class AiCallRunnerIntegrationTest {
     @Autowired private AiCallRunner runner;
+    @Autowired private AiBudgetLedger ledger;
+    @Autowired private TransactionTemplate transactions;
     @Autowired private AiTracing tracing;
     @Autowired private JdbcTemplate jdbc;
 
@@ -66,6 +71,55 @@ class AiCallRunnerIntegrationTest {
         } finally {
             jdbc.update("DELETE FROM ai_call_log WHERE trace_id IN (?, ?)",
                     firstTrace.traceId(), secondTrace.traceId());
+        }
+    }
+
+    @Test
+    void separateRunnersCompeteForOneRemainingReservation() throws Exception {
+        var cli = new AiCallRunner(ledger, AiProvider.OPENAI, new BigDecimal("0.003"));
+        var first = tracing.start("service");
+        var second = tracing.start("cli", AiTracing.Source.TEAM_SYNTHETIC, "A1", "test-run");
+        var service = request(901, "INTERPRET");
+        var evaluation = request(0, "PLAN_A1");
+        var ready = new CyclicBarrier(2);
+        // 둘 중 먼저 끝나는 호출도 예약액 전부를 사용하므로 하나만 승인되어야 한다.
+        var full = new AiModel.Answer("{}", 522, 100);
+        when(service.model().call(anyString(), anyString())).thenReturn(full);
+        when(evaluation.model().call(anyString(), anyString())).thenReturn(full);
+        try (first; second; var workers = Executors.newFixedThreadPool(2)) {
+            var board = workers.submit(() -> {
+                ready.await(10, SECONDS);
+                return runner.run(first, service, json -> json);
+            });
+            var batch = workers.submit(() -> {
+                ready.await(10, SECONDS);
+                return cli.run(second, evaluation, json -> json);
+            });
+            assertThat(new String[]{board.get(10, SECONDS).reason(), batch.get(10, SECONDS).reason()})
+                    .containsExactlyInAnyOrder(null, "BUDGET_BLOCKED");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE trace_id IN (?, ?)",
+                    Long.class, first.traceId(), second.traceId())).isOne();
+            assertThat(cli.remaining()).isEqualByComparingTo("0.000956");
+        } finally {
+            jdbc.update("DELETE FROM ai_call_log WHERE trace_id IN (?, ?)", first.traceId(), second.traceId());
+        }
+    }
+
+    @Test
+    void rollbackAfterATimeoutDoesNotReleaseTheUncertainReservation() {
+        var failed = request(901, "INTERPRET");
+        when(failed.model().call(anyString(), anyString())).thenThrow(new IllegalStateException("timeout"));
+        var trace = tracing.start("plan");
+        try (trace) {
+            transactions.executeWithoutResult(status -> {
+                assertThat(runner.run(trace, failed, json -> json).reason()).isEqualTo("MODEL_FAILED");
+                status.setRollbackOnly();
+            });
+            assertThat(jdbc.queryForObject("""
+                    SELECT est_cost_usd FROM ai_call_log WHERE trace_id = ? AND status = 'FAILED'
+                    """, BigDecimal.class, trace.traceId())).isEqualByComparingTo("0.002044");
+        } finally {
+            jdbc.update("DELETE FROM ai_call_log WHERE trace_id = ?", trace.traceId());
         }
     }
 

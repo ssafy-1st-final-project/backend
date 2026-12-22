@@ -38,7 +38,7 @@ class EvaluationVersionTest {
                 MAIN + "planner/ItineraryPlanner.java", MAIN + "itinerary/VisitRuleMapper.java",
                 MAIN + "eval/PlanScorer.java", TEST + "constraint/FixedInterpretation.java",
                 TEST + "eval/PlanScenario.java", TEST + "eval/PlanEvaluationRunner.java",
-                TEST + "eval/ConditionSatisfaction.java", TEST + "eval/PlanEvaluationCsv.java");
+                MAIN + "eval/ConditionSatisfaction.java", TEST + "eval/PlanEvaluationCsv.java");
         for (String source : sources) {
             write(source, "기본\n");
         }

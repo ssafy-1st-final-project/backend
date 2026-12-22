@@ -1,0 +1,71 @@
+{
+  "id": "dev09",
+  "title": "식사 시간과 영업시간",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 4,
+  "cards": [
+    {"cardId":1,"category":"음식·카페","nameDesc":"점심으로 고기 먹자","placeId":2359240,"placeName":"88돼지","address":"제주특별자치도 제주시 제원길 7","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":2,"category":"음식·카페","nameDesc":"저녁에 국수 2시간 동안","placeId":1868009,"placeName":"골막식당","address":"제주특별자치도 제주시 천수로 12 (이도이동)","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"아침식사로 해장국","placeId":1861336,"placeName":"광양해장국집","address":"제주특별자치도 제주시 광양13길 25 (이도이동)","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":4,"category":"관광지","nameDesc":"둘째 날 오후에 방문","placeId":126460,"placeName":"관덕정(제주)","address":"제주특별자치도 제주시 관덕로 19","lclsCode":"HS010100","contentTypeId":"12"},
+    {"cardId":5,"category":"관광지","nameDesc":"사진 찍기 좋은 곳이면 좋겠다","placeId":3080144,"placeName":"김경숙해바라기농장","address":"제주특별자치도 제주시 번영로 854-1 (회천동)","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":6,"category":"음식·카페","nameDesc":"제주시청 근처 국밥","placeId":null},
+    {"cardId":7,"category":"기타","nameDesc":"서귀포 시내 미술관","placeId":null},
+    {"cardId":8,"category":"관광지","nameDesc":null,"placeId":null},
+    {"cardId":9,"category":"숙소","nameDesc":"제주공항 주변 호텔","placeId":null},
+    {"cardId":10,"category":"쇼핑","nameDesc":"매일올레시장에서 장보기","placeId":null},
+    {"cardId":11,"category":"관광지","nameDesc":"협재 해변 산책","placeId":null},
+    {"cardId":12,"category":"기타","nameDesc":"한담 디저트 가게","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 3089186,
+    "candidates": [
+      {"cardId":1,"category":"음식·카페","placeId":2359240,"hours":{"2027-04-05":[{"start":"00:00","end":"04:00"},{"start":"16:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"04:00"},{"start":"16:00","end":"23:59"}]}},
+      {"cardId":2,"category":"음식·카페","placeId":1868009,"hours":{"2027-04-05":[{"start":"06:30","end":"18:00"}],"2027-04-06":[{"start":"06:30","end":"18:00"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":1861336,"hours":{"2027-04-05":[],"2027-04-06":[{"start":"06:00","end":"15:00"}]}},
+      {"cardId":4,"category":"관광지","placeId":126460,"hours":{"2027-04-05":[{"start":"09:00","end":"18:00"}],"2027-04-06":[{"start":"09:00","end":"18:00"}]}},
+      {"cardId":5,"category":"관광지","placeId":3080144,"hours":{"2027-04-05":[{"start":"09:00","end":"19:00"}],"2027-04-06":[{"start":"09:00","end":"19:00"}]}},
+      {"cardId":6,"category":"음식·카페","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "126460": {"1861336":4,"1868009":4,"2359240":9,"3080144":22,"3089186":8},
+      "1861336": {"126460":4,"1868009":2,"2359240":9,"3080144":19,"3089186":8},
+      "1868009": {"126460":4,"1861336":2,"2359240":10,"3080144":18,"3089186":10},
+      "2359240": {"126460":9,"1861336":9,"1868009":10,"3080144":27,"3089186":1},
+      "3080144": {"126460":22,"1861336":19,"1868009":18,"2359240":27,"3089186":26},
+      "3089186": {"126460":8,"1861336":8,"1868009":10,"2359240":1,"3080144":26}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"LUNCH"},"sourceSpan":"점심으로"},
+      {"type":"TIME_WINDOW","cardId":2,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
+      {"type":"DURATION","cardId":2,"params":{"minutes":120},"sourceSpan":"2시간"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"16:00","departAt":"17:00","travelMin":1},{"cardId":5,"arriveAt":"17:27","departAt":"18:27","travelMin":27}],"returnTravelMin":26},
+      {"date":"2027-04-06","stops":[{"cardId":2,"arriveAt":"09:10","departAt":"11:10","travelMin":10},{"cardId":3,"arriveAt":"11:12","departAt":"12:12","travelMin":2},{"cardId":4,"arriveAt":"12:16","departAt":"13:16","travelMin":4}],"returnTravelMin":8}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시청"},
+      {"cardId":6,"axis":"THEME","key":"맛집","sourceSpan":"국밥"},
+      {"cardId":7,"axis":"REGION","key":"남부","sourceSpan":"서귀포 시내"},
+      {"cardId":9,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주공항"},
+      {"cardId":10,"axis":"REGION","key":"남부","sourceSpan":"매일올레시장"},
+      {"cardId":11,"axis":"REGION","key":"서부","sourceSpan":"협재"},
+      {"cardId":11,"axis":"THEME","key":"자연·풍경","sourceSpan":"해변"},
+      {"cardId":12,"axis":"THEME","key":"카페·디저트","sourceSpan":"디저트"}
+    ]
+  }
+}

@@ -111,6 +111,7 @@ public class AuthService {
                 .nickname(account.nickname())
                 .createdAt(account.createdAt())
                 .onboarded(account.onboarded())
+                .developer(account.developer())
                 .build();
     }
 

@@ -33,7 +33,7 @@
     </update>
 
     <select id="findActiveAccount" resultType="com.travelcanvas.backend.model.dao.UserAccountMapper$Account">
-        SELECT user_id, provider, login_id, nickname, created_at, onboarded
+        SELECT user_id, provider, login_id, nickname, created_at, onboarded, developer
         FROM user_account
         WHERE user_id = #{userId} AND deleted_at IS NULL
     </select>

@@ -7,6 +7,7 @@ import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
+import com.travelcanvas.backend.model.service.benchmark.plan.PlanModels;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class AiModelConfigTest {
             "GMS,    gms-only,    https://gms.ssafy.io/gmsapi/api.openai.com, gpt-4o-mini",
             "OPENAI, direct-only, https://api.openai.com,                     gpt-6.2-sol"
     })
-    void routesBothClientsToTheMatchingHostWithOnlyItsKey(String provider, String key, String host, String model) {
+    void routesAllClientsToTheMatchingHostWithOnlyItsKey(String provider, String key, String host, String model) {
         var env = new MockEnvironment().withProperty("AI_PROVIDER", provider)
                 .withProperty("AI_PAID_CALLS_ENABLED", "true")
                 .withProperty("GMS_API_KEY", "gms-only").withProperty("OPENAI_API_KEY", "direct-only");
@@ -34,7 +35,7 @@ class AiModelConfigTest {
         try (var clients = mockConstruction(StructuredChatClient.class,
                 (client, args) -> routes.add(args.arguments().subList(0, 3)));
              var context = context(env)) {
-            assertThat(clients.constructed()).hasSize(2);
+            assertThat(clients.constructed()).hasSize(4);
             assertThat(routes).containsOnly(List.of(key, host, model));
         }
     }
@@ -80,9 +81,12 @@ class AiModelConfigTest {
             if (expectedModel != null) {
                 assertThat(context.getBean(ArrangementModel.class).name()).isEqualTo(expectedModel);
                 assertThat(context.getBean(ConstraintModel.class).name()).isEqualTo(expectedModel);
+                assertThat(context.getBean(PlanModels.class).oneShot().name()).isEqualTo(expectedModel);
+                assertThat(context.getBean(PlanModels.class).plan().name()).isEqualTo(expectedModel);
             } else {
                 assertThat(context.getBeansOfType(ArrangementModel.class)).isEmpty();
                 assertThat(context.getBeansOfType(ConstraintModel.class)).isEmpty();
+                assertThat(context.getBeansOfType(PlanModels.class)).isEmpty();
             }
         }
     }

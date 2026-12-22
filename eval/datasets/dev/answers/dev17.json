@@ -1,0 +1,29 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"DURATION","cardId":1,"params":{"minutes":120},"sourceSpan":"120분"},
+    {"type":"UNSUPPORTED","cardId":2,"params":{},"sourceSpan":"오전 또는 오후"},
+    {"type":"NICE_TO_HAVE","cardId":3,"params":{},"sourceSpan":"체력이 남으면"},
+    {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁에 먹자"},
+    {"type":"AVOID","cardId":5,"params":{},"sourceSpan":"빼고 싶다"}
+  ],
+  "exclusions": {"4":"WINDOW_CONFLICT","5":"USER_AVOID","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"서부","theme":"자연·풍경"},
+    "2": {"region":"서부","theme":"체험·액티비티"},
+    "3": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "4": {"region":"서부","theme":"맛집"},
+    "5": {"region":"서부","theme":"카페·디저트"},
+    "6": {"region":"제주시 도심·공항","theme":"쇼핑"},
+    "7": {"region":"UNCLASSIFIED","theme":"맛집"},
+    "8": {"region":"동부","theme":"체험·액티비티"},
+    "9": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "10": {"region":"제주시 도심·공항","theme":"숙박"},
+    "11": {"region":"서부","theme":"자연·풍경"},
+    "12": {"region":"남부","theme":"문화·역사"},
+    "13": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "14": {"region":"중산간·한라산","theme":"맛집"},
+    "15": {"region":"UNCLASSIFIED","theme":"체험·액티비티"},
+    "16": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

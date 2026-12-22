@@ -11,12 +11,12 @@ import com.travelcanvas.backend.model.service.planner.PlanningInput;
 import com.travelcanvas.backend.model.service.planner.VisitRule;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Preference;
 
-final class ConditionSatisfaction {
+public final class ConditionSatisfaction {
     private ConditionSatisfaction() {
     }
 
     /** 명시 조건마다 한 번씩 센다. 방문하지 않은 카드에서는 명시적으로 제외된 AVOID만 충족한다. */
-    static int count(PlanningInput input, Itinerary plan) {
+    public static int count(PlanningInput input, Itinerary plan) {
         var visits = new HashMap<Long, Visit>();
         for (var day : plan.days()) {
             for (var stop : day.stops()) {

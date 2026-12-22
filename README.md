@@ -421,7 +421,84 @@ Get-Content -Raw -Encoding UTF8 target/a0-preview.json
 
 솔버가 정한 방문 시각을 유지하면서 숙소 출발부터 복귀까지 빈 구간을 확인합니다. 운영시간과 양방향 이동을 고려해 추가 이동이 가장 적은 후보부터 한 장씩 넣고 다시 검사합니다. 여행 내내 휴무면 `CLOSED`, 활동시간과 겹치는 운영 구간에 체류시간이 들어가지 않으면 `WINDOW_CONFLICT`, 기존 방문 시각을 유지하며 넣을 수 없으면 `NO_TIME`입니다. 채점기도 별도로 삽입 가능성을 확인합니다.
 
-## 일정 평가 실행기와 CSV (F17)
+## 개발자 벤치마크 (F17)
+
+[제주 DEV 20개](eval/datasets/dev/README.md)의 입력과 정답은 교차 검수 전 초안입니다. A1·A4 프롬프트도 검수 전입니다.
+회원 보드를 입력으로 받지 않습니다. 일반 회원과 개발자의 여행 보드는 모두 `REAL_USER`입니다.
+
+### 권한과 API
+
+V16에서 기존 회원을 포함해 `user_account.developer`를 기본 해제합니다. V17은 제공자별 비용 예약 잠금 행을 만듭니다.
+격리 개발 DB 관리자가 합성 테스트 회원 한 명의 ID를 확인한 뒤 아래 바인딩 SQL로 부여하거나 회수합니다.
+활성 계정 한 건만 바뀌었는지 확인합니다. 로그인 상태에서도 다음 요청부터 적용됩니다.
+닉네임 변경·계정 생성 API에서는 권한을 받을 수 없고 보드 멤버십에는 변화가 없습니다.
+
+```sql
+UPDATE user_account SET developer = TRUE WHERE user_id = ? AND deleted_at IS NULL;
+UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NULL;
+```
+
+`GET /api/v1/me`의 `developer`로 메뉴를 표시합니다. 아래 경로는 `/api/v1/benchmarks` 아래에 있습니다.
+미인증 401, 권한 없음 403, 변경 요청의 CSRF 누락 403입니다. 일반 회원의 기존 여행 API 계약은 같습니다.
+
+| 요청 | 결과 |
+| --- | --- |
+| GET /catalog | DEV 시나리오와 방식, 활성화 상태, 제공자, 모델, 단가 가정, 앱 잔여액 |
+| POST /runs | 202로 접수한 실행을 반환합니다. 새 요청은 UUID를 만들고 통신 재시도에는 같은 requestId를 보냅니다. |
+| GET /runs | 최근 실행부터 항목별 상태와 방식별 summary |
+| GET /runs/{id} | 실행 한 건의 진행 상황과 비용, 실패 사유, traceId와 링크. 없으면 404 |
+| GET /runs/{id}/csv | 같은 실행의 저장된 행을 UTF-8 CSV로 다운로드. 없으면 404 |
+
+```json
+{"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01"],"methods":["A4","A2"],"mode":"FIXED","provider":"GMS","estimatedCost":0}
+```
+
+- `FIXED`는 미리 작성한 응답을 검증합니다. `LIVE`는 활성화된 제공자만 사용합니다. 실모델 견적은 기획 10.2의 토큰 가정으로 계산합니다. 시나리오마다 선택한 방식의 `estimates`를 더하고 A4 또는 A2가 있으면 INTERPRET를 한 번 더합니다. G1은 한 묶음 가정이어서 여러 묶음이면 늘어납니다. 실제 상한 검사는 각 요청의 입력 크기와 최대 출력으로 예약하며 사용량 미확인 시 유지합니다.
+- 선택·제공자·견적 오류는 400, 다른 실행 중이면 409입니다. 중단 사유와 미실행 행을 보존합니다. 이미 접수된 ID는 같은 실행을 반환합니다. 실행이 끊기면 완료 행은 유지하고 진행 중이던 비용은 장부에서 복원하며 자동 재결제하지 않습니다.
+- 웹과 CLI는 같은 DB와 지속되는 `eval/` 디렉터리를 사용해야 합니다. `benchmark.directory`로 경로를 지정할 수 있습니다. 단일 공유 파일 시스템에서 쓰기 잠금과 원자적 교체가 필요합니다. 실행 이력 `.runs/`는 로컬 보존 대상이며 Git에서 제외합니다. 파일을 삭제하거나 새로 복제한 환경은 기존 이력이 화면에 자동으로 나타나지 않습니다.
+
+### CLI와 재현
+
+JDK 21과 개발 DB를 준비하고 Backend 루트에서 실행합니다. 저장소 밖에서 패키지를 실행하면 빌드에 사용한 40자리 `GIT_COMMIT`을 제공합니다.
+아래 예시는 GMS 설정에서 고정 응답만 사용합니다. 실제 호출은 화면 또는 별도 명령에서 명시적으로 시작합니다.
+
+```powershell
+.\mvnw.cmd clean verify
+$jar = (Get-ChildItem target/*.jar | Select-Object -First 1).FullName
+$run = [guid]::NewGuid()
+$cli = @('-jar', $jar, '--spring.main.web-application-type=none')
+$selection = @("--run-id=$run", '--scenarios=dev01,dev02,dev03', '--methods=G0,G1,A0,A1,A4,A2', '--provider=GMS')
+java @cli --benchmark=quote --mode=LIVE @selection
+java @cli --benchmark=run --mode=FIXED @selection
+java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" '--scenarios=dev01,dev02,dev03' '--methods=G0,A0,A2' --provider=GMS
+```
+
+- `quote`는 모델을 부르지 않습니다. `run`의 `LIVE`는 새 UUID를 사용해야 합니다. DEV는 1회입니다. A4가 공유 해석을 저장한 뒤 계획을 호출합니다. A2 단독 실행도 해석을 한 번 생성합니다. A1과 A4의 계획은 보정 없이 검사합니다. A0와 G0는 모델을 쓰지 않습니다.
+- `eval/interpretations/{실행 ID}/{시나리오}-1.json`에는 검증된 조건과 원본 입력·해석 해시를 둡니다. 재생은 원본 DEV CSV에서 실행 ID와 해당 시나리오의 실행 여부를 검사합니다. A2는 해석 파일도 필요합니다. G0와 A0는 고정 입력을 사용합니다. 기존 CSV의 실행 ID로 새 실행을 만들 수 없습니다. 재생에서도 Langfuse가 활성화되어 있으면 새 단계와 점수를 전송합니다.
+- `eval/results/{실행 ID}.csv`의 빈 지표는 적용 대상이 아니거나 분모·표본이 부족한 경우입니다. `COMPLETED`는 채점 완료를 나타내며 강한 위반은 `feasible`과 `violation_*`에서 봅니다. `CONFLICT`는 실행 불가능으로 세며 호출 실패와 미실행은 별도 집계합니다. `phases`는 용도, 입력·출력 토큰, 장부액, 지연 ms, 상태, 프롬프트 해시 순입니다. 공유 해석은 실제 요청 행에만 비용을 더하고 `interpretation_trace_id`로 연결합니다.
+- `summary_*`는 같은 방식의 분자·분모 합계로 계산한 비율과 실행 상태별 건수입니다. 품질은 측정값이 남은 실패 행도 포함합니다. 총액에 실패·미정산 예약을 포함하고 평균 단가는 완료 행에서 구합니다. p50·p95는 완료 2건부터 최근접 순위를 사용하며 계획 단계 지연도 따로 계산합니다. 같은 시나리오의 차이를 2,000회 복원 추출한 95% 구간이 0을 포함하면 차이 확인 안 됨으로 읽습니다. 표본 1개에는 구간이 없습니다.
+- 점수 전송 실패 시에도 CSV가 남습니다. `java @cli --benchmark=resend "--run-id=$run"`은 실패한 행의 점수를 동일 ID로 재전송하고, 상세 링크만 누락된 경우 링크만 다시 조회합니다. `SENT`는 요청 성공입니다. Python 3.11에서 `python eval/verify_cloud.py $run`으로 실제 단계·점수를 재조회합니다. `--trace`로 일부만 다시 조회할 수 있습니다. 마지막 숫자 목록은 장부 지연에서 Cloud 생성 시간을 뺀 ms입니다. 장부에는 검증 시간이 포함됩니다.
+
+### DEV 파일럿 연동 점검
+
+2026-12-22에 `4cf55a5`에서 dev01·02·03을 한 번씩 시도했습니다. 정답·프롬프트 검수 전이며 방식별 우위나 최종 성능을 판정하지 않습니다.
+
+- [고정 응답](eval/results/f6b4624d-9c3c-49b8-8d84-a6ed0e583b5b.csv)에서 18개를 채점하고 Cloud 단계 72개와 점수 150개를 확인했습니다.
+- [GMS 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 18개 중 15개 채점 완료, 1개 실패, 2개 미실행입니다. dev03 A1이 근거에 없는 체류시간과 시간대를 제안했습니다. 근거 탈락률 2/9가 5%를 넘어 해당 행을 실패로 기록하고 A4·A2 전에 중단했습니다. Cloud에서 16개 트레이스의 67단계와 점수 142개를 재조회했습니다. 점수 이름과 값이 CSV와 일치했습니다.
+- [무료 재생](eval/results/2dcda7f5-e865-44cb-b348-fd1c85c0dc32.csv)은 [저장한 해석](eval/interpretations/1b898e63-e31f-45b0-947f-5730b48f32f9)이 있는 dev01·02의 G0·A0·A2만 실행했습니다. 정리 지표와 일정 해시가 원본과 일치했습니다. Cloud의 20단계와 점수 46개도 대조했습니다.
+- 초기 연동용 고정 응답 [A0](eval/results/f9a239dc-0a4a-4913-93cc-06384bba4e2e.csv)와 [A0·A2](eval/results/41c5a6ba-8ed5-4d62-bacf-0a1ec00b5f6d.csv)는 구현 도중의 기록입니다. 후자의 해석에는 무결성 확인용 해시가 없어 재생 시 위 고정 응답 실행을 사용합니다.
+
+| GMS gpt-4o-mini | 호출 | 입력 토큰 | 출력 토큰 | 추정 크레딧 |
+| --- | --- | --- | --- | --- |
+| G1 정리 | 4 | 5,151 | 606 | 11.3625 |
+| A1 해석과 계획 | 3 | 6,942 | 1,153 | 17.331 |
+| A4·A2 공유 해석 | 2 | 2,121 | 144 | 4.0455 |
+| A4 계획 | 2 | 2,879 | 447 | 7.0005 |
+| 파일럿 합계 | 11 | 17,093 | 2,350 | 39.7395 |
+
+모델 응답의 토큰 수와 기획 단가로 추정한 금액입니다. G0·A0 및 해석을 재사용한 A2의 추가 호출은 0건입니다. 실패 행에 청구될 수 있는 6.96도 포함했습니다. 유료 후속 평가는 진행하지 않았습니다.
+
+## 이전 일정 고정 응답 검사 (F17)
 
 JDK 21에서 이 저장소 루트의 PowerShell로 실행합니다. [고정 응답 예시](eval/datasets/plan-smoke.json)는 팀이 만든 두 여행으로 구성됩니다. A0는 카테고리 기본값으로 계산하고 A2는 미리 적어 둔 모델 응답을 실제 조건 검증기에 통과시킨 뒤 계산합니다. 두 방식 모두 Timefold와 독립 채점기를 사용합니다. GMS·OpenAI 호출과 운영 DB 접속은 없습니다. 일반 `clean verify`는 결과 파일을 만들지 않습니다.
 

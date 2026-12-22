@@ -1,0 +1,27 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"DAY_PIN","cardId":1,"params":{"day":1},"sourceSpan":"첫날"},
+    {"type":"DAY_PIN","cardId":1,"params":{"day":2},"sourceSpan":"둘째 날"},
+    {"type":"DURATION","cardId":2,"params":{"minutes":30},"sourceSpan":"30분"},
+    {"type":"MUST_VISIT","cardId":3,"params":{},"sourceSpan":"꼭"},
+    {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"LUNCH"},"sourceSpan":"점심 먹자"}
+  ],
+  "exclusions": {"5":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"동부","theme":"자연·풍경"},
+    "2": {"region":"동부","theme":"문화·역사"},
+    "3": {"region":"동부","theme":"맛집"},
+    "4": {"region":"동부","theme":"카페·디저트"},
+    "5": {"region":"동부","theme":"자연·풍경"},
+    "6": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "7": {"region":"UNCLASSIFIED","theme":"카페·디저트"},
+    "8": {"region":"서부","theme":"숙박"},
+    "9": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "10": {"region":"남부","theme":"체험·액티비티"},
+    "11": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "12": {"region":"UNCLASSIFIED","theme":"쇼핑"},
+    "13": {"region":"UNCLASSIFIED","theme":"체험·액티비티"},
+    "14": {"region":"동부","theme":"숙박"}
+  }
+}

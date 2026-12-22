@@ -6,6 +6,8 @@ import java.util.Base64;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.langfuse.client.LangfuseClient;
+import com.travelcanvas.backend.model.service.benchmark.BenchmarkScores;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
@@ -25,6 +27,16 @@ class AiTracingConfig {
     private static final String DEFAULT_BASE = "https://cloud.langfuse.com";
     private static final Set<String> CLOUD_HOSTS = Set.of(DEFAULT_BASE, "https://us.cloud.langfuse.com",
             "https://jp.cloud.langfuse.com", "https://hipaa.cloud.langfuse.com");
+
+    @Bean
+    BenchmarkScores benchmarkScores(Environment env) {
+        var settings = new Settings(env::getProperty);
+        var client = !env.matchesProfiles("test-db") && settings.enabled()
+                ? LangfuseClient.builder().url(settings.base).credentials(settings.publicKey, settings.secretKey)
+                        .timeout(4).maxRetries(0).build()
+                : null;
+        return new BenchmarkScores(client, settings.base);
+    }
 
     /** 키가 없거나 테스트 중이면 전송기를 생성하지 않는다. 인증 정보는 지정된 클라우드로만 보낸다. */
     @Bean

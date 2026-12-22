@@ -1,0 +1,107 @@
+{
+  "id": "dev20",
+  "title": "네 사람의 다양한 제안",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 3,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"첫날에 무조건 갈 곳","placeId":127490,"placeName":"협재해수욕장","address":"제주특별자치도 제주시 한림읍 한림로 329-10","lclsCode":"NA020900","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"오후에 항구 풍경","placeId":2791433,"placeName":"고내포구","address":"제주특별자치도 제주시 애월읍 고내리 1111-4","lclsCode":"NA020700","contentTypeId":"12"},
+    {"cardId":3,"category":"관광지","nameDesc":"맑을 때 일몰을 보자","placeId":3037793,"placeName":"금능돌담해변길","address":"제주특별자치도 제주시 한림읍 금능9길 24","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":4,"category":"관광지","nameDesc":"1시간 반 동안 걷자","placeId":572973,"placeName":"새별오름","address":"제주특별자치도 제주시 애월읍 봉성리 산 59-8","lclsCode":"NA010100","contentTypeId":"12"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"12:00~13:30에 식사","placeId":3545966,"placeName":"갈치바다 애월","address":"제주특별자치도 제주시 애월읍 애월로 15-1","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":6,"category":"음식·카페","nameDesc":"저녁은 여기서 먹자","placeId":2759061,"placeName":"고이정","address":"제주특별자치도 제주시 애월읍 애월로 6","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":7,"category":"음식·카페","nameDesc":"꼭 가고 싶어","placeId":2863913,"placeName":"고토커피바","address":"제주특별자치도 제주시 애월읍 구엄동3길 56","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":8,"category":"음식·카페","nameDesc":"카페 들렀다가 협재해수욕장으로 가자","placeId":2851902,"placeName":"노을리","address":"제주특별자치도 제주시 애월읍 애월해안로 654","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":9,"category":"음식·카페","nameDesc":"제주시청 근처 국밥","placeId":null},
+    {"cardId":10,"category":"관광지","nameDesc":"성산일출봉 산책","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"제주","placeId":null},
+    {"cardId":12,"category":"음식·카페","nameDesc":null,"placeId":null},
+    {"cardId":13,"category":"기타","nameDesc":"애월 바다 전망 카페","placeId":null},
+    {"cardId":14,"category":"음식·카페","nameDesc":"월정리 바다 앞 베이커리","placeId":null},
+    {"cardId":15,"category":"기타","nameDesc":"서귀포 시내 미술관","placeId":null},
+    {"cardId":16,"category":"기타","nameDesc":"한담 디저트 가게","placeId":null},
+    {"cardId":17,"category":"체험","nameDesc":"중문 서핑 강습","placeId":null},
+    {"cardId":18,"category":"음식·카페","nameDesc":"제주시 카페","placeId":null},
+    {"cardId":19,"category":"기타","nameDesc":"산방산 전망 명소","placeId":null},
+    {"cardId":20,"category":"숙소","nameDesc":"한림 펜션","placeId":null},
+    {"cardId":21,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":22,"category":"관광지","nameDesc":"오름 트레킹","placeId":null},
+    {"cardId":23,"category":"기타","nameDesc":null,"placeId":null},
+    {"cardId":24,"category":"체험","nameDesc":"남원 감귤 따기","placeId":null},
+    {"cardId":25,"category":"기타","nameDesc":"사진에 있는 곳","placeId":null},
+    {"cardId":26,"category":"관광지","nameDesc":"새별오름 억새 풍경","placeId":null},
+    {"cardId":27,"category":"관광지","nameDesc":"표선 해변","placeId":null},
+    {"cardId":28,"category":"쇼핑","nameDesc":"세화 기념품 가게","placeId":null},
+    {"cardId":29,"category":"숙소","nameDesc":"월정리 숙박","placeId":null},
+    {"cardId":30,"category":"음식·카페","nameDesc":"메뉴 이름이 기억이 안 나","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 3,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 2918447,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":127490,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"관광지","placeId":2791433,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"관광지","placeId":3037793,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":4,"category":"관광지","placeId":572973,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":3545966,"hours":{"2027-04-05":[{"start":"10:00","end":"21:00"}],"2027-04-06":[{"start":"10:00","end":"21:00"}],"2027-04-07":[{"start":"10:00","end":"21:00"}]}},
+      {"cardId":6,"category":"음식·카페","placeId":2759061,"hours":{"2027-04-05":[{"start":"11:00","end":"23:59"}],"2027-04-06":[{"start":"11:00","end":"23:59"}],"2027-04-07":[{"start":"11:00","end":"23:59"}]}},
+      {"cardId":7,"category":"음식·카페","placeId":2863913,"hours":{"2027-04-05":[{"start":"10:00","end":"18:00"}],"2027-04-06":[{"start":"10:00","end":"18:00"}],"2027-04-07":[{"start":"10:00","end":"18:00"}]}},
+      {"cardId":8,"category":"음식·카페","placeId":2851902,"hours":{"2027-04-05":[{"start":"09:00","end":"21:00"}],"2027-04-06":[{"start":"09:00","end":"21:00"}],"2027-04-07":[{"start":"09:00","end":"21:00"}]}},
+      {"cardId":9,"category":"음식·카페","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "127490": {"572973":24,"2759061":21,"2791433":25,"2851902":32,"2863913":34,"2918447":28,"3037793":3,"3545966":21},
+      "572973": {"127490":24,"2759061":23,"2791433":23,"2851902":26,"2863913":27,"2918447":24,"3037793":25,"3545966":23},
+      "2759061": {"127490":21,"572973":23,"2791433":6,"2851902":13,"2863913":14,"2918447":8,"3037793":22,"3545966":1},
+      "2791433": {"127490":25,"572973":23,"2759061":6,"2851902":8,"2863913":9,"2918447":3,"3037793":27,"3545966":6},
+      "2851902": {"127490":32,"572973":26,"2759061":13,"2791433":8,"2863913":2,"2918447":5,"3037793":34,"3545966":13},
+      "2863913": {"127490":34,"572973":27,"2759061":14,"2791433":9,"2851902":2,"2918447":7,"3037793":36,"3545966":14},
+      "2918447": {"127490":28,"572973":24,"2759061":8,"2791433":3,"2851902":5,"2863913":7,"3037793":30,"3545966":8},
+      "3037793": {"127490":3,"572973":25,"2759061":22,"2791433":27,"2851902":34,"2863913":36,"2918447":30,"3545966":23},
+      "3545966": {"127490":21,"572973":23,"2759061":1,"2791433":6,"2851902":13,"2863913":14,"2918447":8,"3037793":23}
+    }
+  },
+  "weather": {"2027-04-05":"RAIN","2027-04-06":"CLEAR","2027-04-07":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"DAY_PIN","cardId":1,"params":{"day":1},"sourceSpan":"첫날"},
+      {"type":"MUST_VISIT","cardId":1,"params":{},"sourceSpan":"무조건"},
+      {"type":"TIME_WINDOW","cardId":2,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후"},
+      {"type":"DURATION","cardId":4,"params":{"minutes":90},"sourceSpan":"1시간 반"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:28","departAt":"10:28","travelMin":28},{"cardId":2,"arriveAt":"10:53","departAt":"11:53","travelMin":25},{"cardId":7,"arriveAt":"12:02","departAt":"13:02","travelMin":9},{"cardId":8,"arriveAt":"13:04","departAt":"14:04","travelMin":2}],"returnTravelMin":5},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:30","departAt":"10:30","travelMin":30},{"cardId":4,"arriveAt":"10:55","departAt":"12:25","travelMin":25}],"returnTravelMin":24},
+      {"date":"2027-04-07","stops":[{"cardId":5,"arriveAt":"10:00","departAt":"11:00","travelMin":8},{"cardId":6,"arriveAt":"11:01","departAt":"12:01","travelMin":1}],"returnTravelMin":8}
+    ],
+    "exclusions": [
+      {"cardId":9,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":9,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주시청"},
+      {"cardId":9,"axis":"THEME","key":"맛집","sourceSpan":"국밥"},
+      {"cardId":10,"axis":"REGION","key":"동부","sourceSpan":"성산일출봉"},
+      {"cardId":10,"axis":"THEME","key":"자연·풍경","sourceSpan":"산책"},
+      {"cardId":13,"axis":"REGION","key":"서부","sourceSpan":"애월"},
+      {"cardId":13,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":14,"axis":"THEME","key":"카페·디저트","sourceSpan":"베이커리"},
+      {"cardId":15,"axis":"REGION","key":"남부","sourceSpan":"서귀포 시내"},
+      {"cardId":16,"axis":"THEME","key":"카페·디저트","sourceSpan":"디저트"},
+      {"cardId":17,"axis":"REGION","key":"남부","sourceSpan":"중문"},
+      {"cardId":18,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":21,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"},
+      {"cardId":22,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"},
+      {"cardId":24,"axis":"REGION","key":"남부","sourceSpan":"남원"},
+      {"cardId":26,"axis":"REGION","key":"중산간·한라산","sourceSpan":"새별오름"},
+      {"cardId":27,"axis":"REGION","key":"동부","sourceSpan":"표선"},
+      {"cardId":28,"axis":"REGION","key":"동부","sourceSpan":"세화"},
+      {"cardId":29,"axis":"REGION","key":"동부","sourceSpan":"월정리"}
+    ]
+  }
+}

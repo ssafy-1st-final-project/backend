@@ -47,7 +47,7 @@ record EvaluationVersion(String commit, boolean dirty, String standardsHash, Str
                 project.resolve("pom.xml"), main.resolve("constraint"), main.resolve("planner"),
                 main.resolve("itinerary/VisitRuleMapper.java"), main.resolve("eval/PlanScorer.java"),
                 test.resolve("constraint/FixedInterpretation.java"), test.resolve("eval/PlanScenario.java"),
-                test.resolve("eval/PlanEvaluationRunner.java"), test.resolve("eval/ConditionSatisfaction.java"),
+                test.resolve("eval/PlanEvaluationRunner.java"), main.resolve("eval/ConditionSatisfaction.java"),
                 test.resolve("eval/PlanEvaluationCsv.java"));
     }
 

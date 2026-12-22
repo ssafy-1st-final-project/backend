@@ -1,0 +1,83 @@
+{
+  "id": "dev03",
+  "title": "애월에서 협재까지",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 4,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"첫날 오전에 해변에서 놀자","placeId":127490,"placeName":"협재해수욕장","address":"제주특별자치도 제주시 한림읍 한림로 329-10","lclsCode":"NA020900","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"여기는 꼭 가야지","placeId":3037793,"placeName":"금능돌담해변길","address":"제주특별자치도 제주시 한림읍 금능9길 24","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"저녁 식사로 갈치 먹기","placeId":3545966,"placeName":"갈치바다 애월","address":"제주특별자치도 제주시 애월읍 애월로 15-1","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"카페에서 45분 쉬자","placeId":2863913,"placeName":"고토커피바","address":"제주특별자치도 제주시 애월읍 구엄동3길 56","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":5,"category":"관광지","nameDesc":"고내포구","placeId":2791433,"placeName":"고내포구","address":"제주특별자치도 제주시 애월읍 고내리 1111-4","lclsCode":"NA020700","contentTypeId":"12"},
+    {"cardId":6,"category":"관광지","nameDesc":"협재 해변 산책","placeId":null},
+    {"cardId":7,"category":"기타","nameDesc":"한담 디저트 가게","placeId":null},
+    {"cardId":8,"category":"관광지","nameDesc":"금능 바다 풍경","placeId":null},
+    {"cardId":9,"category":"기타","nameDesc":"카멜리아힐 꽃 산책","placeId":null},
+    {"cardId":10,"category":"관광지","nameDesc":"사려니숲길 트레킹","placeId":null},
+    {"cardId":11,"category":"체험","nameDesc":"중문 서핑 강습","placeId":null},
+    {"cardId":12,"category":"음식·카페","nameDesc":"제주시 카페","placeId":null},
+    {"cardId":13,"category":"기타","nameDesc":"산방산 전망 명소","placeId":null},
+    {"cardId":14,"category":"음식·카페","nameDesc":"흑돼지 식당","placeId":null},
+    {"cardId":15,"category":"숙소","nameDesc":"한림 펜션","placeId":null},
+    {"cardId":16,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":17,"category":"관광지","nameDesc":"오름 트레킹","placeId":null},
+    {"cardId":18,"category":"기타","nameDesc":null,"placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 3,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 1894633,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":127490,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"관광지","placeId":3037793,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":3545966,"hours":{"2027-04-05":[{"start":"10:00","end":"21:00"}],"2027-04-06":[{"start":"10:00","end":"21:00"}],"2027-04-07":[{"start":"10:00","end":"21:00"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2863913,"hours":{"2027-04-05":[{"start":"10:00","end":"18:00"}],"2027-04-06":[{"start":"10:00","end":"18:00"}],"2027-04-07":[{"start":"10:00","end":"18:00"}]}},
+      {"cardId":5,"category":"관광지","placeId":2791433,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":6,"category":"관광지","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "127490": {"1894633":1,"2791433":25,"2863913":34,"3037793":3,"3545966":21},
+      "1894633": {"127490":1,"2791433":25,"2863913":34,"3037793":3,"3545966":21},
+      "2791433": {"127490":25,"1894633":25,"2863913":9,"3037793":27,"3545966":6},
+      "2863913": {"127490":34,"1894633":34,"2791433":9,"3037793":36,"3545966":14},
+      "3037793": {"127490":3,"1894633":3,"2791433":27,"2863913":36,"3545966":23},
+      "3545966": {"127490":21,"1894633":21,"2791433":6,"2863913":14,"3037793":23}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"CLEAR","2027-04-07":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"DAY_PIN","cardId":1,"params":{"day":1},"sourceSpan":"첫날"},
+      {"type":"TIME_WINDOW","cardId":1,"params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전"},
+      {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"꼭"},
+      {"type":"DURATION","cardId":4,"params":{"minutes":45},"sourceSpan":"45분"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:01","departAt":"10:01","travelMin":1},{"cardId":2,"arriveAt":"10:04","departAt":"11:04","travelMin":3}],"returnTravelMin":3},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"10:00","departAt":"11:00","travelMin":21},{"cardId":4,"arriveAt":"11:14","departAt":"11:59","travelMin":14}],"returnTravelMin":34},
+      {"date":"2027-04-07","stops":[{"cardId":5,"arriveAt":"09:25","departAt":"10:25","travelMin":25}],"returnTravelMin":25}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"서부","sourceSpan":"협재"},
+      {"cardId":6,"axis":"THEME","key":"자연·풍경","sourceSpan":"해변"},
+      {"cardId":7,"axis":"THEME","key":"카페·디저트","sourceSpan":"디저트"},
+      {"cardId":8,"axis":"REGION","key":"서부","sourceSpan":"금능"},
+      {"cardId":9,"axis":"REGION","key":"서부","sourceSpan":"카멜리아힐"},
+      {"cardId":10,"axis":"REGION","key":"중산간·한라산","sourceSpan":"사려니숲길"},
+      {"cardId":10,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"},
+      {"cardId":11,"axis":"REGION","key":"남부","sourceSpan":"중문"},
+      {"cardId":12,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":14,"axis":"THEME","key":"맛집","sourceSpan":"식당"},
+      {"cardId":16,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"},
+      {"cardId":17,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"}
+    ]
+  }
+}

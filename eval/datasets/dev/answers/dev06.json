@@ -1,0 +1,28 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑아야"},
+    {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 먹으러"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"15:00","end":"17:00"},"sourceSpan":"15:00~17:00"},
+    {"type":"UNSUPPORTED","cardId":4,"params":{},"sourceSpan":"두 시간은 괜찮을까?"},
+    {"type":"MUST_VISIT","cardId":5,"params":{},"sourceSpan":"여긴 꼭"}
+  ],
+  "exclusions": {"1":"WEATHER_MISMATCH","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"동부","theme":"자연·풍경"},
+    "2": {"region":"동부","theme":"맛집"},
+    "3": {"region":"동부","theme":"카페·디저트"},
+    "4": {"region":"동부","theme":"카페·디저트"},
+    "5": {"region":"동부","theme":"카페·디저트"},
+    "6": {"region":"UNCLASSIFIED","theme":"맛집"},
+    "7": {"region":"동부","theme":"카페·디저트"},
+    "8": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "9": {"region":"UNCLASSIFIED","theme":"카페·디저트"},
+    "10": {"region":"서부","theme":"숙박"},
+    "11": {"region":"동부","theme":"문화·역사"},
+    "12": {"region":"동부","theme":"쇼핑"},
+    "13": {"region":"동부","theme":"카페·디저트"},
+    "14": {"region":"동부","theme":"숙박"},
+    "15": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"}
+  }
+}

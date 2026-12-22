@@ -1,0 +1,86 @@
+{
+  "id": "dev16",
+  "title": "시장 간식과 아침 식사",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 2,
+  "cards": [
+    {"cardId":1,"category":"음식·카페","nameDesc":"아침에 여기서 먹으면 좋겠어","placeId":2837181,"placeName":"가시어멍김밥","address":"제주특별자치도 제주시 월랑로 36","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":2,"category":"음식·카페","nameDesc":"첫날은 국수","placeId":4083815,"placeName":"고국수","address":"제주특별자치도 제주시 용문로14길 4 (용담이동)","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"커피 한 잔에 30분","placeId":2852457,"placeName":"ABC 에이팩토리베이커리카페","address":"제주특별자치도 제주시 관덕로7길 39 (삼도이동)","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":4,"category":"관광지","nameDesc":"꼭 가야지","placeId":3080144,"placeName":"김경숙해바라기농장","address":"제주특별자치도 제주시 번영로 854-1 (회천동)","lclsCode":"NA050100","contentTypeId":"12"},
+    {"cardId":5,"category":"관광지","nameDesc":"비 내릴 때만 사진을 찍자","placeId":1884521,"placeName":"가새기오름","address":"제주특별자치도 제주시 오라삼동","lclsCode":"NA010100","contentTypeId":"12"},
+    {"cardId":6,"category":"관광지","nameDesc":null,"placeId":null},
+    {"cardId":7,"category":"쇼핑","nameDesc":"매일올레시장에서 장보기","placeId":null},
+    {"cardId":8,"category":"관광지","nameDesc":"협재 해변 산책","placeId":null},
+    {"cardId":9,"category":"체험","nameDesc":"중문 서핑 강습","placeId":null},
+    {"cardId":10,"category":"음식·카페","nameDesc":"제주시 카페","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"산방산 전망 명소","placeId":null},
+    {"cardId":12,"category":"음식·카페","nameDesc":"흑돼지 식당","placeId":null},
+    {"cardId":13,"category":"숙소","nameDesc":"한림 펜션","placeId":null},
+    {"cardId":14,"category":"기타","nameDesc":"모슬포 전통시장","placeId":null},
+    {"cardId":15,"category":"관광지","nameDesc":"오름 트레킹","placeId":null},
+    {"cardId":16,"category":"기타","nameDesc":null,"placeId":null},
+    {"cardId":17,"category":"음식·카페","nameDesc":"위미 전망 좋은 식당","placeId":null},
+    {"cardId":18,"category":"체험","nameDesc":"남원 감귤 따기","placeId":null},
+    {"cardId":19,"category":"기타","nameDesc":"쇠소깍 카약 체험","placeId":null},
+    {"cardId":20,"category":"숙소","nameDesc":"중문관광단지 호텔","placeId":null},
+    {"cardId":21,"category":"관광지","nameDesc":"어리목 등산","placeId":null},
+    {"cardId":22,"category":"쇼핑","nameDesc":null,"placeId":null},
+    {"cardId":23,"category":"관광지","nameDesc":"성읍민속마을 역사 체험관 전시","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 3,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 2046954,
+    "candidates": [
+      {"cardId":1,"category":"음식·카페","placeId":2837181,"hours":{"2027-04-05":[{"start":"07:00","end":"20:00"}],"2027-04-06":[{"start":"07:00","end":"20:00"}],"2027-04-07":[{"start":"07:00","end":"20:00"}]}},
+      {"cardId":2,"category":"음식·카페","placeId":4083815,"hours":{"2027-04-05":[{"start":"09:00","end":"15:30"},{"start":"17:00","end":"20:30"}],"2027-04-06":[{"start":"09:00","end":"15:30"},{"start":"17:00","end":"20:30"}],"2027-04-07":[{"start":"09:00","end":"15:30"},{"start":"17:00","end":"20:30"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":2852457,"hours":{"2027-04-05":[{"start":"08:00","end":"16:00"}],"2027-04-06":[],"2027-04-07":[]}},
+      {"cardId":4,"category":"관광지","placeId":3080144,"hours":{"2027-04-05":[{"start":"09:00","end":"19:00"}],"2027-04-06":[{"start":"09:00","end":"19:00"}],"2027-04-07":[{"start":"09:00","end":"19:00"}]}},
+      {"cardId":5,"category":"관광지","placeId":1884521,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":6,"category":"관광지","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "1884521": {"2046954":4,"2837181":6,"2852457":8,"3080144":24,"4083815":4},
+      "2046954": {"1884521":4,"2837181":2,"2852457":10,"3080144":27,"4083815":6},
+      "2837181": {"1884521":6,"2046954":2,"2852457":11,"3080144":29,"4083815":8},
+      "2852457": {"1884521":8,"2046954":10,"2837181":11,"3080144":22,"4083815":4},
+      "3080144": {"1884521":24,"2046954":27,"2837181":29,"2852457":22,"4083815":24},
+      "4083815": {"1884521":4,"2046954":6,"2837181":8,"2852457":4,"3080144":24}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN","2027-04-07":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침에 여기서 먹으면"},
+      {"type":"DURATION","cardId":3,"params":{"minutes":30},"sourceSpan":"30분"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:02","departAt":"10:02","travelMin":2},{"cardId":2,"arriveAt":"10:10","departAt":"11:10","travelMin":8},{"cardId":3,"arriveAt":"11:14","departAt":"11:44","travelMin":4}],"returnTravelMin":10},
+      {"date":"2027-04-06","stops":[{"cardId":4,"arriveAt":"09:27","departAt":"10:27","travelMin":27}],"returnTravelMin":27},
+      {"date":"2027-04-07","stops":[{"cardId":5,"arriveAt":"09:04","departAt":"10:04","travelMin":4}],"returnTravelMin":4}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":7,"axis":"REGION","key":"남부","sourceSpan":"매일올레시장"},
+      {"cardId":8,"axis":"REGION","key":"서부","sourceSpan":"협재"},
+      {"cardId":8,"axis":"THEME","key":"자연·풍경","sourceSpan":"해변"},
+      {"cardId":9,"axis":"REGION","key":"남부","sourceSpan":"중문"},
+      {"cardId":10,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":12,"axis":"THEME","key":"맛집","sourceSpan":"식당"},
+      {"cardId":14,"axis":"THEME","key":"쇼핑","sourceSpan":"전통시장"},
+      {"cardId":15,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"},
+      {"cardId":18,"axis":"REGION","key":"남부","sourceSpan":"남원"},
+      {"cardId":20,"axis":"REGION","key":"남부","sourceSpan":"중문관광단지"},
+      {"cardId":21,"axis":"REGION","key":"중산간·한라산","sourceSpan":"어리목"},
+      {"cardId":23,"axis":"REGION","key":"동부","sourceSpan":"성읍민속마을"}
+    ]
+  }
+}

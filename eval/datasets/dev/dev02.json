@@ -1,0 +1,70 @@
+{
+  "id": "dev02",
+  "title": "성산 일출 뒤 해안 산책",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 3,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"섭지코지는 맑은 날에만","placeId":127813,"placeName":"섭지코지","address":"제주특별자치도 서귀포시 성산읍 섭지코지로 262","lclsCode":"NA020800","contentTypeId":"12"},
+    {"cardId":2,"category":"관광지","nameDesc":"광치기해변 산책하고 가시아방국수로 이동","placeId":2564158,"placeName":"광치기해변","address":"제주특별자치도 서귀포시 성산읍 고성리","lclsCode":"NA020900","contentTypeId":"12"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"국수는 점심 식사로","placeId":2791481,"placeName":"가시아방국수","address":"제주특별자치도 서귀포시 성산읍 섭지코지로 10","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"시간 되면 커피 마시기","placeId":2755445,"placeName":"드르쿰다 성산점","address":"제주특별자치도 서귀포시 성산읍 섭지코지로25번길 64","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":5,"category":"기타","nameDesc":"서귀포 맛집","placeId":null},
+    {"cardId":6,"category":"체험","nameDesc":"우도에서 스노클링","placeId":null},
+    {"cardId":7,"category":"관광지","nameDesc":"한라산 등산","placeId":null},
+    {"cardId":8,"category":"음식·카페","nameDesc":"월정리 바다 앞 베이커리","placeId":null},
+    {"cardId":9,"category":"기타","nameDesc":"서귀포 시내 미술관","placeId":null},
+    {"cardId":10,"category":"관광지","nameDesc":null,"placeId":null},
+    {"cardId":11,"category":"숙소","nameDesc":"제주공항 주변 호텔","placeId":null},
+    {"cardId":12,"category":"쇼핑","nameDesc":"매일올레시장에서 장보기","placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 2629791,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":127813,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"관광지","placeId":2564158,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":2791481,"hours":{"2027-04-05":[{"start":"09:40","end":"20:30"}],"2027-04-06":[{"start":"09:40","end":"20:30"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2755445,"hours":{"2027-04-05":[{"start":"10:00","end":"16:00"}],"2027-04-06":[{"start":"10:00","end":"16:00"}]}},
+      {"cardId":5,"category":"기타","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "127813": {"2564158":7,"2629791":13,"2755445":6,"2791481":5},
+      "2564158": {"127813":7,"2629791":7,"2755445":2,"2791481":4},
+      "2629791": {"127813":13,"2564158":7,"2755445":8,"2791481":9},
+      "2755445": {"127813":6,"2564158":2,"2629791":8,"2791481":2},
+      "2791481": {"127813":5,"2564158":4,"2629791":9,"2755445":2}
+    }
+  },
+  "weather": {"2027-04-05":"RAIN","2027-04-06":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑은 날"},
+      {"type":"ORDER","cardId":2,"params":{"afterCardId":3},"sourceSpan":"산책하고 가시아방국수로 이동"},
+      {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:13","departAt":"10:13","travelMin":13},{"cardId":2,"arriveAt":"10:20","departAt":"11:20","travelMin":7}],"returnTravelMin":7},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:40","departAt":"10:40","travelMin":9},{"cardId":4,"arriveAt":"10:42","departAt":"11:42","travelMin":2}],"returnTravelMin":8}
+    ],
+    "exclusions": [
+      {"cardId":5,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":5,"axis":"REGION","key":"남부","sourceSpan":"서귀포"},
+      {"cardId":5,"axis":"THEME","key":"맛집","sourceSpan":"맛집"},
+      {"cardId":6,"axis":"REGION","key":"동부","sourceSpan":"우도"},
+      {"cardId":7,"axis":"REGION","key":"중산간·한라산","sourceSpan":"한라산"},
+      {"cardId":7,"axis":"THEME","key":"자연·풍경","sourceSpan":"등산"},
+      {"cardId":8,"axis":"THEME","key":"카페·디저트","sourceSpan":"베이커리"},
+      {"cardId":9,"axis":"REGION","key":"남부","sourceSpan":"서귀포 시내"},
+      {"cardId":11,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주공항"},
+      {"cardId":12,"axis":"REGION","key":"남부","sourceSpan":"매일올레시장"}
+    ]
+  }
+}

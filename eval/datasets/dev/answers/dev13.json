@@ -1,0 +1,27 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"꼭"},
+    {"type":"AVOID","cardId":3,"params":{},"sourceSpan":"가지 말자"},
+    {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁은 이 식당에서 먹자"},
+    {"type":"ORDER","cardId":5,"params":{"afterCardId":6},"sourceSpan":"커피 마시고 고내포구로"},
+    {"type":"DURATION","cardId":6,"params":{"minutes":30},"sourceSpan":"0.5시간"}
+  ],
+  "exclusions": {"3":"USER_AVOID","7":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"서부","theme":"자연·풍경"},
+    "2": {"region":"서부","theme":"자연·풍경"},
+    "3": {"region":"서부","theme":"문화·역사"},
+    "4": {"region":"서부","theme":"맛집"},
+    "5": {"region":"서부","theme":"카페·디저트"},
+    "6": {"region":"서부","theme":"자연·풍경"},
+    "7": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "8": {"region":"제주시 도심·공항","theme":"숙박"},
+    "9": {"region":"서부","theme":"자연·풍경"},
+    "10": {"region":"서부","theme":"자연·풍경"},
+    "11": {"region":"서부","theme":"쇼핑"},
+    "12": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "13": {"region":"남부","theme":"숙박"},
+    "14": {"region":"동부","theme":"문화·역사"}
+  }
+}

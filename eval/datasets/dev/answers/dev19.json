@@ -1,0 +1,32 @@
+{
+  "status": "DRAFT",
+  "constraints": [
+    {"type":"TIME_WINDOW","cardId":1,"params":{"start":"10:00","end":"10:30"},"sourceSpan":"오전 10시부터 10시 30분"},
+    {"type":"DAY_PIN","cardId":2,"params":{"day":1},"sourceSpan":"첫날"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후"},
+    {"type":"NICE_TO_HAVE","cardId":4,"params":{},"sourceSpan":"가능하면"},
+    {"type":"DURATION","cardId":5,"params":{"minutes":90},"sourceSpan":"1시간 반"}
+  ],
+  "exclusions": {"1":"WINDOW_CONFLICT","6":"NO_LOCATION"},
+  "labels": {
+    "1": {"region":"남부","theme":"자연·풍경"},
+    "2": {"region":"남부","theme":"자연·풍경"},
+    "3": {"region":"남부","theme":"자연·풍경"},
+    "4": {"region":"남부","theme":"맛집"},
+    "5": {"region":"남부","theme":"카페·디저트"},
+    "6": {"region":"제주시 도심·공항","theme":"쇼핑"},
+    "7": {"region":"동부","theme":"숙박"},
+    "8": {"region":"서부","theme":"카페·디저트"},
+    "9": {"region":"UNCLASSIFIED","theme":"UNCLASSIFIED"},
+    "10": {"region":"제주시 도심·공항","theme":"숙박"},
+    "11": {"region":"서부","theme":"자연·풍경"},
+    "12": {"region":"서부","theme":"숙박"},
+    "13": {"region":"UNCLASSIFIED","theme":"자연·풍경"},
+    "14": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "15": {"region":"UNCLASSIFIED","theme":"쇼핑"},
+    "16": {"region":"중산간·한라산","theme":"자연·풍경"},
+    "17": {"region":"중산간·한라산","theme":"맛집"},
+    "18": {"region":"제주시 도심·공항","theme":"쇼핑"},
+    "19": {"region":"동부","theme":"자연·풍경"}
+  }
+}

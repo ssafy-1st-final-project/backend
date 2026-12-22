@@ -1,0 +1,69 @@
+{
+  "id": "dev05",
+  "title": "첫날의 오름과 감귤 체험",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 3,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"오전에 정상까지 산책","placeId":1884521,"placeName":"가새기오름","address":"제주특별자치도 제주시 오라삼동","lclsCode":"NA010100","contentTypeId":"12"},
+    {"cardId":2,"category":"체험","nameDesc":"체험은 1시간 반 동안!","placeId":2765293,"placeName":"귤향기 감귤체험농장","address":"제주특별자치도 제주시 1100로 3118 (노형동)","lclsCode":"EX030300","contentTypeId":"12"},
+    {"cardId":3,"category":"관광지","nameDesc":"여기는 무조건 갈래","placeId":572973,"placeName":"새별오름","address":"제주특별자치도 제주시 애월읍 봉성리 산 59-8","lclsCode":"NA010100","contentTypeId":"12"},
+    {"cardId":4,"category":"관광지","nameDesc":"비 오면 찍으러 가자","placeId":1861656,"placeName":"1100고지습지","address":"제주특별자치도 서귀포시 1100로 1555","lclsCode":"NA030400","contentTypeId":"12"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"김밥은 아침 식사로","placeId":2837181,"placeName":"가시어멍김밥","address":"제주특별자치도 제주시 월랑로 36","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":6,"category":"관광지","nameDesc":"성읍민속마을 역사 체험관 전시","placeId":null},
+    {"cardId":7,"category":"관광지","nameDesc":"새별오름 억새 풍경","placeId":null},
+    {"cardId":8,"category":"음식·카페","nameDesc":"영실 국밥집","placeId":null},
+    {"cardId":9,"category":"기타","nameDesc":"제주공항 면세점","placeId":null},
+    {"cardId":10,"category":"관광지","nameDesc":"표선 해변","placeId":null},
+    {"cardId":11,"category":"기타","nameDesc":"성판악에서 등산","placeId":null},
+    {"cardId":12,"category":"체험","nameDesc":null,"placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 3,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 2931723,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":1884521,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":2,"category":"체험","placeId":2765293,"hours":{"2027-04-05":[{"start":"09:00","end":"17:30"}],"2027-04-06":[{"start":"09:00","end":"17:30"}],"2027-04-07":[{"start":"09:00","end":"17:30"}]}},
+      {"cardId":3,"category":"관광지","placeId":572973,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":4,"category":"관광지","placeId":1861656,"hours":{"2027-04-05":[{"start":"00:00","end":"23:59"}],"2027-04-06":[{"start":"00:00","end":"23:59"}],"2027-04-07":[{"start":"00:00","end":"23:59"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":2837181,"hours":{"2027-04-05":[{"start":"07:00","end":"20:00"}],"2027-04-06":[{"start":"07:00","end":"20:00"}],"2027-04-07":[{"start":"07:00","end":"20:00"}]}},
+      {"cardId":6,"category":"관광지","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "572973": {"1861656":20,"1884521":40,"2765293":33,"2837181":36,"2931723":32},
+      "1861656": {"572973":20,"1884521":31,"2765293":25,"2837181":30,"2931723":22},
+      "1884521": {"572973":40,"1861656":31,"2765293":7,"2837181":6,"2931723":9},
+      "2765293": {"572973":33,"1861656":25,"1884521":7,"2837181":6,"2931723":3},
+      "2837181": {"572973":36,"1861656":30,"1884521":6,"2765293":6,"2931723":9},
+      "2931723": {"572973":32,"1861656":22,"1884521":9,"2765293":3,"2837181":9}
+    }
+  },
+  "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN","2027-04-07":"CLEAR"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"TIME_WINDOW","cardId":1,"params":{"start":"09:00","end":"12:00"},"sourceSpan":"오전"},
+      {"type":"DURATION","cardId":2,"params":{"minutes":90},"sourceSpan":"1시간 반"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:09","departAt":"10:09","travelMin":9},{"cardId":2,"arriveAt":"10:16","departAt":"11:46","travelMin":7}],"returnTravelMin":3},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:32","departAt":"10:32","travelMin":32},{"cardId":4,"arriveAt":"10:52","departAt":"11:52","travelMin":20}],"returnTravelMin":22},
+      {"date":"2027-04-07","stops":[{"cardId":5,"arriveAt":"09:09","departAt":"10:09","travelMin":9}],"returnTravelMin":9}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"동부","sourceSpan":"성읍민속마을"},
+      {"cardId":7,"axis":"REGION","key":"중산간·한라산","sourceSpan":"새별오름"},
+      {"cardId":8,"axis":"THEME","key":"맛집","sourceSpan":"국밥"},
+      {"cardId":9,"axis":"REGION","key":"제주시 도심·공항","sourceSpan":"제주공항"},
+      {"cardId":10,"axis":"REGION","key":"동부","sourceSpan":"표선"},
+      {"cardId":11,"axis":"REGION","key":"중산간·한라산","sourceSpan":"성판악"}
+    ]
+  }
+}

@@ -37,6 +37,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -81,6 +82,11 @@ class ItineraryIntegrationTest {
     @MockitoBean private ConstraintModel model;
     @MockitoBean private TravelTimeProvider routing;
     private final MockHttpSession member = session(901);
+
+    @AfterTransaction
+    void removeCommittedCosts() {
+        jdbc.update("DELETE FROM ai_call_log WHERE board_id = 911 AND model = 'test-model'");
+    }
 
     @BeforeEach
     void prepare() {

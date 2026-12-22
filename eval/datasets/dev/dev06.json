@@ -1,0 +1,76 @@
+{
+  "id": "dev06",
+  "title": "구좌 카페 순례",
+  "dataOrigin": "TEAM_SYNTHETIC",
+  "members": 4,
+  "cards": [
+    {"cardId":1,"category":"관광지","nameDesc":"맑아야 갈 거야","placeId":126472,"placeName":"비자림","address":"제주특별자치도 제주시 구좌읍 비자숲길 55","lclsCode":"NA040700","contentTypeId":"12"},
+    {"cardId":2,"category":"음식·카페","nameDesc":"점심 먹으러 여기","placeId":2759096,"placeName":"곰막식당","address":"제주특별자치도 제주시 구좌읍 구좌해안로 64","lclsCode":"FD010100","contentTypeId":"39"},
+    {"cardId":3,"category":"음식·카페","nameDesc":"15:00~17:00에 차 한 잔","placeId":2850913,"placeName":"가는곶 세화","address":"제주특별자치도 제주시 구좌읍 세화14길 3","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":4,"category":"음식·카페","nameDesc":"두 시간은 괜찮을까?","placeId":2863927,"placeName":"고사리커피","address":"제주특별자치도 제주시 구좌읍 중산간동로 2064","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":5,"category":"음식·카페","nameDesc":"가는곶 세화는 싫어도 여긴 꼭","placeId":2862117,"placeName":"그계절","address":"제주특별자치도 제주시 구좌읍 한동로 119","lclsCode":"FD050100","contentTypeId":"39"},
+    {"cardId":6,"category":"기타","nameDesc":"서귀포 맛집","placeId":null},
+    {"cardId":7,"category":"음식·카페","nameDesc":"월정리 바다 앞 베이커리","placeId":null},
+    {"cardId":8,"category":"관광지","nameDesc":"사려니숲길 트레킹","placeId":null},
+    {"cardId":9,"category":"음식·카페","nameDesc":"제주시 카페","placeId":null},
+    {"cardId":10,"category":"숙소","nameDesc":"한림 펜션","placeId":null},
+    {"cardId":11,"category":"관광지","nameDesc":"성읍민속마을 역사 체험관 전시","placeId":null},
+    {"cardId":12,"category":"쇼핑","nameDesc":"세화 기념품 가게","placeId":null},
+    {"cardId":13,"category":"기타","nameDesc":"함덕 아이스크림","placeId":null},
+    {"cardId":14,"category":"숙소","nameDesc":"월정리 숙박","placeId":null},
+    {"cardId":15,"category":"기타","nameDesc":null,"placeId":null}
+  ],
+  "trip": {
+    "startDate": "2027-04-05",
+    "dayCount": 2,
+    "activity": {"start":"09:00","end":"21:00"},
+    "lodgingId": 4017092,
+    "candidates": [
+      {"cardId":1,"category":"관광지","placeId":126472,"hours":{"2027-04-05":[{"start":"09:00","end":"18:00"}],"2027-04-06":[{"start":"09:00","end":"18:00"}]}},
+      {"cardId":2,"category":"음식·카페","placeId":2759096,"hours":{"2027-04-05":[{"start":"09:30","end":"15:00"},{"start":"16:00","end":"20:00"}],"2027-04-06":[{"start":"09:30","end":"15:00"},{"start":"16:00","end":"20:00"}]}},
+      {"cardId":3,"category":"음식·카페","placeId":2850913,"hours":{"2027-04-05":[{"start":"09:00","end":"21:00"}],"2027-04-06":[{"start":"09:00","end":"18:00"}]}},
+      {"cardId":4,"category":"음식·카페","placeId":2863927,"hours":{"2027-04-05":[{"start":"11:00","end":"18:00"}],"2027-04-06":[{"start":"11:00","end":"18:00"}]}},
+      {"cardId":5,"category":"음식·카페","placeId":2862117,"hours":{"2027-04-05":[{"start":"11:00","end":"17:30"}],"2027-04-06":[{"start":"11:00","end":"17:30"}]}},
+      {"cardId":6,"category":"기타","placeId":null,"hours":{}}
+    ],
+    "travelMinutes": {
+      "126472": {"2759096":23,"2850913":13,"2862117":11,"2863927":9,"4017092":16},
+      "2759096": {"126472":23,"2850913":28,"2862117":20,"2863927":21,"4017092":15},
+      "2850913": {"126472":13,"2759096":28,"2862117":9,"2863927":22,"4017092":15},
+      "2862117": {"126472":11,"2759096":20,"2850913":9,"2863927":17,"4017092":7},
+      "2863927": {"126472":9,"2759096":21,"2850913":22,"2862117":17,"4017092":19},
+      "4017092": {"126472":16,"2759096":15,"2850913":15,"2862117":7,"2863927":19}
+    }
+  },
+  "weather": {"2027-04-05":"RAIN","2027-04-06":"RAIN"},
+  "fixedResponse": {
+    "constraints": [
+      {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑아야"},
+      {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 먹으러"},
+      {"type":"TIME_WINDOW","cardId":3,"params":{"start":"15:00","end":"17:00"},"sourceSpan":"15:00~17:00"}
+    ]
+  },
+  "fixedPlan": {
+    "days": [
+      {"date":"2027-04-05","stops":[{"cardId":1,"arriveAt":"09:16","departAt":"10:16","travelMin":16},{"cardId":2,"arriveAt":"10:39","departAt":"11:39","travelMin":23},{"cardId":5,"arriveAt":"11:59","departAt":"12:59","travelMin":20}],"returnTravelMin":7},
+      {"date":"2027-04-06","stops":[{"cardId":3,"arriveAt":"09:15","departAt":"10:15","travelMin":15},{"cardId":4,"arriveAt":"11:00","departAt":"12:00","travelMin":22}],"returnTravelMin":19}
+    ],
+    "exclusions": [
+      {"cardId":6,"reasonCode":"NO_LOCATION"}
+    ]
+  },
+  "fixedArrangement": {
+    "assignments": [
+      {"cardId":6,"axis":"REGION","key":"남부","sourceSpan":"서귀포"},
+      {"cardId":6,"axis":"THEME","key":"맛집","sourceSpan":"맛집"},
+      {"cardId":7,"axis":"THEME","key":"카페·디저트","sourceSpan":"베이커리"},
+      {"cardId":8,"axis":"REGION","key":"중산간·한라산","sourceSpan":"사려니숲길"},
+      {"cardId":8,"axis":"THEME","key":"자연·풍경","sourceSpan":"트레킹"},
+      {"cardId":9,"axis":"THEME","key":"카페·디저트","sourceSpan":"카페"},
+      {"cardId":11,"axis":"REGION","key":"동부","sourceSpan":"성읍민속마을"},
+      {"cardId":12,"axis":"REGION","key":"동부","sourceSpan":"세화"},
+      {"cardId":13,"axis":"THEME","key":"카페·디저트","sourceSpan":"아이스크림"},
+      {"cardId":14,"axis":"REGION","key":"동부","sourceSpan":"월정리"}
+    ]
+  }
+}
