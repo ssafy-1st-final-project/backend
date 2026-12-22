@@ -77,6 +77,7 @@ class BenchmarkControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
         mvc.perform(get("/api/v1/benchmarks/catalog").session(developer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.liveEnabled").value(false))
+                .andExpect(jsonPath("$.promptVersions").isEmpty())
                 .andExpect(jsonPath("$.scenarios.length()").value(20));
         var id = UUID.randomUUID();
         var request = """

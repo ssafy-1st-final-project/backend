@@ -431,7 +431,7 @@ JDK 21에서 `Backend/`를 작업 폴더로 두고 다음 명령을 실행합니
 | `AI_PROVIDER`, `AI_PAID_CALLS_ENABLED` | 위 F14의 키와 예산 설정을 따릅니다. Langfuse 연결로 유료 호출을 활성화할 수 없습니다. |
 
 1. [기본 지시문](src/main/resources/prompts/interpret-v1.txt)의 전체 내용을 줄바꿈까지 유지해 Langfuse의 **Text** 프롬프트로 등록합니다. `{{TIME_WINDOWS}}` 외의 변수를 넣지 않습니다. [응답 형식](src/main/resources/prompts/interpret-schema.json), 시간대 표, 모델과 검증기는 서버에서 관리합니다. 첫 버전에 `production`을 붙입니다.
-2. 변경 이유를 기록해 같은 이름으로 새 버전을 만들고 `candidate`를 붙입니다. 두 버전의 번호는 카탈로그에서 확인합니다. 정답·채점 메모나 예시 번호가 들어간 버전은 비교에서 제외합니다. DEV 번호가 포함된 지시문은 서버도 중단하지만, 정답 누출 여부는 사람이 검토합니다. 운영과 평가 모두 카드 문구나 이미지를 지시문에 포함하지 않습니다.
+2. 변경 이유를 기록해 같은 이름으로 새 버전을 만듭니다. 검토 중인 버전에는 선택적으로 `candidate`를 붙입니다. 카탈로그는 라벨이 없는 버전까지 최신순으로 보여 줍니다. 운영 라벨을 옮기지 않고도 과거 버전을 다시 평가할 수 있습니다. 정답·채점 메모나 예시 번호가 들어간 버전은 비교에서 제외합니다. DEV 번호가 포함된 지시문은 서버도 중단하지만, 정답 누출 여부는 사람이 검토합니다. 운영과 평가 모두 카드 문구나 이미지를 지시문에 포함하지 않습니다.
 3. 아래 절차로 두 실행을 비교합니다. 검토자가 채택하기로 결정한 경우에만 Langfuse에서 `production`을 수동으로 옮깁니다. TTL 만료 후 새 분석을 시작하고 `X-Trace-Id`에 해당하는 `INTERPRET` 기록의 이름·번호·해시를 확인합니다. 복구 시 같은 라벨을 직전 번호에 돌리고 다시 확인합니다. 앱은 라벨을 변경하지 않습니다.
 4. 한 분석의 재시도와 한 평가 전체는 최초에 확인한 사본을 유지합니다. 운영 조회 실패 시 프로세스 메모리의 마지막 정상 운영본(`LAST_GOOD`), 내장본(`BUILTIN`) 순으로 사용합니다. 재기동 직후 사본이 없으면 내장본입니다. 모델을 사용할 수 없으면 `RULE_ONLY`로 처리합니다. 저장된 카드·수정 조건·확정 일정에는 소급 적용하지 않습니다.
 
@@ -459,7 +459,7 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 
 | 요청 | 결과 |
 | --- | --- |
-| GET /catalog | DEV 예시, `productionVersion`·`candidateVersion`(조회 실패 시 null), 모델, 단위, 단가와 잔여 예산 |
+| GET /catalog | DEV 예시, 전체 번호 `promptVersions`, `productionVersion`·`candidateVersion`(조회 실패 시 null), 모델, 단위, 단가와 잔여 예산 |
 | POST /runs | 202로 한 버전을 접수합니다. 응답이 끊기면 같은 ID로 조회합니다. |
 | GET /runs | 최근 실행부터 상태·비용과 예시별 결과 목록 |
 | GET /runs/{id} | 버전, 실행 설정, 실패 사유, 원문·기대 조건·추출 조건·방문 일정과 호출 ID. 없으면 404 |
@@ -472,7 +472,7 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 ```
 
 - 실모델은 `mode=LIVE`와 선택한 양의 정수 `promptVersion`을 보냅니다. 매 실행은 서로 다른 UUID를 사용합니다. 비용은 `estimates.INTERPRET × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 건당 7천 입력·2천 출력 토큰 가정으로 22.5크레딧 또는 0.034달러입니다. 실제 예약은 최대 출력과 입력 크기로 다시 확인합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
-- 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 지정한 번호·이름·라벨·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다. 모델 장애·사용량 누락·한도·예산·채점 오류 또는 한 예시의 근거 탈락률 5% 초과 시 다음 호출을 멈춥니다. 완료 행과 미실행 사유는 보존하고 사용량 미확인 시 예약을 유지합니다.
+- 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 평가 대상에는 라벨을 요구하지 않습니다. 지정한 번호·이름·Text 형식·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다. 모델 장애·사용량 누락·한도·예산·채점 오류 또는 한 예시의 근거 탈락률 5% 초과 시 다음 호출을 멈춥니다. 완료 행과 미실행 사유는 보존하고 사용량 미확인 시 예약을 유지합니다.
 - 웹과 CLI는 같은 DB와 영속 디렉터리 `benchmark.directory`(기본 `eval`)를 공유합니다. 파일 잠금과 원자적 교체가 필요합니다. `.runs/{id}.json`, `interpretations/{id}/{예시}-{반복}.json`, `results/{id}.csv`와 DB 비용 장부를 함께 보존하세요. `.runs`는 Git에 올리지 않습니다. CSV만 남은 과거 DEV 자료도 읽을 수 있지만 원문이나 버전을 추정하지 않습니다. [과거 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 문제 발견용입니다.
 - 실행과 CSV의 `runId`·`traceId`를 장부의 `eval_run_id`·`trace_id`와 맞추고, [Langfuse 호출 기록](https://langfuse.com/docs/prompt-management/features/link-to-traces)의 프롬프트와 `promptName`, `promptVersion`, `promptSource`, `promptHash`를 대조합니다. CSV의 열 이름은 snake_case입니다. 변경된 값으로 과거 기록을 다시 쓰지 않습니다.
 - 두 실행의 예시 ID와 반복 번호가 같은 완료 쌍만 비교합니다. 입력·정답·모델·설정·검증기·솔버·채점 기준이 다르거나 무료 점검·재생·버전 없는 과거 이력이면 개선 폭을 표시하지 않습니다. [지표 정의](eval/standards/itinerary-conditions.json)에 따라 분자와 분모를 합산합니다. 예를 들어 2개를 전달해 2개 충족한 경우 100%, 전체 정답 4개 중 3개를 반영한 경우 75%입니다.
@@ -492,7 +492,7 @@ java @cli --benchmark=run --mode=FIXED "--run-id=$run" @selection
 java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" @selection
 ```
 
-실모델 실행은 비용이 발생합니다. 화면의 유료 실행 동의 또는 다음 별도 명령으로 한 버전씩 시작합니다. 먼저 견적과 한도, 정답 검수 여부를 확인하고 1·2를 실제 운영·후보 번호로 바꾸세요. 첫 실행이 중단됐다면 원인을 확인한 뒤 후속 실행을 결정합니다.
+목록 조회에 실패하면 별도로 확인한 운영·후보 번호만 표시합니다. CLI에서는 `--prompt-version`으로 같은 이름의 등록 번호를 직접 지정해도 됩니다. 실모델 실행은 비용이 발생합니다. 화면의 유료 실행 동의 또는 다음 별도 명령으로 한 버전씩 시작합니다. 먼저 견적과 한도, 정답 검수 여부를 확인하고 1·2를 실제 운영·후보 번호로 바꾸세요. 첫 실행이 중단됐다면 원인을 확인한 뒤 후속 실행을 결정합니다.
 
 ```powershell
 $baseId = [guid]::NewGuid()

@@ -97,6 +97,7 @@ class PromptComparisonIntegrationTest {
         var catalog = service.catalog();
         assertThat(catalog.productionVersion()).isEqualTo(1);
         assertThat(catalog.candidateVersion()).isEqualTo(2);
+        assertThat(catalog.promptVersions()).containsExactly(9, 7, 2, 1);
         assertThat(mock.requests).isEmpty();
 
         var first = request(1);
@@ -194,6 +195,27 @@ class PromptComparisonIntegrationTest {
     }
 
     @Test
+    void evaluatesAnUnlabelledVersionEvenWhenBothLabelsAreAbsent() throws Exception {
+        mock.failure = "NO_LABELS";
+        var catalog = service.catalog();
+        assertThat(catalog.productionVersion()).isNull();
+        assertThat(catalog.candidateVersion()).isNull();
+        assertThat(catalog.promptVersions()).containsExactly(9, 7, 2, 1);
+        assertThat(mock.requests).isEmpty();
+        var run = service.start(request(7), null, false);
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(mock.requests).hasSize(4);
+        assertRun(run, 7, 0);
+    }
+
+    @Test
+    void keepsVerifiedLabelVersionsWhenListingIsUnavailable() {
+        mock.failure = "NO_LIST";
+        assertThat(service.catalog().promptVersions()).containsExactly(2, 1);
+        assertThat(mock.requests).isEmpty();
+    }
+
+    @Test
     void unverifiedVersionsNeverReachTheModel() throws IOException {
         for (int version : List.of(3, 4, 5)) {
             var run = service.start(request(version), null, false);
@@ -237,6 +259,7 @@ class PromptComparisonIntegrationTest {
 
         MockEndpoints() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/public/v2/prompts", this::list);
             server.createContext("/api/public/v2/prompts/" + NAME, this::prompt);
             server.createContext("/v1/chat/completions", this::model);
             server.start();
@@ -246,8 +269,20 @@ class PromptComparisonIntegrationTest {
             return "http://127.0.0.1:" + server.getAddress().getPort();
         }
 
+        private void list(HttpExchange exchange) throws IOException {
+            boolean valid = "GET".equals(exchange.getRequestMethod())
+                    && ("name=" + NAME).equals(exchange.getRequestURI().getQuery());
+            respond(exchange, valid && !"NO_LIST".equals(failure) ? 200 : 503, Map.of("data", List.of(
+                    Map.of("name", "other", "versions", List.of(11)),
+                    Map.of("name", NAME, "versions", List.of(1, 7, 2, 9, 9, 0, -1, 1.5, "8")))));
+        }
+
         private void prompt(HttpExchange exchange) throws IOException {
             var query = exchange.getRequestURI().getQuery();
+            if (query.startsWith("label=") && "NO_LABELS".equals(failure)) {
+                respond(exchange, 404, Map.of());
+                return;
+            }
             int version = switch (query) {
                 case "label=production" -> production.get();
                 case "label=candidate" -> 2;
@@ -260,7 +295,8 @@ class PromptComparisonIntegrationTest {
             };
             respond(exchange, version == 3 ? 404 : 200, Map.of("name", NAME, "type", "text",
                     "version", version == 5 ? 1 : version, "prompt", template,
-                    "labels", List.of(version == production.get() ? "production" : "candidate")));
+                    "labels", version == 7 ? List.of()
+                            : List.of(version == production.get() ? "production" : "candidate")));
         }
 
         private void model(HttpExchange exchange) throws IOException {

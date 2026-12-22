@@ -7,7 +7,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -28,6 +30,7 @@ public final class ConstraintPrompts implements AutoCloseable {
     private final long ttlNanos;
     private final Duration timeout;
     private final String endpoint;
+    private final String listEndpoint;
     private final String authorization;
     private final HttpClient client;
     private Snapshot cached;
@@ -45,8 +48,10 @@ public final class ConstraintPrompts implements AutoCloseable {
         builtin = new Snapshot(name, null, "BUILTIN", prompt.hash(prompt.system), prompt.system, prompt.schema);
         this.ttlNanos = ttl.toNanos();
         this.timeout = timeout;
-        this.endpoint = base + "/api/public/v2/prompts/" + URLEncoder.encode(name, StandardCharsets.UTF_8)
-                .replace("+", "%20");
+        var path = base + "/api/public/v2/prompts";
+        var encodedName = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        this.endpoint = path + "/" + encodedName;
+        this.listEndpoint = path + "?name=" + encodedName;
         boolean enabled = !publicKey.isBlank() && !secretKey.isBlank();
         this.authorization = enabled ? "Basic " + Base64.getEncoder().encodeToString(
                 (publicKey + ":" + secretKey).getBytes(StandardCharsets.UTF_8)) : null;
@@ -114,12 +119,36 @@ public final class ConstraintPrompts implements AutoCloseable {
         return fetch(null, version);
     }
 
+    /** 카탈로그에는 같은 이름으로 등록된 번호만 보낸다. 본문 검증은 실행 직전에 다시 한다. */
+    public List<Integer> versions() {
+        var data = get(listEndpoint).path("data");
+        if (!data.isArray()) {
+            throw new IllegalArgumentException("Langfuse 버전 목록을 확인할 수 없습니다.");
+        }
+        var versions = new ArrayList<Integer>();
+        for (var entry : data) {
+            if (!builtin.name().equals(entry.path("name").asString("")) || !entry.path("versions").isArray()) {
+                continue;
+            }
+            for (var number : entry.path("versions")) {
+                if (number.isIntegralNumber() && number.canConvertToInt() && number.asInt() > 0) {
+                    versions.add(number.asInt());
+                }
+            }
+        }
+        return List.copyOf(versions);
+    }
+
     private Snapshot fetch(String label, Integer version) {
+        String query = label == null ? "?version=" + version : "?label=" + label;
+        return validate(get(endpoint + query), label, version);
+    }
+
+    private JsonNode get(String url) {
         if (client == null) {
             throw new IllegalArgumentException("Langfuse 연결이 비활성화되었습니다.");
         }
-        String query = label == null ? "?version=" + version : "?label=" + label;
-        var request = HttpRequest.newBuilder(URI.create(endpoint + query))
+        var request = HttpRequest.newBuilder(URI.create(url))
                 .header("Authorization", authorization).timeout(timeout).GET().build();
         var pending = client.sendAsync(request, BodyHandlers.ofByteArray());
         try {
@@ -128,7 +157,7 @@ public final class ConstraintPrompts implements AutoCloseable {
             if (response.statusCode() != 200) {
                 throw new IllegalArgumentException("Langfuse 프롬프트 조회 실패 (" + response.statusCode() + ")");
             }
-            return validate(JSON.readTree(response.body()), label, version);
+            return JSON.readTree(response.body());
         } catch (InterruptedException interrupted) {
             pending.cancel(true);
             Thread.currentThread().interrupt();
@@ -143,9 +172,9 @@ public final class ConstraintPrompts implements AutoCloseable {
         var number = result.path("version");
         var labels = result.path("labels");
         var text = result.path("prompt");
-        // 번호를 직접 요청해도 운영·후보로 지정되지 않은 임시 초안은 평가하지 않는다.
-        boolean selected = labels.isArray() && labels.valueStream().filter(JsonNode::isString)
-                .map(JsonNode::asString).anyMatch(value -> label == null ? allowed(value) : value.equals(label));
+        // 라벨 조회만 라벨 일치를 요구한다. 평가에서는 라벨이 이동해도 선택한 정확한 번호를 쓴다.
+        boolean selected = label == null || labels.isArray() && labels.valueStream().filter(JsonNode::isString)
+                .map(JsonNode::asString).anyMatch(label::equals);
         if (!selected || !result.path("name").isString() || !builtin.name().equals(result.path("name").asString())
                 || !text.isString()
                 || !"text".equals(result.path("type").asString(""))

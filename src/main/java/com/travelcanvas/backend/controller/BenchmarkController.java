@@ -44,7 +44,7 @@ public class BenchmarkController {
     private final BenchmarkService service;
 
     @GetMapping("/catalog")
-    @Operation(summary = "DEV 시나리오·운영 및 후보 버전·제공자·예상 단가 조회")
+    @Operation(summary = "DEV 시나리오·전체 프롬프트 버전·운영 및 후보 표시·제공자·예상 단가 조회")
     @ApiResponse(responseCode = "200", description = "선택 가능한 DEV 시나리오와 비용 단위")
     Catalog catalog() {
         return service.catalog();

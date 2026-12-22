@@ -49,7 +49,9 @@ public final class Benchmark {
 
     @Builder
     public record Catalog(List<Scenario> scenarios, String promptName, Integer productionVersion,
-                          Integer candidateVersion, String provider, String model,
+                          Integer candidateVersion,
+                          @Schema(description = "같은 프롬프트의 전체 버전 번호, 최신순") List<Integer> promptVersions,
+                          String provider, String model,
                           String unit, BigDecimal remaining, boolean liveEnabled, Map<String, BigDecimal> estimates) {
     }
 

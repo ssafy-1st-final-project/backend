@@ -4,12 +4,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Catalog;
@@ -41,7 +43,21 @@ public class BenchmarkService {
 
     /** 10.2 가정으로 화면과 CLI에서 같은 금액을 보여 준다. 실제 예약은 요청 크기로 다시 계산한다. */
     public Catalog catalog() {
-        return catalog(label("production"), label("candidate"));
+        var versions = new TreeSet<Integer>(Comparator.reverseOrder());
+        try {
+            versions.addAll(prompts.versions());
+        } catch (IllegalArgumentException unavailable) {
+            // 목록 조회에 실패해도 확인 가능한 운영·후보 번호와 무료 점검은 유지한다.
+        }
+        var production = label("production");
+        var candidate = label("candidate");
+        if (production != null) {
+            versions.add(production);
+        }
+        if (candidate != null) {
+            versions.add(candidate);
+        }
+        return catalog(production, candidate, List.copyOf(versions));
     }
 
     private Integer label(String name) {
@@ -52,10 +68,10 @@ public class BenchmarkService {
         }
     }
 
-    private Catalog catalog(Integer production, Integer candidate) {
+    private Catalog catalog(Integer production, Integer candidate, List<Integer> versions) {
         var provider = budget.provider();
         return Catalog.builder().promptName(prompts.builtin().name())
-                .productionVersion(production).candidateVersion(candidate)
+                .productionVersion(production).candidateVersion(candidate).promptVersions(versions)
                 .provider(provider.name()).model(live.map(ConstraintModel::name).orElse(provider.getModel()))
                 .unit(provider == AiProvider.GMS ? "CREDITS" : "USD")
                 .estimates(Map.of("INTERPRET", provider.cost(7000, 2000)))
@@ -134,7 +150,7 @@ public class BenchmarkService {
             throw new IllegalArgumentException("실모델 평가에만 버전 번호를 지정하세요.");
         }
         // 무료 점검과 재생에는 원격 프롬프트 조회가 필요 없다.
-        var catalog = catalog(null, null);
+        var catalog = catalog(null, null, List.of());
         var price = quote(catalog, request.mode(), request.scenarioIds(), request.repeats());
         if (!catalog.provider().equals(request.provider()) || request.estimatedCost() == null
                 || price.compareTo(request.estimatedCost()) != 0) {

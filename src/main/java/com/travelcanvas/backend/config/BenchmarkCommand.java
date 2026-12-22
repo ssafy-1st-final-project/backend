@@ -43,7 +43,7 @@ class BenchmarkCommand implements ApplicationRunner {
         log.info("DEV {} {} {} 예상 {} {} 잔여 {}", id, mode, catalog.provider(), price,
                 catalog.unit(), catalog.remaining());
         if ("quote".equals(action)) {
-            log.info("{} production={} candidate={}", catalog.promptName(),
+            log.info("{} versions={} production={} candidate={}", catalog.promptName(), catalog.promptVersions(),
                     catalog.productionVersion(), catalog.candidateVersion());
             return;
         }

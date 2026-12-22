@@ -133,7 +133,8 @@ class ConstraintPromptsTest {
             assertThatIllegalArgumentException().isThrownBy(() -> prompts.label("production"));
             assertThatIllegalArgumentException().isThrownBy(() -> prompts.label("other"));
             respond(3, "latest", "임시 초안 {{TIME_WINDOWS}}");
-            assertThatIllegalArgumentException().isThrownBy(() -> prompts.evaluation(3));
+            assertThat(prompts.evaluation(3).version()).isEqualTo(3);
+            assertThat(prompts.production()).isSameAs(first);
             assertThat(queries).containsExactly("label=production", "label=candidate", "version=2",
                     "version=1", "label=production", "version=3");
         }
@@ -177,6 +178,7 @@ class ConstraintPromptsTest {
                 assertThat(prompts.production().version()).isNull();
                 assertThatIllegalArgumentException().isThrownBy(() -> prompts.evaluation(1));
                 assertThatIllegalArgumentException().isThrownBy(() -> prompts.label("candidate"));
+                assertThatIllegalArgumentException().isThrownBy(prompts::versions);
             }
         }
         assertThat(queries).isEmpty();
