@@ -22,7 +22,7 @@ public final class Benchmark {
     private Benchmark() {
     }
 
-    @Builder
+    @Builder(toBuilder = true)
     public record Request(UUID requestId, List<String> scenarioIds,
                           @Schema(description = "LIVE에서 선택한 버전 번호", minimum = "1")
                           @JsonDeserialize(using = StrictInteger.class) Integer promptVersion,

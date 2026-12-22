@@ -126,7 +126,7 @@ public class BenchmarkService {
         }
         var existing = store.read(request.requestId());
         if (existing != null) {
-            checkVersion(existing, request);
+            checkDuplicate(existing, request, replay);
             return get(request.requestId());
         }
         boolean paid = "LIVE".equals(request.mode());
@@ -148,7 +148,7 @@ public class BenchmarkService {
         try {
             var duplicate = store.read(request.requestId());
             if (duplicate != null) {
-                checkVersion(duplicate, request);
+                checkDuplicate(duplicate, request, replay);
                 return duplicate;
             }
             if (worker.hasCharges(request.requestId())) {
@@ -199,9 +199,16 @@ public class BenchmarkService {
         }
     }
 
-    private static void checkVersion(Run existing, Request request) {
-        if (!Objects.equals(existing.requestedVersion(), request.promptVersion())) {
-            throw new IllegalArgumentException("다른 버전은 새 실행 ID로 요청하세요.");
+    /** 동일 ID의 재전송에서 선택 조건이 바뀌면 과거 실행을 새 결과처럼 돌려주지 않는다. */
+    private static void checkDuplicate(Run existing, Request request, UUID replay) {
+        var scenarios = existing.items().stream().map(Item::scenarioId).distinct().toList();
+        if (existing.settingsHash() == null || !Objects.equals(existing.requestedVersion(), request.promptVersion())
+                || !Objects.equals(existing.replayOf(), replay) || !existing.mode().equals(request.mode())
+                || !existing.provider().equals(request.provider()) || request.estimatedCost() == null
+                || existing.estimatedCost().compareTo(request.estimatedCost()) != 0
+                || !scenarios.equals(request.scenarioIds())
+                || existing.items().size() != (long) scenarios.size() * request.repeats()) {
+            throw new IllegalArgumentException("요청을 변경하면 새 실행 ID를 사용하세요.");
         }
     }
 

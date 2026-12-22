@@ -115,11 +115,12 @@ class PromptComparisonIntegrationTest {
             assertThat(mock.requests.get(i).at("/messages/1")).isEqualTo(mock.requests.get(i + 4).at("/messages/1"));
         }
         service.start(first, null, true);
-        var wrongVersion = Request.builder().requestId(first.requestId()).mode("LIVE").promptVersion(2)
-                .scenarioIds(first.scenarioIds()).repeats(first.repeats()).provider(first.provider())
-                .estimatedCost(first.estimatedCost()).build();
-        assertThatThrownBy(() -> service.start(wrongVersion, null, false))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("새 실행 ID");
+        for (var changed : List.of(first.toBuilder().promptVersion(2), first.toBuilder().repeats(1),
+                first.toBuilder().scenarioIds(List.of("dev01", "dev03")), first.toBuilder().mode("FIXED"),
+                first.toBuilder().provider("OPENAI"), first.toBuilder().estimatedCost(BigDecimal.ZERO))) {
+            assertThatThrownBy(() -> service.start(changed.build(), null, false))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("새 실행 ID");
+        }
         service.history();
         service.get(candidate.runId());
         service.csv(candidate.runId());
