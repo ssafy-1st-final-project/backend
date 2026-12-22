@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.travelcanvas.backend.model.dao.DemoBoardMapper">
+    <!-- 탈퇴하거나 권한을 회수한 계정까지 포함한다. 기존 계정에 대한 UPDATE는 하지 않는다. -->
+    <select id="loginIdExists" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM user_account WHERE login_id = #{loginId})
+    </select>
+
+    <insert id="insertDeveloper" useGeneratedKeys="true" keyProperty="userId" keyColumn="user_id">
+        INSERT INTO user_account (provider, login_id, password_hash, nickname, onboarded, developer)
+        VALUES ('LOCAL', #{loginId}, #{passwordHash}, '여행 시연', TRUE, TRUE)
+    </insert>
+
+    <select id="findPlaceId" resultType="java.lang.Long">
+        SELECT place_id FROM place WHERE source = 'TOURAPI' AND external_id = #{externalId}
+    </select>
+
+    <insert id="insertPlace">
+        INSERT INTO place (source, external_id, name, address, lcls_code, content_type_id, lat, lng,
+                           opening_hours_raw, opening_hours_json)
+        VALUES ('TOURAPI', #{place.externalId}, #{place.name}, #{place.address}, #{place.classification},
+                #{place.contentTypeId}, #{place.latitude}, #{place.longitude}, #{place.openingHoursRaw},
+                #{hours}<if test="_databaseId == 'H2'"> FORMAT JSON</if>)
+    </insert>
+</mapper>
