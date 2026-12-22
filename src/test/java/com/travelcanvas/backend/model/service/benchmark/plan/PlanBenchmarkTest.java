@@ -180,6 +180,10 @@ class PlanBenchmarkTest {
             assertThat(visit.date()).isNotNull();
             assertThat(visit.arriveAt()).isBefore(visit.departAt());
         });
+        // 관덕정 날짜가 해석에서 빠져도 dev01의 방문 네 곳을 이틀에 나눈다.
+        var first = scenario.trip().startDate();
+        assertThat(detail.visits()).extracting(Benchmark.Visit::date)
+                .containsExactly(first, first, first.plusDays(1), first.plusDays(1));
     }
 
     @Test

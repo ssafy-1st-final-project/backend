@@ -46,7 +46,7 @@ class ItineraryPlannerTest {
         var trip = PlannerFixtures.fixture();
         var result = checked(trip, List.of(), Map.of());
         assertThat(result).isEqualTo(PLANNER.plan(PlanningInput.baseline(trip)));
-        assertThat(result.score()).isEqualTo(new Score(0, 0, -1307));
+        assertThat(result.score()).isEqualTo(new Score(0, 0, -2672));
         assertThat(Reason.values()).extracting(Reason::text).doesNotHaveDuplicates()
                 .allSatisfy(text -> assertThat(text).isNotBlank().hasSizeLessThanOrEqualTo(200));
         assertThat(Reason.NO_LOCATION.text()).isEqualTo("위치가 없어 계산에서 뺐습니다. 위치를 지정하고 다시 계산하세요.");

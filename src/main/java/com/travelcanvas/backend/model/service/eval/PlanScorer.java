@@ -9,9 +9,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.travelcanvas.backend.model.service.planner.DayBalance;
 import com.travelcanvas.backend.model.service.planner.Itinerary;
 import com.travelcanvas.backend.model.service.planner.Itinerary.Reason;
 import com.travelcanvas.backend.model.service.planner.Itinerary.Score;
@@ -62,7 +62,7 @@ public final class PlanScorer {
         return inspect(input, result).findings().isEmpty();
     }
 
-    /** 점수 재계산과 제외 사유별 삽입 가능성 검사는 평가할 때만 실행한다. */
+    /** 원본 이동시간과 방문 시각으로 점수를 재계산하고 제외 사유별 삽입 가능성을 검사한다. */
     public Evaluation evaluate(PlanningInput input, Itinerary result) {
         var review = inspect(input, result);
         var visited = review.timeline().visited().keySet();
@@ -74,13 +74,13 @@ public final class PlanScorer {
                 correctReasons++;
             }
         }
-        var score = score(input.trip(), review.byCard(), visited, review.travel(), review.findings().size());
+        var score = score(input.trip(), review);
         return new Evaluation(score, review.travel(), visited.size(), input.trip().candidates().size() - visited.size(),
                 correctReasons, review.findings());
     }
 
     private record Review(Map<Long, Reason> reasons, Map<Long, List<VisitRule>> byCard, ExclusionCheck timeline,
-                          long travel, List<Finding> findings) {
+                          long travel, long balance, List<Finding> findings) {
     }
 
     private Review inspect(PlanningInput input, Itinerary result) {
@@ -94,6 +94,8 @@ public final class PlanScorer {
         var visited = new HashMap<Long, Integer>();
         var gaps = new ArrayList<Gap>();
         long travel = 0;
+        long balance = 0;
+        int usedDays = 0;
         if (result.days().size() != trip.dayCount()) {
             findings.add(new Finding(Violation.DAYS, null, null));
         }
@@ -105,6 +107,8 @@ public final class PlanScorer {
             }
             long previous = trip.lodgingId();
             int available = trip.activity().startMinute();
+            long active = 0;
+            int visitedBefore = visited.size();
             for (var stop : day.stops()) {
                 long id = stop.cardId();
                 var card = cards.get(id);
@@ -123,6 +127,7 @@ public final class PlanScorer {
                 }
                 LocalTime arrival = stop.arriveAt();
                 LocalTime departure = stop.departAt();
+                active += leg + ChronoUnit.MINUTES.between(arrival, departure);
                 gaps.add(new Gap(date, previous, card.placeId(), available, arrival.toSecondOfDay() / 60, position));
                 if (arrival.toSecondOfDay() / 60 < available + leg
                         || !arrival.equals(arrival.truncatedTo(ChronoUnit.MINUTES))) {
@@ -135,6 +140,10 @@ public final class PlanScorer {
             gaps.add(new Gap(date, previous, trip.lodgingId(), available, trip.activity().endMinute(), visited.size()));
             int back = trip.travel(previous, trip.lodgingId());
             travel += back;
+            if (visited.size() > visitedBefore) {
+                usedDays++;
+                balance += DayBalance.loadPenalty(trip, active + back);
+            }
             if (day.returnTravelMin() != back) {
                 findings.add(new Finding(Violation.RETURN_TRAVEL, date, null));
             }
@@ -174,7 +183,8 @@ public final class PlanScorer {
             }
         }
         var timeline = new ExclusionCheck(trip, weather, orders, gaps, visited);
-        return new Review(reasons, byCard, timeline, travel, List.copyOf(findings));
+        balance += DayBalance.emptyPenalty(trip, visited.size(), usedDays);
+        return new Review(reasons, byCard, timeline, travel, balance, List.copyOf(findings));
     }
 
     private void checkVisit(Trip trip, Candidate card, Stop stop, LocalDate date,
@@ -206,14 +216,15 @@ public final class PlanScorer {
         }
     }
 
-    private Score score(Trip trip, Map<Long, List<VisitRule>> byCard, Set<Long> visited, long travel, int violations) {
+    private Score score(Trip trip, Review review) {
+        var visited = review.timeline().visited().keySet();
         long missingRequired = 0;
         long skipped = 0;
         for (var card : trip.candidates()) {
             if (card.placeId() == null) {
                 continue;
             }
-            var items = byCard.getOrDefault(card.cardId(), List.of());
+            var items = review.byCard().getOrDefault(card.cardId(), List.of());
             boolean included = visited.contains(card.cardId());
             if (!included && has(items, Preference.MUST_VISIT)) {
                 missingRequired++;
@@ -224,9 +235,8 @@ public final class PlanScorer {
                 skipped += has(items, Preference.NICE_TO_HAVE) ? 2 : 1;
             }
         }
-        long minutes = ChronoUnit.MINUTES.between(trip.activity().start(), trip.activity().end());
-        long penalty = minutes * trip.dayCount() + 1;
-        return new Score(-violations, -missingRequired, -travel - skipped * penalty);
+        long cost = review.travel() + review.balance() + skipped * DayBalance.skipPenalty(trip);
+        return new Score(-review.findings().size(), -missingRequired, -cost);
     }
 
     private static boolean has(List<VisitRule> items, Preference preference) {

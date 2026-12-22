@@ -11,16 +11,20 @@ import com.travelcanvas.backend.model.service.planner.RoutePlan.Route;
 
 public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan, HardMediumSoftScore> {
 
-    /** 양쪽 모두 배정된 방문의 순서와 시간 위반, 필수 방문 누락, 이동·선호 벌점 순으로 최소화한다. */
+    /** 시간·순서 위반, 필수 방문 누락, 방문 선호와 이동·활동량 벌점 순으로 최소화한다. */
     @Override
     public HardMediumSoftScore calculateScore(RoutePlan plan) {
         long violations = 0;
-        long travel = 0;
+        long cost = 0;
+        int usedDays = 0;
         var positions = new HashMap<Long, Integer>();
         for (var route : plan.routes) {
             var totals = simulate(plan, route, null);
             violations += totals.violations();
-            travel += totals.travel();
+            cost += totals.travel() + DayBalance.loadPenalty(plan.trip, totals.activeMinutes());
+            if (!route.visits.isEmpty()) {
+                usedDays++;
+            }
             for (var card : route.visits) {
                 positions.put(card.cardId(), positions.size());
             }
@@ -43,12 +47,9 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
                 penalty += Math.max(0, visit.weight());
             }
         }
-        return HardMediumSoftScore.of(-violations, -missingRequired, -travel - penalty * skipPenalty(plan.trip));
-    }
-
-    /** 실행 가능한 여행의 총 이동시간 상한보다 1분 큰 미배정 벌점. */
-    public static long skipPenalty(Trip trip) {
-        return (long) trip.dayCount() * (trip.activity().endMinute() - trip.activity().startMinute()) + 1;
+        cost += DayBalance.emptyPenalty(plan.trip, positions.size(), usedDays);
+        cost += penalty * DayBalance.skipPenalty(plan.trip);
+        return HardMediumSoftScore.of(-violations, -missingRequired, -cost);
     }
 
     /** 각 방문이 한 운영 구간 안에 들어갈 때까지 대기한다. 최종 경로에서만 시각을 수집한다. */
@@ -57,6 +58,7 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
         long previous = trip.lodgingId();
         int time = trip.activity().startMinute();
         int travel = 0;
+        int stay = 0;
         int violations = 0;
         for (var card : route.visits) {
             int leg = trip.travel(previous, card.placeId());
@@ -64,6 +66,7 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
             time += leg;
             var visit = plan.rules.get(card);
             int duration = visit.duration();
+            stay += duration;
             int earliest = visit.earliestStart(route.date, time);
             if (earliest == Integer.MAX_VALUE) {
                 violations++;
@@ -80,13 +83,13 @@ public final class RouteScoreCalculator implements EasyScoreCalculator<RoutePlan
         if (time + back > trip.activity().endMinute()) {
             violations++;
         }
-        return new Totals(violations, travel + back, back);
+        return new Totals(violations, travel + back, back, travel + back + stay);
     }
 
     static LocalTime clock(int minute) {
         return LocalTime.ofSecondOfDay(minute * 60L);
     }
 
-    record Totals(int violations, int travel, int returnTravel) {
+    record Totals(int violations, int travel, int returnTravel, int activeMinutes) {
     }
 }
