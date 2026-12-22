@@ -132,7 +132,7 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 | 요청 | 성공 응답 |
 | --- | --- |
 | `GET /api/v1/auth/csrf` | `200` · `{ "headerName": "X-CSRF-TOKEN", "token": "..." }` |
-| `POST /api/v1/auth/register` | `201` · JSON 필드 `loginId`, `password`, `nickname` |
+| `POST /api/v1/auth/register` | `201` · JSON 필드 `loginId`, `password`. 기존 클라이언트가 `nickname`도 보내면 가입 시 확정 |
 | `POST /api/v1/auth/login` | `204` · `application/x-www-form-urlencoded` 필드 `loginId`, `password` |
 | `POST /api/v1/logout` | `204` · 현재 세션 종료 |
 
@@ -144,11 +144,11 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 
 | 요청 | 입력과 결과 |
 | --- | --- |
-| `GET /api/v1/me` | `200`으로 본인 가입 정보와 온보딩 상태를 반환합니다. |
+| `GET /api/v1/me` | `200`으로 본인 가입 정보, 계정 생성 시 배정된 `profileColor`(0~5)와 온보딩 상태를 반환합니다. |
 | `PATCH /api/v1/me` | JSON `{ "nickname": "제주친구" }`을 보내면 `200`으로 갱신된 내 정보를 반환합니다. 앞뒤 공백을 제거한 뒤 1~20자가 아니면 `400 ERR_INVALID_NICKNAME`을 반환합니다. |
 | `DELETE /api/v1/me` | 일반 계정은 JSON의 `currentPassword`에 현재 비밀번호를 넣습니다. 누락·불일치 또는 UTF-8 기준 72바이트 초과 시 `400 ERR_INVALID_CURRENT_PASSWORD`를 반환합니다. 카카오 계정은 본문 없이 요청합니다. 성공하면 `204`를 반환합니다. |
 
-수정과 탈퇴에는 로그인 후 발급한 CSRF 토큰이 필요합니다. 닉네임 확인 전인 카카오 계정에는 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 탈퇴 시 비밀번호 해시를 지우고 계정을 비활성화합니다. 기존 아이디와 카카오 식별자로는 다시 가입하거나 로그인할 수 없습니다.
+수정과 탈퇴에는 로그인 후 발급한 CSRF 토큰이 필요합니다. 닉네임 확인 전인 계정에는 `403 ERR_ONBOARDING_REQUIRED`를 반환합니다. 탈퇴 시 비밀번호 해시를 지우고 계정을 비활성화합니다. 기존 아이디와 카카오 식별자로는 다시 가입하거나 로그인할 수 없습니다.
 
 단일 서버에서 로그아웃은 현재 세션과 연결된 WebSocket을 종료합니다. 탈퇴는 DB 커밋 후 해당 계정의 전체 세션과 WebSocket을 종료합니다.
 
@@ -159,6 +159,8 @@ Swagger를 띄우려면 위 PowerShell 명령의 `try` 블록 안에 있는 실�
 3. `/topic/boards/{boardId}`를 구독합니다. 서버가 보드를 확인하고 현재 계정이 멤버인 경우 구독을 허용합니다.
 
 HTTP 연결 단계에서 미인증은 `401`, 온보딩을 마치지 않았거나 다른 출처에서 연결하면 `403`을 받습니다. WebSocket 전환 뒤 STOMP `CONNECT`나 `SUBSCRIBE`가 거부되면 서버가 `ERROR` 프레임을 보내고 연결을 닫습니다. 카드 변경 요청에는 기존 HTTP API를 사용합니다.
+
+활성 보드의 멤버는 `/app/boards/{boardId}/cursor`로 보드 좌표 `{"x":120,"y":80}`를 보낼 수 있습니다. 두 좌표가 모두 null이면 커서가 사라집니다. 서버는 세션으로 멤버를 식별해 해당 보드 토픽에 `CURSOR_MOVED`와 `boardId`, `memberId`, `x`, `y`를 발행합니다. 커서 이동은 저장하지 않습니다.
 
 카드 변경이 DB에 커밋되면 해당 보드의 구독자에게 아래 형식의 STOMP `MESSAGE`를 보냅니다.
 생성은 `CARD_CREATED`, 좌표 필드만 보낸 수정은 `CARD_MOVED`, 카드 정보 필드를 포함한 수정은 `CARD_UPDATED`입니다.

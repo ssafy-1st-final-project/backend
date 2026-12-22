@@ -14,6 +14,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface BoardMapper {
 
+    Long activeCursorMember(@Param("boardId") long boardId, @Param("userId") long userId);
+
     void insertBoard(NewBoard board);
 
     void insertCreator(@Param("boardId") long boardId, @Param("userId") long userId);
@@ -77,7 +79,7 @@ public interface BoardMapper {
                  LocalDateTime updatedAt) {
     }
 
-    record Member(long memberId, Long userId, String nickname, String role) {
+    record Member(long memberId, Long userId, String nickname, String role, int profileColor) {
     }
 
     record Invitation(long boardId, String title, LocalDate startDate, LocalDate endDate, String creatorNickname) {

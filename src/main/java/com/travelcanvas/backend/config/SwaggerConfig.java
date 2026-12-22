@@ -154,7 +154,7 @@ class SwaggerConfig {
             onboarding.addSecurityItem(new SecurityRequirement().addList(CSRF_SCHEME));
             onboarding.getResponses().addApiResponse("400", apiError("닉네임을 확인해 주세요."))
                     .addApiResponse("401", apiError("로그인이 필요합니다."))
-                    .addApiResponse("403", apiError("카카오 계정과 CSRF 토큰을 확인해 주세요."));
+                    .addApiResponse("403", apiError("CSRF 토큰을 확인해 주세요."));
         };
     }
 

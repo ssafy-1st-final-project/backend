@@ -43,7 +43,8 @@ public class AuthService {
             throw new AuthException(Reason.INVALID_PASSWORD);
         }
 
-        String nickname = requireNickname(request.nickname());
+        // 이전 클라이언트가 닉네임까지 확정한 가입 요청도 지원한다.
+        String nickname = request.nickname() == null ? null : requireNickname(request.nickname());
 
         try {
             accounts.insertLocalAccount(loginId, passwordEncoder.encode(password), nickname);
@@ -112,18 +113,15 @@ public class AuthService {
                 .createdAt(account.createdAt())
                 .onboarded(account.onboarded())
                 .developer(account.developer())
+                .profileColor(account.profileColor())
                 .build();
     }
 
     /** 첫 닉네임 저장과 온보딩 완료 상태 전이를 한 트랜잭션에서 처리한다. */
     @Transactional
-    public MeResponse completeKakaoOnboarding(long userId, String nickname) {
-        accounts.finishKakaoOnboarding(userId, requireNickname(nickname));
-        var profile = getProfile(userId);
-        if (!"KAKAO".equals(profile.provider())) {
-            throw new AuthException(Reason.ONBOARDING_FORBIDDEN);
-        }
-        return profile;
+    public MeResponse completeOnboarding(long userId, String nickname) {
+        accounts.finishOnboarding(userId, requireNickname(nickname));
+        return getProfile(userId);
     }
 
     /** 다른 세션에서도 새 닉네임을 읽을 수 있도록 계정에 저장한다. */

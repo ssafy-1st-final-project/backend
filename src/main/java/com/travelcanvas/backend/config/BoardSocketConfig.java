@@ -46,6 +46,7 @@ class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.setApplicationDestinationPrefixes("/app");
         registry.enableSimpleBroker(BOARD_TOPIC_PREFIX, BOARD_LIST_TOPIC_PREFIX);
     }
 
@@ -63,7 +64,9 @@ class BoardSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .simpSubscribeDestMatchers(BOARD_TOPIC)
                 .access((sender, message) -> new AuthorizationDecision(
                         canSubscribe(sender.get(), message.getVariables().get("boardId"))))
-                // 보드 메시지는 서버에서 발행한다. 클라이언트의 SEND와 기타 구독은 차단한다.
+                // 커서 컨트롤러가 발신자의 활성 멤버십을 확인한다. 토픽 직접 발행은 차단한다.
+                .simpSubscribeDestMatchers("/app/**").denyAll()
+                .simpDestMatchers("/app/boards/{boardId}/cursor").authenticated()
                 .anyMessage().denyAll()
                 .build();
     }

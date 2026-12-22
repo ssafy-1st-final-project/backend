@@ -36,10 +36,10 @@ public class MeController {
     }
 
     @PostMapping(path = "/onboarding", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "카카오 첫 닉네임 확인")
+    @Operation(summary = "첫 로그인 닉네임 확인")
     MeResponse completeOnboarding(@AuthenticationPrincipal AccountPrincipal account,
                                   @RequestBody NicknameRequest request) {
-        return authService.completeKakaoOnboarding(account.userId(), request.nickname());
+        return authService.completeOnboarding(account.userId(), request.nickname());
     }
 
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

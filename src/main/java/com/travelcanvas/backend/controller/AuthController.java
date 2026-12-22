@@ -39,7 +39,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "일반 회원가입", description = """
             아이디는 영문·숫자·밑줄 4~20자, 비밀번호는 12자 이상 UTF-8로 72바이트 이하입니다.
-            닉네임은 앞뒤 공백을 제외해 1~20자입니다.
+            닉네임은 첫 로그인 후 온보딩 화면에서 확인합니다. 기존 클라이언트가 함께 보내면 가입 시 확정합니다.
             """)
     void register(@RequestBody RegisterRequest request) {
         authService.register(request);
