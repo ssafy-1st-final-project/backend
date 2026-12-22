@@ -43,7 +43,8 @@ class DefaultStayPlannerTest {
                 new Exclusion(104, Reason.CLOSED),
                 new Exclusion(105, Reason.NO_LOCATION),
                 new Exclusion(106, Reason.WINDOW_CONFLICT));
-        assertThat(result.score()).isEqualTo(new Score(0, 0, -1307));
+        // 대기를 뺀 활동량 165분과 150분에 90점과 75점, 이동 105분, 미배정 2건에 각 1,201점.
+        assertThat(result.score()).isEqualTo(new Score(0, 0, -2672));
         assertThat(itineraries.plan(PlanningInput.baseline(trip))).isEqualTo(result);
         var evaluation = new PlanScorer().evaluate(trip, result);
         assertThat(evaluation.feasible()).isTrue();

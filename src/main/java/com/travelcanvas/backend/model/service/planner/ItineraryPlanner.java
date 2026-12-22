@@ -1,5 +1,6 @@
 package com.travelcanvas.backend.model.service.planner;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -95,10 +96,26 @@ public final class ItineraryPlanner {
         var trip = plan.trip;
         Insertion best = null;
         var positions = new LinkedHashMap<Long, Integer>();
-        days.forEach(day -> day.stops().forEach(stop -> positions.put(stop.cardId(), positions.size())));
+        int usedDays = 0;
+        for (var day : days) {
+            if (!day.stops().isEmpty()) {
+                usedDays++;
+            }
+            day.stops().forEach(stop -> positions.put(stop.cardId(), positions.size()));
+        }
+        long emptyPenalty = DayBalance.emptyPenalty(trip, positions.size(), usedDays);
+        long skipPenalty = DayBalance.skipPenalty(trip);
         int position = 0;
         for (int d = 0; d < days.size(); d++) {
             var day = days.get(d);
+            // 원래 방문 시각은 고정되므로 삽입한 날의 체류·이동 증분만 비교한다.
+            long active = day.returnTravelMin();
+            for (var stop : day.stops()) {
+                active += stop.travelMin() + ChronoUnit.MINUTES.between(stop.arriveAt(), stop.departAt());
+            }
+            long loadPenalty = DayBalance.loadPenalty(trip, active);
+            int nextUsedDays = day.stops().isEmpty() ? usedDays + 1 : usedDays;
+            long emptyGain = emptyPenalty - DayBalance.emptyPenalty(trip, positions.size() + 1, nextUsedDays);
             long from = trip.lodgingId();
             int available = trip.activity().startMinute();
             for (int i = 0; i <= day.stops().size(); i++) {
@@ -121,7 +138,8 @@ public final class ItineraryPlanner {
                         continue;
                     }
                     int extra = inbound + onward - trip.travel(from, to);
-                    long gain = visit.weight() * RouteScoreCalculator.skipPenalty(trip) - extra;
+                    long newLoad = DayBalance.loadPenalty(trip, active + extra + visit.duration());
+                    long gain = visit.weight() * skipPenalty - extra + emptyGain + loadPenalty - newLoad;
                     if (best == null || (visit.required() && !best.required())
                             || (visit.required() == best.required() && gain > best.gain())) {
                         var stop = new Stop(card.cardId(), clock(start), clock(start + visit.duration()), inbound);
