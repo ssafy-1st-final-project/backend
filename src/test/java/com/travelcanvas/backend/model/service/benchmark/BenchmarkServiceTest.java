@@ -186,6 +186,37 @@ class BenchmarkServiceTest {
     }
 
     @Test
+    void sharesModelAndRequestLocksAcrossStoresAndRecoversOnlyAbandonedRuns(@TempDir Path temp) throws Exception {
+        var web = new BenchmarkStore(temp.toString(), json);
+        var cli = new BenchmarkStore(temp.toString(), json);
+        var runner = service(temp);
+        var done = runner.start(request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO), null, false);
+        var abandoned = done.toBuilder().mode("LIVE").provider("GMS").model("gpt-6.1-sol").status("RUNNING").build();
+        web.save(abandoned);
+        var active = abandoned.toBuilder().runId(UUID.randomUUID()).model("gpt-6-luna").build();
+        try (var luna = web.acquire(active.runId(), "LIVE", "GMS", active.model())) {
+            assertThat(luna).isNotNull();
+            assertThat(cli.acquire(active.runId(), "LIVE", "GMS", abandoned.model())).isNull();
+            assertThat(cli.acquire(UUID.randomUUID(), "LIVE", "GMS", active.model())).isNull();
+            assertThat(cli.acquire(UUID.randomUUID(), "LIVE", "OPENAI", "gpt-6.2-sol")).isNull();
+            assertThat(cli.acquire(UUID.randomUUID(), "FIXED", "GMS", null)).isNull();
+            assertThat(cli.acquire(UUID.randomUUID(), "REPLAY", "GMS", null)).isNull();
+            web.save(active);
+            assertThat(runner.get(abandoned.runId()).reason()).isEqualTo("INTERRUPTED");
+            assertThat(runner.get(active.runId()).status()).isEqualTo("RUNNING");
+            try (var sol = cli.acquire(UUID.randomUUID(), "LIVE", "GMS", abandoned.model())) {
+                assertThat(sol).isNotNull();
+            }
+            assertThat(cli.acquire()).isNull();
+        }
+        assertThat(runner.get(active.runId()).reason()).isEqualTo("INTERRUPTED");
+        try (var exclusive = cli.acquire()) {
+            assertThat(exclusive).isNotNull();
+            assertThat(web.acquire(UUID.randomUUID(), "LIVE", "GMS", "gpt-6.1-sol")).isNull();
+        }
+    }
+
+    @Test
     void retainsCsvAndResendsOnlyMissingScores(@TempDir Path temp) throws Exception {
         var sender = mock(BenchmarkScores.class);
         when(sender.publish(any(), any())).thenReturn("FAILED", "SENT");

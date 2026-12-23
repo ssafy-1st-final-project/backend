@@ -2,14 +2,10 @@ package com.travelcanvas.backend.model.service.benchmark;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -33,30 +29,24 @@ final class BenchmarkStore {
         this.json = json;
     }
 
-    /** CLI와 서버가 같은 디렉터리를 공유할 때 실행 접수부터 마지막 저장까지 직렬화한다. */
-    Lease acquire() throws IOException {
-        var lockPath = Files.createDirectories(root.resolve(".runs")).resolve("writer.lock");
-        var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-        try {
-            var lock = channel.tryLock();
-            if (lock != null) {
-                return new Lease(lock);
-            }
-        } catch (OverlappingFileLockException ignored) {
-            // 같은 JVM에서 이미 접수한 실행도 다른 프로세스와 동일하게 처리한다.
-        } catch (IOException ex) {
-            channel.close();
-            throw ex;
-        }
-        channel.close();
-        return null;
+    private Path writer() throws IOException {
+        return Files.createDirectories(root.resolve(".runs")).toRealPath().resolve("writer.lock");
     }
 
-    record Lease(FileLock lock) implements AutoCloseable {
-        @Override
-        public void close() throws IOException {
-            lock.channel().close();
+    BenchmarkLease acquire() throws IOException {
+        return BenchmarkLease.exclusive(writer());
+    }
+
+    /** 웹과 CLI에서 같은 GMS 모델 또는 같은 실행 ID를 동시 접수하지 않는다. */
+    BenchmarkLease acquire(UUID id, String mode, String provider, String model) throws IOException {
+        if ("LIVE".equals(mode) && "GMS".equals(provider)) {
+            return BenchmarkLease.gms(writer(), id, model);
         }
+        return acquire();
+    }
+
+    BenchmarkLease acquireRecovery(UUID id) throws IOException {
+        return BenchmarkLease.recovery(writer(), id);
     }
 
     Run read(UUID id) throws IOException {
