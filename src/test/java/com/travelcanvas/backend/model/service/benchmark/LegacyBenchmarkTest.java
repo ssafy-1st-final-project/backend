@@ -39,20 +39,20 @@ class LegacyBenchmarkTest {
     }
 
     @Test
-    void reopensCsvOnlyPilotIncludingOriginalCost(@TempDir Path directory) throws IOException {
+    void readsBothLegacyCsvFormatsWithoutCheckpoints(@TempDir Path directory) throws IOException {
         var store = new BenchmarkStore(directory.toString(), JsonMapper.builder().build());
+        assertThat(store.history()).isEmpty();
         var results = Files.createDirectories(directory.resolve("results"));
-        var pilot = UUID.fromString("1b898e63-e31f-45b0-947f-5730b48f32f9");
-        var source = Path.of("eval/results/" + pilot + ".csv");
-        Files.copy(source, results.resolve(source.getFileName()));
-        Files.copy(Path.of("eval/results/plan-fixed-01.csv"), results.resolve("plan-fixed-01.csv"));
-        assertThat(store.history()).hasSize(2);
-        var run = store.archived(pilot);
-        assertThat(run.cost()).isEqualByComparingTo("39.7395");
+        var source = SOURCE.resolve("pilot.csv");
+        Files.copy(source, results.resolve(ID + ".csv"));
+        Files.copy(SOURCE.resolve("plan-fixed-01.csv"), results.resolve("plan-fixed-01.csv"));
+        assertThat(store.history()).extracting(run -> run.mode()).containsExactlyInAnyOrder("LIVE", "FIXED");
+        var run = store.archived(ID);
+        assertThat(run.cost()).isEqualByComparingTo("3.7395");
         assertThat(run.promptVersion()).isNull();
-        assertThat(run.items()).hasSize(18);
-        assertThat(run.items().get(5).interpretationTraceId()).isEqualTo(run.items().get(4).traceId());
-        assertThat(run.items().get(5).metrics()).containsEntry("condition_satisfaction", 1.0)
+        assertThat(run.items()).hasSize(3);
+        assertThat(run.items().get(2).interpretationTraceId()).isEqualTo(run.items().get(1).traceId());
+        assertThat(run.items().get(2).metrics()).containsEntry("condition_satisfaction", 1.0)
                 .containsEntry("preference_satisfaction", 0.75);
         assertThat(store.csv(run)).isEqualTo(Files.readString(source));
     }
