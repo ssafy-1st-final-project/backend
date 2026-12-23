@@ -1,0 +1,4 @@
+run_id,run_purpose,mode,replay_of,git_commit,method_hash,standards_hash,scenario_id,dataset_hash,method,repeat,status,reason,provider,model,prompt_hash,cost,unit,latency_ms,trace_id,interpretation_trace_id,schedule_hash,condition_satisfaction,preference_satisfaction
+9248bf18-d702-4cd4-8d78-201a79954a95,DEV,LIVE,,test,methods,rules,dev01,input,A1,1,OK,,GMS,test-model,prompt,1.5000,CREDITS,20,first,,schedule1,0.5,0.5
+9248bf18-d702-4cd4-8d78-201a79954a95,DEV,LIVE,,test,methods,rules,dev01,input,A4,1,OK,,GMS,test-model,prompt,2.2395,CREDITS,30,shared,,schedule2,0.5,0.5
+9248bf18-d702-4cd4-8d78-201a79954a95,DEV,LIVE,,test,methods,rules,dev01,input,A2,1,OK,,GMS,test-model,prompt,0,CREDITS,10,last,shared,schedule3,1.0,0.75

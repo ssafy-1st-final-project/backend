@@ -1,0 +1,2 @@
+run_id,run_purpose,execution_mode,replay_of,git_commit,standards_hash,method_hash,dataset_hash,scenario_id,repetition,method,model,prompt_hash,trace_id,cost_usd,total_ms,schedule_hash,status
+plan-fixed-01,DEV,FIXED,,test,rules,methods,input,dev01,1,A2,FIXED,prompt,fixture,0,10,schedule,OK
