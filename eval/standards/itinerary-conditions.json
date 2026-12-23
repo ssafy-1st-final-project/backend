@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "conditionKey": ["type", "cardId", "params"],
+  "normalization": "MEAL_SLOT을 TIME_WINDOW로 변환한 뒤 정답과 추출 양쪽에서 동일 카드·같은 시작과 종료를 한 건으로 센다",
   "excluded": ["UNSUPPORTED", "CATEGORY_RULE", "USER"],
   "metrics": {
     "missing": "expected_conditions - matched_conditions",
@@ -9,10 +10,16 @@
     "unsupported_evidence_rate": "rejected_evidence / proposed",
     "condition_satisfaction": "satisfied / delivered",
     "preference_satisfaction": "reflected / expected_conditions",
+    "achievable_satisfaction": "achievable_reflected / achievable_conditions",
     "feasible": "필수 제약 위반이 없는 일정은 1, 위반 또는 조건 충돌은 0"
   },
   "zeroDenominator": "측정 불가",
-  "missingSchedule": "두 일정 반영 지표에서 제외",
+  "missingSchedule": "조건 충족률과 두 일정 반영률에서 제외",
+  "achievable": {
+    "achievable_conditions": "정답의 날짜·시간·체류·날씨와 이동·운영 구간을 지키며 한 일정에서 함께 만족할 수 있는 최대 조건 수",
+    "achievable_reflected": "같은 기준을 실제 방문 시각에 적용한 수. 순서는 두 방문이 순서대로 성립할 때, 기피는 실제 제외 시에만 인정",
+    "comparison": "양쪽 모두 측정 가능한 쌍만 분자와 분모를 합산"
+  },
   "stopLiveAboveEvidenceRate": 0.05,
   "comparison": {
     "mode": "LIVE",

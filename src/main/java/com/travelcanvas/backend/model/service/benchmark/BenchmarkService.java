@@ -21,6 +21,7 @@ import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Scenario;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
+import com.travelcanvas.backend.model.service.benchmark.plan.SavedScheduleReview;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts.Snapshot;
@@ -40,6 +41,7 @@ public class BenchmarkService {
     private final AiCallRunner budget;
     private final Optional<ConstraintModel> live;
     private final ConstraintPrompts prompts;
+    private final SavedScheduleReview review;
 
     /** 10.2 가정으로 화면과 CLI에서 같은 금액을 보여 준다. 실제 예약은 요청 크기로 다시 계산한다. */
     public Catalog catalog() {
@@ -98,10 +100,14 @@ public class BenchmarkService {
 
     public List<Run> history() throws IOException {
         recover();
-        return store.history();
+        return store.history().stream().map(review::supplement).toList();
     }
 
     public Run get(UUID id) throws IOException {
+        return review.supplement(original(id));
+    }
+
+    private Run original(UUID id) throws IOException {
         var run = store.read(id);
         if (run == null) {
             return Optional.ofNullable(store.archived(id)).orElseThrow();
@@ -114,7 +120,7 @@ public class BenchmarkService {
     }
 
     public String csv(UUID id) throws IOException {
-        return store.csv(get(id));
+        return store.csv(original(id));
     }
 
     /** 다른 실행자가 사라지고 파일 잠금이 풀린 경우에만 미완료 상태를 정리한다. */
