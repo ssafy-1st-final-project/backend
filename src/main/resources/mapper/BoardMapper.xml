@@ -156,6 +156,31 @@
         ORDER BY b.updated_at DESC, b.board_id DESC
     </select>
 
+    <sql id="myActiveBoards">
+        FROM member mine JOIN board b ON b.board_id = mine.board_id
+    </sql>
+
+    <select id="findPreviewCards" resultType="com.travelcanvas.backend.model.dao.BoardMapper$PreviewCard">
+        SELECT board_id, card_id, category, image_id FROM (
+            SELECT b.board_id, c.card_id, c.category, c.image_path AS image_id,
+                   ROW_NUMBER() OVER (PARTITION BY b.board_id ORDER BY c.card_id DESC) AS position_no
+            <include refid="myActiveBoards"/>
+            JOIN card c ON c.board_id = b.board_id AND c.deactivated_at IS NULL
+            WHERE mine.user_id = #{userId} AND b.deactivated_at IS NULL
+        ) ranked WHERE position_no &lt;= 5 ORDER BY board_id, position_no
+    </select>
+
+    <select id="findPreviewMembers" resultType="com.travelcanvas.backend.model.dao.BoardMapper$PreviewMember">
+        SELECT board_id, member_id, nickname, profile_color FROM (
+            SELECT b.board_id, m.member_id, u.nickname, u.profile_color,
+                   ROW_NUMBER() OVER (PARTITION BY b.board_id ORDER BY m.member_id) AS position_no
+            <include refid="myActiveBoards"/>
+            JOIN member m ON m.board_id = b.board_id
+            JOIN user_account u ON u.user_id = m.user_id AND u.deleted_at IS NULL
+            WHERE mine.user_id = #{userId} AND b.deactivated_at IS NULL
+        ) ranked WHERE position_no &lt;= 3 ORDER BY board_id, position_no
+    </select>
+
     <select id="findBoard" resultType="com.travelcanvas.backend.model.dao.BoardMapper$Board">
         SELECT b.board_id, b.title, b.region, b.start_date, b.end_date, b.day_start, b.day_end,
                b.lodging_place_id, p.name AS lodging_name, b.created_at, b.updated_at

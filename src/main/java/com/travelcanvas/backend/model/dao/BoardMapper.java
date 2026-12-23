@@ -44,6 +44,14 @@ public interface BoardMapper {
 
     List<BoardSummary> findMyBoards(@Param("userId") long userId);
 
+    List<PreviewCard> findPreviewCards(@Param("userId") long userId);
+
+    List<PreviewMember> findPreviewMembers(@Param("userId") long userId);
+
+    record PreviewCard(long boardId, long cardId, String category, String imageId) {}
+
+    record PreviewMember(long boardId, long memberId, String nickname, int profileColor) {}
+
     Board findBoard(@Param("boardId") long boardId);
 
     List<Member> findMembers(@Param("boardId") long boardId);
