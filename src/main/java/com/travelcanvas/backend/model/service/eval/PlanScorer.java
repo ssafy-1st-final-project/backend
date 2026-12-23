@@ -21,12 +21,11 @@ import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.VisitRule;
 import com.travelcanvas.backend.model.service.planner.VisitRule.DayPin;
-import com.travelcanvas.backend.model.service.planner.VisitRule.MealSlot;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Order;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Preference;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Priority;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Stay;
-import com.travelcanvas.backend.model.service.planner.VisitRule.Timed;
+import com.travelcanvas.backend.model.service.planner.VisitRule.TimeWindow;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
 import com.travelcanvas.backend.model.service.planner.VisitRule.WeatherRequirement;
 import org.springframework.stereotype.Component;
@@ -36,7 +35,7 @@ public final class PlanScorer {
     public enum Violation {
         DAYS, UNKNOWN_CARD, DUPLICATE_CARD, NO_LOCATION, TRAVEL, ARRIVAL, DURATION,
         OPENING_HOURS, ACTIVITY_HOURS, RETURN_TRAVEL, MISSING_CARD,
-        TIME_WINDOW, MEAL_SLOT, DAY_PIN, WEATHER, ORDER
+        TIME_WINDOW, DAY_PIN, WEATHER, ORDER
     }
 
     public record Finding(Violation violation, LocalDate date, Long cardId) {
@@ -77,6 +76,22 @@ public final class PlanScorer {
         var score = score(input.trip(), review);
         return new Evaluation(score, review.travel(), visited.size(), input.trip().candidates().size() - visited.size(),
                 correctReasons, review.findings());
+    }
+
+    /** 제외 사유를 저장하지 않던 시기의 방문 시각과 빈 구간을 그대로 검사한다. */
+    public List<Itinerary.Exclusion> expectedExclusions(PlanningInput input, List<Itinerary.Day> days) {
+        var review = inspect(input, new Itinerary(days, List.of(), null));
+        var exclusions = new ArrayList<Itinerary.Exclusion>();
+        for (var card : input.trip().candidates()) {
+            if (!review.timeline().visited().containsKey(card.cardId())) {
+                var items = review.byCard().getOrDefault(card.cardId(), List.of());
+                var reason = review.timeline().expectedReason(card, items);
+                if (reason != null) {
+                    exclusions.add(new Itinerary.Exclusion(card.cardId(), reason));
+                }
+            }
+        }
+        return List.copyOf(exclusions);
     }
 
     private record Review(Map<Long, Reason> reasons, Map<Long, List<VisitRule>> byCard, ExclusionCheck timeline,
@@ -201,10 +216,9 @@ public final class PlanScorer {
                 findings.add(new Finding(Violation.DAY_PIN, date, id));
             } else if (item instanceof WeatherRequirement forecast && forecast.weather() != weather) {
                 findings.add(new Finding(Violation.WEATHER, date, id));
-            } else if (item instanceof Timed limit && (arrival.isBefore(limit.window().start())
+            } else if (item instanceof TimeWindow limit && (arrival.isBefore(limit.window().start())
                     || departure.isAfter(limit.window().end()))) {
-                var violation = limit instanceof MealSlot ? Violation.MEAL_SLOT : Violation.TIME_WINDOW;
-                findings.add(new Finding(violation, date, id));
+                findings.add(new Finding(Violation.TIME_WINDOW, date, id));
             }
         }
         if (card.hours().getOrDefault(date, List.of()).stream().noneMatch(window ->
@@ -312,7 +326,7 @@ public final class PlanScorer {
                 if (item instanceof DayPin pin && !trip.startDate().plusDays(pin.day() - 1L).equals(date)) {
                     return false;
                 }
-                if (item instanceof Timed limit) {
+                if (item instanceof TimeWindow limit) {
                     first = Math.max(first, limit.window().startMinute());
                     last = Math.min(last, limit.window().endMinute());
                 }

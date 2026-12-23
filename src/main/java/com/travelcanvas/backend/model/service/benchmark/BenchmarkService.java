@@ -191,7 +191,9 @@ public class BenchmarkService {
             if (replay == null) {
                 var items = run.items().stream()
                         .map(row -> row.toBuilder().promptHash(prompt.hash()).build()).toList();
+                // 구형 슬롯 형식과 새 방문 시간대 형식을 쓴 실행은 프롬프트만 바꾼 비교에서 분리한다.
                 run = run.toBuilder().items(items).promptName(prompt.name()).promptVersion(prompt.version())
+                        .settingsHash(DevDataset.digest(run.settingsHash() + "\n" + prompt.schema()))
                         .promptSource(paid ? prompt.source() : "FIXED").promptHash(prompt.hash()).build();
             }
             store.save(run);

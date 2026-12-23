@@ -14,7 +14,7 @@
           "type": {
             "type": "string",
             "enum": ["MUST_VISIT", "NICE_TO_HAVE", "AVOID", "TIME_WINDOW", "DAY_PIN", "WEATHER",
-                     "DURATION", "ORDER", "MEAL_SLOT", "UNSUPPORTED"]
+                     "DURATION", "ORDER", "UNSUPPORTED"]
           },
           "sourceSpan": {"type": "string"},
           "params": {
@@ -41,10 +41,6 @@
               {
                 "type": "object", "additionalProperties": false, "required": ["afterCardId"],
                 "properties": {"afterCardId": {"type": "integer"}}
-              },
-              {
-                "type": "object", "additionalProperties": false, "required": ["slot"],
-                "properties": {"slot": {"type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"]}}
               }
             ]
           }

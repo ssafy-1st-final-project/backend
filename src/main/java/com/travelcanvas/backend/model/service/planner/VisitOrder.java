@@ -11,7 +11,7 @@ import com.travelcanvas.backend.exception.PlanConflictException;
 import com.travelcanvas.backend.model.service.planner.VisitRule.DayPin;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Order;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Stay;
-import com.travelcanvas.backend.model.service.planner.VisitRule.Timed;
+import com.travelcanvas.backend.model.service.planner.VisitRule.TimeWindow;
 
 final class VisitOrder {
     private static final int DAY_MINUTES = 1440;
@@ -79,7 +79,7 @@ final class VisitOrder {
         while (true) {
             var rules = new ArrayList<VisitRule>();
             for (var rule : byCard.getOrDefault(card, List.of())) {
-                if (rule instanceof DayPin || rule instanceof Timed || rule instanceof Stay) {
+                if (rule instanceof DayPin || rule instanceof TimeWindow || rule instanceof Stay) {
                     rules.add(rule);
                 }
             }

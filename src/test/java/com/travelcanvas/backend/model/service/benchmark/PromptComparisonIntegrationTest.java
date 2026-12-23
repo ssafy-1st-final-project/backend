@@ -206,6 +206,20 @@ class PromptComparisonIntegrationTest {
     }
 
     @Test
+    void legacyAndCurrentResponseFormatsYieldTheSameVisitWindowWithDifferentSettings() throws IOException {
+        var old = service.start(request(9), null, false);
+        var current = service.start(request(1), null, false);
+        assertThat(old.status()).isEqualTo("COMPLETED");
+        assertThat(current.status()).isEqualTo("COMPLETED");
+        assertThat(mock.requests.getFirst().at("/text/format/schema").toString()).contains("MEAL_SLOT");
+        assertThat(mock.requests.getLast().at("/text/format/schema").toString()).doesNotContain("MEAL_SLOT");
+        assertThat(old.settingsHash()).isNotEqualTo(current.settingsHash());
+        var expected = current.items().getFirst().detail().extracted();
+        assertThat(expected).extracting("type").containsExactly("DURATION", "TIME_WINDOW");
+        assertThat(old.items().getFirst().detail().extracted()).isEqualTo(expected);
+    }
+
+    @Test
     void evaluatesAnUnlabelledVersionEvenWhenBothLabelsAreAbsent() throws Exception {
         mock.failure = "NO_LABELS";
         var catalog = service.catalog();
@@ -302,6 +316,7 @@ class PromptComparisonIntegrationTest {
             var template = switch (version) {
                 case 4 -> "변수 없음";
                 case 6 -> "dev01 {{TIME_WINDOWS}}";
+                case 9 -> "기존 지시문 MEAL_SLOT {{TIME_WINDOWS}}";
                 default -> "지시문 " + version + " {{TIME_WINDOWS}}";
             };
             respond(exchange, version == 3 ? 404 : 200, Map.of("name", NAME, "type", "text",
@@ -317,9 +332,14 @@ class PromptComparisonIntegrationTest {
             String content = """
                     {"constraints":[
                         {"cardId":1,"type":"DURATION","params":{"minutes":75},"sourceSpan":"75분"},
-                        {"cardId":2,"type":"MEAL_SLOT","params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"}
+                        {"cardId":2,"type":"TIME_WINDOW","params":{"start":"11:00","end":"14:00"},
+                         "sourceSpan":"점심 식사"}
                     ]}
                     """;
+            if (body.at("/instructions").asString().contains("MEAL_SLOT")) {
+                content = content.replace("\"TIME_WINDOW\",\"params\":{\"start\":\"11:00\",\"end\":\"14:00\"}",
+                        "\"MEAL_SLOT\",\"params\":{\"slot\":\"LUNCH\"}");
+            }
             if (!firstExample.equals(JSON.readTree(body.at("/input/0/content").asString()))) {
                 content = "{\"constraints\":[]}";
             }

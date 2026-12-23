@@ -50,7 +50,7 @@ public final class ConditionSatisfaction {
                 case VisitRule.WeatherRequirement weather -> input.weather().get(date) == weather.weather();
                 case VisitRule.Stay stay -> Duration.between(stop.arriveAt(), stop.departAt())
                         .equals(Duration.ofMinutes(stay.minutes()));
-                case VisitRule.Timed timed -> !stop.arriveAt().isBefore(timed.window().start())
+                case VisitRule.TimeWindow timed -> !stop.arriveAt().isBefore(timed.window().start())
                         && !stop.departAt().isAfter(timed.window().end());
                 case VisitRule.Order order -> {
                     var after = visits.get(order.afterCardId());

@@ -25,6 +25,8 @@ class ConstraintModelTest {
                 .isNotEqualTo(prompt.hash(prompt.system + "\n다시 확인한다."));
         var types = json.readTree(prompt.schema).at("/properties/constraints/items/properties/type/enum");
         assertThat(json.treeToValue(types, ConstraintType[].class)).containsExactlyInAnyOrder(ConstraintType.values());
+        assertThat(prompt.schema).doesNotContain("MEAL_SLOT");
+        assertThat(prompt.legacySchema).contains("MEAL_SLOT");
     }
 
     @Test

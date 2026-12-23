@@ -12,6 +12,8 @@ public interface ConstraintModel extends AiModel {
     static ConstraintModel openAi(String key, String baseUrl, AiProvider provider, ConstraintPrompt prompt) {
         var client = new StructuredChatClient(key, baseUrl, provider, prompt.schema, ConstraintPrompt.MAX_OUTPUT,
                 Duration.ofSeconds(30));
+        var legacy = new StructuredChatClient(key, baseUrl, provider, prompt.legacySchema, ConstraintPrompt.MAX_OUTPUT,
+                Duration.ofSeconds(30));
         return new ConstraintModel() {
             @Override
             public String name() {
@@ -20,7 +22,7 @@ public interface ConstraintModel extends AiModel {
 
             @Override
             public Answer call(String system, String input) {
-                return client.call(system, input);
+                return (ConstraintPrompt.legacy(system) ? legacy : client).call(system, input);
             }
         };
     }

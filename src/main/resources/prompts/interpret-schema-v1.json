@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["constraints"],
+  "properties": {
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cardId", "type", "params", "sourceSpan"],
+        "properties": {
+          "cardId": {"type": "integer"},
+          "type": {
+            "type": "string",
+            "enum": ["MUST_VISIT", "NICE_TO_HAVE", "AVOID", "TIME_WINDOW", "DAY_PIN", "WEATHER",
+                     "DURATION", "ORDER", "MEAL_SLOT", "UNSUPPORTED"]
+          },
+          "sourceSpan": {"type": "string"},
+          "params": {
+            "anyOf": [
+              {
+                "type": "object", "additionalProperties": false, "required": [], "properties": {}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["start", "end"],
+                "properties": {"start": {"type": "string"}, "end": {"type": "string"}}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["day"],
+                "properties": {"day": {"type": "integer"}}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["weather"],
+                "properties": {"weather": {"type": "string", "enum": ["RAIN", "CLEAR"]}}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["minutes"],
+                "properties": {"minutes": {"type": "integer"}}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["afterCardId"],
+                "properties": {"afterCardId": {"type": "integer"}}
+              },
+              {
+                "type": "object", "additionalProperties": false, "required": ["slot"],
+                "properties": {"slot": {"type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"]}}
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
