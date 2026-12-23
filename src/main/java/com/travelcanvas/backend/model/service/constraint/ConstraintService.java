@@ -51,18 +51,36 @@ public class ConstraintService {
         }
     }
 
-    private record SavedEdit(Condition value, Map<String, Object> originalWindow) {
-        boolean replaces(Condition proposal, Input card, int tripDays) {
+    private record SavedEdit(Condition value, Map<String, Object> originalParams) {
+        boolean matchesParams(Condition proposal) {
+            return value.params().equals(proposal.params()) || proposal.params().equals(originalParams);
+        }
+
+        boolean replaces(Condition proposal, Input card) {
             if (!value.sameSubject(proposal)) {
                 return false;
             }
-            if (value.sourceSpan() == null) {
+            if (value.sourceSpan() == null || matchesParams(proposal)) {
                 return true;
             }
-            if (originalWindow != null) {
-                return originalWindow.equals(proposal.params()) || value.params().equals(proposal.params());
+            if ("ORDER".equals(value.type())) {
+                return ConstraintType.number(value.params(), "afterCardId")
+                        == ConstraintType.number(proposal.params(), "afterCardId");
             }
-            return ConstraintType.valueOf(value.type()).sameProposal(value, proposal, card, tripDays);
+            return originalParams == null && ("DAY_PIN".equals(value.type()) || "TIME_WINDOW".equals(value.type()))
+                    && overlapsOriginalQuote(card.nameDesc(), proposal.sourceSpan());
+        }
+
+        /** 최초 제안 값이 없는 옛 수정은 같은 원문 위치에 걸친 인용만 대조한다. */
+        private boolean overlapsOriginalQuote(String text, String quote) {
+            String saved = value.sourceSpan();
+            if (saved.equals(quote)) {
+                return true;
+            }
+            int start = text.indexOf(saved);
+            int other = text.indexOf(quote);
+            return start >= 0 && other >= 0 && start == text.lastIndexOf(saved) && other == text.lastIndexOf(quote)
+                    && start < other + quote.length() && other < start + saved.length();
         }
     }
 
@@ -165,7 +183,7 @@ public class ConstraintService {
                 proposals.removeIf(edit::sameSubject);
                 continue;
             }
-            proposals.removeIf(p -> saved.replaces(p, cards.get(edit.cardId()), before.tripDays()));
+            proposals.removeIf(p -> saved.replaces(p, cards.get(edit.cardId())));
         }
         if (!retired.isEmpty()) {
             mapper.retireEdits(setId, retired);
@@ -181,8 +199,8 @@ public class ConstraintService {
         var edit = saved.value();
         try {
             validator.validateParams(edit.type(), edit.params(), before.tripDays());
-            if (saved.originalWindow() != null) {
-                validator.validateParams("TIME_WINDOW", saved.originalWindow(), before.tripDays());
+            if (saved.originalParams() != null) {
+                validator.validateParams(edit.type(), saved.originalParams(), before.tripDays());
             }
         } catch (IllegalArgumentException invalid) {
             return false;
@@ -194,18 +212,15 @@ public class ConstraintService {
             return card != null && (type == ConstraintType.MUST_VISIT || type == ConstraintType.TIME_WINDOW
                     || type == ConstraintType.DAY_PIN || (type == ConstraintType.DURATION && enabled));
         }
-        // 식사 표현은 시각 숫자가 없어도 최초 검증한 시간대와 같은 후보의 인용으로 수정 이력을 식별한다.
-        boolean grounded = type == ConstraintType.TIME_WINDOW && saved.originalWindow() != null
-                ? validator.hasQuote(edit, cards) : validator.hasEvidence(type, edit, cards, true);
-        if (!grounded) {
+        if (!validator.hasEvidence(type, edit, cards)) {
             return false;
         }
-        // 입력이 바뀌고 기존 날짜·시간대가 선택지에 포함되면 이전 수정을 자동 적용하지 않는다.
-        if ((type == ConstraintType.TIME_WINDOW || type == ConstraintType.DAY_PIN)
-                && !before.selection().hasCurrentConditions()
-                && generated.stream().noneMatch(p -> saved.replaces(p, card, before.tripDays()))) {
-            return generated.stream().noneMatch(p -> p.cardId() == edit.cardId() && "UNSUPPORTED".equals(p.type())
-                    && p.sourceSpan().contains(edit.sourceSpan()) && TimeExpression.hasMultipleValues(card, edit, p));
+        // 입력이 바뀌었다면 인용 위치가 겹친다는 이유만으로 이전 제안을 유지하지 않는다.
+        if (type.editableParams() && !before.selection().hasCurrentConditions()
+                && generated.stream().filter(edit::sameSubject).noneMatch(saved::matchesParams)) {
+            return generated.stream().noneMatch(p -> p.cardId() == edit.cardId() && p.sourceSpan() != null
+                    && (p.type().equals(edit.type()) || "UNSUPPORTED".equals(p.type()))
+                    && !p.sourceSpan().equals(edit.sourceSpan()) && p.sourceSpan().contains(edit.sourceSpan()));
         }
         return true;
     }
@@ -253,9 +268,9 @@ public class ConstraintService {
         }
         boolean active = enabled == null
                 ? item.enabled() || (params != null && "DURATION".equals(item.type())) : enabled.asBoolean();
-        // 기존 USER 시간대의 수정값을 최초 모델 제안으로 오인하지 않는다.
-        String original = "TIME_WINDOW".equals(item.type()) && "LLM".equals(item.origin())
-                ? item.paramsJson() : item.originalWindowJson();
+        // 처음 수정할 때만 모델의 날짜·시간대를 보존한다. 원문에서 값을 다시 추론하지 않는다.
+        boolean remember = "TIME_WINDOW".equals(item.type()) || "DAY_PIN".equals(item.type());
+        String original = remember && "LLM".equals(item.origin()) ? item.paramsJson() : item.originalParamsJson();
         return new Item(item.constraintId(), item.cardId(), item.type(), values, item.sourceSpan(),
                 "USER", active, original);
     }
@@ -371,8 +386,8 @@ public class ConstraintService {
         if ("MEAL_SLOT".equals(row.type())) {
             return new SavedEdit(value, value.params());
         }
-        return new SavedEdit(value, row.originalWindowJson() == null ? null
-                : json.readValue(row.originalWindowJson(), PARAMS));
+        return new SavedEdit(value, row.originalParamsJson() == null ? null
+                : json.readValue(row.originalParamsJson(), PARAMS));
     }
 
     /** 과거 식사 조건은 읽을 때만 변환하고 사용자가 저장할 때 같은 ID의 유형과 값을 함께 바꾼다. */

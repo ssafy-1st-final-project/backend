@@ -51,14 +51,14 @@ class ConstraintValidatorTest {
     }
 
     @Test
-    void checksTheQuoteForPreferencesAndWeatherAndRequiresMatchingTimeValuesForMeals() {
+    void checksTheOriginalQuoteWithoutInterpretingPreferencesWeatherOrMeals() {
         var input = List.of(new Input(1, "관광지", "비 오면 꼭 안 가도 돼. 점심은 여기", null));
         var visit = new Condition("MUST_VISIT", 1, Map.of(), "꼭");
         var weather = new Condition("WEATHER", 1, Map.of("weather", "CLEAR"), "비 오면");
         var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "DINNER"), "점심은");
         var invented = new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH"), "점심 식사");
-        var evening = new Condition("TIME_WINDOW", 1, Map.of("start", "17:00", "end", "21:00"), "점심은");
-        assertThat(validate(List.of(visit, weather, meal, invented, evening), input)).containsExactly(visit, weather);
+        assertThat(validate(List.of(visit, weather, meal, invented), input))
+                .containsExactly(visit, weather, meal.normalized());
     }
 
     @Test
@@ -78,7 +78,7 @@ class ConstraintValidatorTest {
     void requiresTheOriginalEvidenceAndExactSlotShapeBeforeNormalizing() {
         var input = List.of(new Input(1, "음식·카페", "점심 먹자", null));
         var lunch = new Condition("TIME_WINDOW", 1, Map.of("start", "11:00", "end", "14:00"), "점심");
-        var ungrounded = new Condition("TIME_WINDOW", 1, lunch.params(), "먹자");
+        var ungrounded = new Condition("TIME_WINDOW", 1, lunch.params(), "점심 식사");
         var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH"), "점심");
         var rows = Map.of("constraints", List.of(ungrounded, lunch, meal));
         var result = validator.inspect(json.writeValueAsString(rows), input, 2, null);
@@ -121,61 +121,32 @@ class ConstraintValidatorTest {
         assertThat(validate(List.of(valid, longSpan), input)).containsExactly(valid);
     }
 
-    @Test
-    void rejectsPartialNumbersAndIncorrectUnitsInsideTheOriginalQuote() {
-        var source = new Input(1, "체험", "11일차 1시간 30분", null);
-        var duration = new Condition("DURATION", 1, Map.of("minutes", 90), "1시간 30분");
-        var day = new Condition("DAY_PIN", 1, Map.of("day", 11), "11일차");
-        var rows = List.of(day, duration,
-                new Condition("DAY_PIN", 1, Map.of("day", 1), "1일차"),
-                new Condition("DURATION", 1, Map.of("minutes", 30), "30분"),
-                new Condition("DURATION", 1, Map.of("minutes", 60), "1시간"),
-                new Condition("DURATION", 1, Map.of("minutes", 30), "1시간 30분"));
-        assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), List.of(source), 11))
-                .containsExactly(day, duration);
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"이동 2시간", "대기 2시간", "체류 2시간"})
-    void checksTheConversionWithoutReinterpretingTheActivity(String text) {
-        var card = new Input(1, "체험", text, null);
-        var proposed = new Condition("DURATION", 1, Map.of("minutes", 120), "2시간");
-        var wrong = new Condition("DURATION", 1, Map.of("minutes", 180), "2시간");
-        var missingUnit = new Condition("DURATION", 1, Map.of("minutes", 120), "2");
-        assertThat(validate(List.of(wrong, missingUnit, proposed), List.of(card))).containsExactly(proposed);
+    @CsvSource({"두 시간은 괜찮을까?, 120", "2시간, 180", "한 시간 반, 90"})
+    void acceptsQuotedDurationsWithoutConvertingNaturalLanguage(String span, int minutes) {
+        // dev06의 실제 응답과 잘못 환산한 예시 모두 해석의 정확성은 정답과 대조할 때 판단한다.
+        var input = List.of(new Input(4, "음식·카페", span, "고사리커피"));
+        var stay = new Condition("DURATION", 4, Map.of("minutes", minutes), span);
+        var raw = json.writeValueAsString(Map.of("constraints", List.of(stay)));
+        var result = validator.inspect(raw, input, 2, null);
+        assertThat(result.rejectedEvidence()).isZero();
+        assertThat(result.conditions()).containsExactly(stay);
     }
 
     @Test
-    void clockMinutesAreNotAnElapsedDuration() {
-        var input = List.of(new Input(1, "체험", "오후 2시 30분", null));
-        assertThat(validate(List.of(new Condition("DURATION", 1, Map.of("minutes", 30), "30분")), input)).isEmpty();
-    }
-
-    @Test
-    void leavesAlternativesToTheModelAndChecksTheQuotedDay() {
-        var input = List.of(new Input(1, "관광지", "첫날 말고 둘째 날 또는 셋째 날에 가자", null));
-        var first = new Condition("DAY_PIN", 1, Map.of("day", 1), "첫날 말고");
-        var wrong = new Condition("DAY_PIN", 1, Map.of("day", 2), "셋째 날");
-        var choice = new Condition("UNSUPPORTED", 1, Map.of(), "둘째 날 또는 셋째 날");
-        assertThat(validate(List.of(first, wrong, choice), input)).containsExactly(first, choice);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"1.5시간, 90, 5시간, 300", "1시간 반, 90, 1시간, 60", "0.75시간, 45, 75시간, 4500"})
-    void requiresTheEntireNumberAndUnitForFractionalHours(String span, int minutes, String part, int wrong) {
-        var input = List.of(new Input(1, "체험", span + " 체류", null));
-        var stay = new Condition("DURATION", 1, Map.of("minutes", minutes), span);
-        var partial = new Condition("DURATION", 1, Map.of("minutes", minutes), part);
-        var incorrect = new Condition("DURATION", 1, Map.of("minutes", wrong), span);
-        assertThat(validate(List.of(partial, incorrect, stay), input)).containsExactly(stay);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"0.01시간, 1", "24시간 반, 1470", "12345678901234567890.5시간, 300", "1.5분, 5"})
-    void rejectsInexactOrOutOfRangeDurations(String span, int minutes) {
-        var input = List.of(new Input(1, "체험", span, null));
-        var proposed = new Condition("DURATION", 1, Map.of("minutes", minutes), span);
-        assertThat(validate(List.of(proposed), input)).isEmpty();
+    void separatesMissingQuotesFromOutOfRangeValues() {
+        var input = List.of(new Input(1, "체험", "첫날 2시간", null));
+        var day = new Condition("DAY_PIN", 1, Map.of("day", 2), "첫날");
+        var rows = List.of(day,
+                new Condition("DAY_PIN", 1, Map.of("day", 0), "첫날"),
+                new Condition("DAY_PIN", 1, Map.of("day", 4), "첫날"),
+                new Condition("DURATION", 1, Map.of("minutes", 0), "2시간"),
+                new Condition("DURATION", 1, Map.of("minutes", 1441), "2시간"),
+                new Condition("DURATION", 1, Map.of("minutes", 120), "두 시간"));
+        var result = validator.inspect(json.writeValueAsString(Map.of("constraints", rows)), input, 3, null);
+        assertThat(result.proposed()).isEqualTo(rows.size());
+        assertThat(result.rejectedEvidence()).isOne();
+        assertThat(result.conditions()).containsExactly(day);
     }
 
     @Test

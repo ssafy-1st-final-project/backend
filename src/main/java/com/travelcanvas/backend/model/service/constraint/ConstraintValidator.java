@@ -59,7 +59,7 @@ public class ConstraintValidator {
             if (!type.hasShape(condition.params())) {
                 throw new IllegalArgumentException("INVALID_SCHEMA");
             }
-            if (!hasEvidence(type, condition, cards, false)) {
+            if (!hasEvidence(type, condition, cards)) {
                 if (!cards.containsKey(condition.cardId()) || (type == ConstraintType.ORDER
                         && !cards.containsKey(ConstraintType.number(condition.params(), "afterCardId")))) {
                     rejected.missingCard++;
@@ -168,15 +168,19 @@ public class ConstraintValidator {
         throw new IllegalArgumentException(error);
     }
 
-    /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
-    boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
-        return hasQuote(condition, cards) && type.hasEvidence(condition, cards, userEdit);
-    }
-
-    boolean hasQuote(Condition condition, Map<Long, Input> cards) {
+    /** 원문 인용과 순서 조건의 대상 참조만 대조한다. 날짜와 시간의 해석은 모델에 맡긴다. */
+    boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
-        return card != null && card.nameDesc() != null && span != null && !span.isBlank()
-                && span.codePointCount(0, span.length()) <= 100 && card.nameDesc().contains(span);
+        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
+                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
+            return false;
+        }
+        if (type != ConstraintType.ORDER) {
+            return true;
+        }
+        var target = cards.get(ConstraintType.number(condition.params(), "afterCardId"));
+        return target != null && target.cardId() != condition.cardId() && target.placeName() != null
+                && !target.placeName().isBlank() && span.contains(target.placeName());
     }
 }

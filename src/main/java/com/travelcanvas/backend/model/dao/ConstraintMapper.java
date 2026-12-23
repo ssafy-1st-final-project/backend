@@ -63,7 +63,7 @@ public interface ConstraintMapper {
     }
 
     record Item(Long constraintId, long cardId, String type, String paramsJson, String sourceSpan,
-                String origin, boolean enabled, String originalWindowJson) {
+                String origin, boolean enabled, String originalParamsJson) {
         @AutomapConstructor
         public Item {
         }

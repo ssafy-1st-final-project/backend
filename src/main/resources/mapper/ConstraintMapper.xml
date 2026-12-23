@@ -53,13 +53,14 @@
         </foreach>
     </insert>
     <select id="conditions" resultType="com.travelcanvas.backend.model.dao.ConstraintMapper$Item">
-        SELECT constraint_id, card_id, type, params_json, source_span, origin, enabled, original_window_json
+        SELECT constraint_id, card_id, type, params_json, source_span, origin, enabled,
+               original_window_json AS original_params_json
         FROM constraint_item WHERE candidate_set_id = #{setId} AND retired_at IS NULL ORDER BY constraint_id
     </select>
     <update id="updateCondition">
         UPDATE constraint_item SET type = #{type}, params_json = #{paramsJson}<include refid="jsonFormat"/>,
-               <if test="originalWindowJson != null">
-                   original_window_json = #{originalWindowJson}<include refid="jsonFormat"/>,
+               <if test="originalParamsJson != null">
+                   original_window_json = #{originalParamsJson}<include refid="jsonFormat"/>,
                </if>
                enabled = #{enabled}, origin = 'USER'
         WHERE constraint_id = #{constraintId} AND retired_at IS NULL
