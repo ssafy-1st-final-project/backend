@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.travelcanvas.backend.config.InMemoryTracingConfig;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
 import com.travelcanvas.backend.model.service.constraint.ConstraintInterpreter;
@@ -132,7 +133,7 @@ class PromptComparisonIntegrationTest {
         for (int version : List.of(1, 2, 1)) {
             mock.production.set(version);
             try (var trace = tracing.start("plan")) {
-                var input = new ConstraintModel.Input(8, "관광지", "비공개 테스트 메모", "테스트 장소");
+                var input = new Candidate(8, "관광지", "비공개 테스트 메모", 10L, "테스트 장소");
                 var result = interpreter.interpret(0, List.of(input), 2, trace);
                 assertThat(result.reason()).isNull();
                 var run = version == 1 ? baseline : candidate;
@@ -166,7 +167,12 @@ class PromptComparisonIntegrationTest {
                 var system = body.at("/messages/0/content").asString();
                 assertThat(system).startsWith("지시문 " + version).doesNotContain("{{TIME_WINDOWS}}");
                 assertThat(body.at("/response_format/json_schema/schema")).isEqualTo(JSON.readTree(builtin.getSchema()));
-                assertThat(body.at("/messages/1/content").asString()).doesNotContain("fixedResponse", "answers");
+                var payload = body.at("/messages/1/content").asString();
+                assertThat(payload).doesNotContain("fixedResponse", "answers", "placeId");
+                if ("dev01".equals(item.scenarioId())) {
+                    assertThat(JSON.readTree(payload).size()).isEqualTo(4);
+                    assertThat(payload).doesNotContain("제주시청 근처 국밥");
+                }
                 assertThat(run.promptHash()).isEqualTo(builtin.hash(system)).isEqualTo(item.promptHash());
                 assertThat(row.get("prompt_hash")).isEqualTo(run.promptHash());
                 assertThat(row.get("prompt_name")).isEqualTo(NAME);

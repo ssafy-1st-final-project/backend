@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.travelcanvas.backend.model.dao.ArrangementMapper.Card;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.planner.Trip;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
@@ -16,12 +17,16 @@ import tools.jackson.databind.JsonNode;
 /** 팀 합성 여행에서 선택된 후보를 원래 순서로 유지한다. */
 public record DevScenario(String id, String title, int members, Trip trip, Map<LocalDate, Weather> weather,
                           Map<Long, Text> texts, JsonNode fixedResponse, List<Card> cards) {
-    /** 서비스와 동일하게 후보별 ID·카테고리·설명·장소명만 모델에 전달한다. */
-    public List<ConstraintModel.Input> inputs() {
+    /** 일정과 평가 상세에는 위치가 없는 후보도 원래 순서대로 남긴다. */
+    public List<Candidate> candidates() {
         return trip.candidates().stream().map(card -> {
             var text = texts.get(card.cardId());
-            return new ConstraintModel.Input(card.cardId(), card.category(), text.nameDesc(), text.placeName());
+            return new Candidate(card.cardId(), card.category(), text.nameDesc(), card.placeId(), text.placeName());
         }).toList();
+    }
+
+    public List<ConstraintModel.Input> inputs() {
+        return ConstraintModel.inputs(candidates());
     }
 
     public record Text(String nameDesc, String placeName) {

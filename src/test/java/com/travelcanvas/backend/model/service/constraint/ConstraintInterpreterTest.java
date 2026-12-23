@@ -7,10 +7,10 @@ import java.util.Optional;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
-import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 
 class ConstraintInterpreterTest {
     private static final String METADATA = "langfuse.observation.metadata.";
-    private static final List<Input> CARDS = List.of(new Input(7, "체험", "여기서 2시간", null));
+    private static final List<Candidate> CARDS = List.of(new Candidate(7, "체험", "여기서 2시간", 1L, null));
     private final InMemorySpanExporter exporter = InMemorySpanExporter.create();
     private final AiTracing tracing = new AiTracing(SdkTracerProvider.builder()
             .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build());
@@ -64,7 +64,7 @@ class ConstraintInterpreterTest {
                 new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json);
     }
 
-    private ConstraintInterpreter.Result interpret(List<Input> cards) {
+    private ConstraintInterpreter.Result interpret(List<Candidate> cards) {
         try (var trace = tracing.start("plan")) {
             return interpreter.interpret(9, cards, 2, trace);
         }
@@ -140,7 +140,7 @@ class ConstraintInterpreterTest {
 
     @Test
     void countsRejectionsByReasonAndTypeBeforeAddingCategoryDefaults() {
-        var cards = List.of(new Input(7, "체험", "셋째 날 꼭 방문", null));
+        var cards = List.of(new Candidate(7, "체험", "셋째 날 꼭 방문", 1L, null));
         when(model.call(anyString(), anyString())).thenReturn(new Answer("""
                 {"constraints":[
                   {"cardId":7,"type":"MUST_VISIT","params":{},"sourceSpan":"꼭 방문"},
@@ -189,10 +189,29 @@ class ConstraintInterpreterTest {
     }
 
     @Test
+    void keepsLocatedOrderTargetsAndRejectsReferencesToExcludedCards() {
+        var cards = List.of(new Candidate(1, "관광지", "여기 들렀다가 시장, 다음은 해변", 10L, "출발지"),
+                new Candidate(2, "관광지", "산책", null, "해변"),
+                new Candidate(3, "쇼핑", null, 30L, "시장"));
+        when(model.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"constraints":[
+                  {"cardId":1,"type":"ORDER","params":{"afterCardId":2},"sourceSpan":"다음은 해변"},
+                  {"cardId":1,"type":"ORDER","params":{"afterCardId":3},"sourceSpan":"들렀다가 시장"}
+                ]}
+                """, 20, 30));
+        var result = interpret(cards);
+        assertThat(result.conditions()).filteredOn(c -> "ORDER".equals(c.type()))
+                .singleElement().satisfies(c -> assertThat(c.params()).containsEntry("afterCardId", 3));
+        var payload = ArgumentCaptor.forClass(String.class);
+        verify(model).call(anyString(), payload.capture());
+        assertThat(payload.getValue()).contains("\"cardId\":3").doesNotContain("\"cardId\":2", "산책", "placeId");
+    }
+
+    @Test
     void distinguishesDisabledModelFromEmptyText() throws Exception {
         interpreter = interpreterWith(Optional.empty());
         assertThat(interpret(CARDS).reason()).isEqualTo("AI_DISABLED");
-        assertThat(interpret(List.of(new Input(7, "체험", null, null))).reason()).isEqualTo("NO_TEXT");
+        assertThat(interpret(List.of(new Candidate(7, "체험", null, 1L, null))).reason()).isEqualTo("NO_TEXT");
         var roots = exporter.getFinishedSpanItems().stream().filter(span -> span.getName().equals("plan")).toList();
         assertThat(roots).allSatisfy(root ->
                 assertThat(root.getAttributes().get(longKey(METADATA + "candidate_count"))).isEqualTo(1L));

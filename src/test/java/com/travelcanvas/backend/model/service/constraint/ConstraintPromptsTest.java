@@ -14,10 +14,10 @@ import java.util.concurrent.TimeUnit;
 import com.sun.net.httpserver.HttpServer;
 import com.travelcanvas.backend.model.dao.AiCallMapper;
 import com.travelcanvas.backend.model.dao.AiCallMapper.Call;
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.ai.AiModel.Answer;
 import com.travelcanvas.backend.model.service.ai.AiProvider;
-import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
@@ -218,7 +218,7 @@ class ConstraintPromptsTest {
             }).thenReturn(new Answer("{\"constraints\":[]}", 10, 2));
             var interpreter = new ConstraintInterpreter(Optional.of(model), new ConstraintValidator(json), prompts,
                     new AiCallRunner(calls, AiProvider.OPENAI, BigDecimal.ONE), json);
-            var inputs = List.of(new Input(1, "음식·카페", "회원 원문", "회원 장소"));
+            var inputs = List.of(new Candidate(1, "음식·카페", "회원 원문", 10L, "회원 장소"));
             assertThat(interpreter.interpret(1, inputs, 2, trace).reason()).isNull();
             var messages = ArgumentCaptor.forClass(String.class);
             verify(model, times(2)).call(messages.capture(), anyString());

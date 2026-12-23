@@ -28,7 +28,6 @@ class RuleOnlyIntegrationTest {
     @Autowired private ArrangementService arrangements;
     @Autowired private ConstraintService constraints;
     @Autowired private ConstraintMapper mapper;
-    private long setId;
 
     @BeforeEach
     void prepare() {
@@ -45,8 +44,16 @@ class RuleOnlyIntegrationTest {
                 INSERT INTO card (card_id, board_id, author_member_id, category, name_desc, pos_x, pos_y)
                 VALUES (614, 612, 613, '쇼핑', '애월에서 첫날 꼭 2시간 구경', 0, 0)
                 """);
+    }
+
+    private long selectLocatedCard() {
+        jdbc.update("""
+                INSERT INTO place (place_id, external_id, name, lat, lng)
+                VALUES (615, 'rule-only-market', '애월 시장', 33.46, 126.32)
+                """);
+        jdbc.update("UPDATE card SET place_id = 615 WHERE card_id = 614");
         var request = CreateCandidateSetRequest.builder().cardIds(List.of(json.readTree("614"))).build();
-        setId = constraints.create(612, 611, request).candidateSetId();
+        return constraints.create(612, 611, request).candidateSetId();
     }
 
     @Test
@@ -60,7 +67,7 @@ class RuleOnlyIntegrationTest {
                 SELECT COUNT(*) FROM arrangement WHERE arrangement_id = ? AND model IS NULL AND prompt_hash IS NULL
                 """, Long.class, preview.arrangementId())).isOne();
 
-        var result = constraints.interpret(setId, 611);
+        var result = constraints.interpret(selectLocatedCard(), 611);
         assertThat(result.mode()).isEqualTo("RULE_ONLY");
         assertThat(result.reason()).isEqualTo("AI_DISABLED");
         assertThat(result.constraints()).singleElement().satisfies(condition -> {
@@ -74,6 +81,7 @@ class RuleOnlyIntegrationTest {
 
     @Test
     void disablingPaidCallsKeepsTheUsersDisabledStayAndDiscardsOldAutomaticConditions() {
+        long setId = selectLocatedCard();
         mapper.insertConditions(setId, List.of(
                 new Item(null, 614, "MUST_VISIT", "{}", "꼭", "LLM", true),
                 new Item(null, 614, "DURATION", "{\"minutes\":120}", "2시간", "USER", false)));

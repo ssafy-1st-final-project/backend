@@ -45,6 +45,9 @@ class PlanGateway {
     /** 서비스와 같은 모델, 요청 형식, 검증기를 쓴다. 평가에서는 실패 후 자동으로 재결제하지 않는다. */
     AiCallRunner.Result<PlanConditions> interpret(DevScenario scenario, String mode, Trace trace, Snapshot prompt) {
         var cards = scenario.inputs();
+        if (cards.stream().noneMatch(ConstraintModel.Input::hasText)) {
+            return new AiCallRunner.Result<>(null, "NO_TEXT");
+        }
         String payload = json.writeValueAsString(cards);
         int days = scenario.trip().dayCount();
         if ("FIXED".equals(mode)) {
@@ -111,7 +114,7 @@ class PlanGateway {
     /** 예전 실행도 재생할 수 있도록 원래 여행 입력 해시의 필드와 순서를 유지한다. */
     private String inputHash(DevScenario scenario) {
         var input = new LinkedHashMap<String, Object>();
-        input.put("cards", scenario.inputs());
+        input.put("cards", scenario.candidates().stream().map(ConstraintModel.Input::from).toList());
         input.put("trip", scenario.trip());
         input.put("weather", scenario.weather());
         input.put("defaultStayMinutes", scenario.trip().candidates().stream()
