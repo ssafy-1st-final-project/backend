@@ -83,7 +83,10 @@ final class LegacyResults {
             if (items.isEmpty()) {
                 return null;
             }
-            var status = items.stream().anyMatch(i -> "STOPPED".equals(i.status())) ? "STOPPED"
+            // 이전 CSV의 STOPPED는 전체 중단이다. 새 예시별 건너뜀만 전체 중단에서 제외한다.
+            boolean stopped = items.stream().anyMatch(i -> "STOPPED".equals(i.status())
+                    && !BenchmarkService.SCENARIO_EVIDENCE_LIMIT.equals(i.reason()));
+            var status = stopped ? "STOPPED"
                     : items.stream().allMatch(i -> "COMPLETED".equals(i.status())) ? "COMPLETED" : "FAILED";
             return run.items(items).status(status)
                     .cost(items.stream().map(Item::cost).reduce(BigDecimal.ZERO, BigDecimal::add)).build();
