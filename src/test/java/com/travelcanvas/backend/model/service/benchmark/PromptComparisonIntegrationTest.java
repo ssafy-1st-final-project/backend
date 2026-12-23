@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -45,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(properties = {"AI_PROVIDER=GMS", "GMS_BUDGET_CREDITS=25000",
         "spring.datasource.url=jdbc:h2:mem:prompt_comparison;MODE=MySQL"})
@@ -185,6 +188,56 @@ class PromptComparisonIntegrationTest {
         assertThat(sol.cost()).isEqualByComparingTo("6.16");
         assertThat(luna.cost()).isEqualByComparingTo("0.308");
         assertThat(service.catalog().model()).isEqualTo(LUNA);
+    }
+
+    @Test
+    void runsSolAndLunaTogetherAndReleasesOnlyTheFinishedModel() throws Exception {
+        var sol = request(2).toBuilder().model(SOL).estimatedCost(new BigDecimal("242.56")).build();
+        var luna = request(2);
+        var releaseSol = new CountDownLatch(1);
+        var releaseLuna = new CountDownLatch(1);
+        mock.gates = Map.of(SOL, releaseSol, LUNA, releaseLuna);
+        try {
+            service.start(sol, null, true);
+            service.start(luna, null, true);
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                    assertThat(mock.requests).extracting(body -> body.at("/model").asString())
+                            .containsExactlyInAnyOrder(SOL, LUNA));
+            assertThat(service.history()).filteredOn(run -> "RUNNING".equals(run.status()))
+                    .extracting(Run::runId).containsExactlyInAnyOrder(sol.requestId(), luna.requestId());
+            for (var request : List.of(sol, luna)) {
+                assertThat(service.start(request, null, true).status()).isEqualTo("RUNNING");
+                var duplicate = request.toBuilder().requestId(UUID.randomUUID()).build();
+                assertThatThrownBy(() -> service.start(duplicate, null, true)).isInstanceOf(IllegalStateException.class);
+            }
+            assertThatThrownBy(() -> service.resend(luna.requestId())).isInstanceOf(IllegalStateException.class);
+            releaseLuna.countDown();
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                    assertThat(service.get(luna.requestId()).status()).isEqualTo("COMPLETED"));
+            assertThat(service.get(sol.requestId()).status()).isEqualTo("RUNNING");
+            assertThat(service.get(luna.requestId()).cost()).isEqualByComparingTo("0.308");
+            assertThat(service.csv(luna.requestId())).contains(LUNA).doesNotContain(SOL);
+            // Sol 응답을 기다리는 동안에도 끝난 Luna의 잠금만 다시 얻을 수 있다.
+            await().atMost(Duration.ofSeconds(5)).until(() -> {
+                try (var next = store.acquire(UUID.randomUUID(), "LIVE", "GMS", LUNA)) {
+                    return next != null;
+                }
+            });
+            assertThat(store.acquire(UUID.randomUUID(), "LIVE", "GMS", SOL)).isNull();
+        } finally {
+            releaseLuna.countDown();
+            releaseSol.countDown();
+            mock.gates = Map.of();
+            await().atMost(Duration.ofSeconds(15)).until(() -> {
+                try (var lease = store.acquire()) {
+                    return lease != null;
+                }
+            });
+        }
+        assertThat(service.get(sol.requestId()).status()).isEqualTo("COMPLETED");
+        assertThat(service.get(sol.requestId()).cost()).isEqualByComparingTo("6.16");
+        assertThat(service.csv(sol.requestId())).contains(SOL).doesNotContain(LUNA);
+        assertThat(mock.requests).hasSize(8);
     }
 
     @Test
@@ -373,10 +426,12 @@ class PromptComparisonIntegrationTest {
         final HttpServer server;
         final AtomicInteger production = new AtomicInteger(1);
         final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+        volatile Map<String, CountDownLatch> gates = Map.of();
         volatile String failure;
 
         MockEndpoints() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.setExecutor(Thread.ofVirtual()::start);
             server.createContext("/api/public/v2/prompts", this::list);
             server.createContext("/api/public/v2/prompts/" + NAME, this::prompt);
             server.createContext("/v1/responses", this::model);
@@ -421,6 +476,17 @@ class PromptComparisonIntegrationTest {
         private void model(HttpExchange exchange) throws IOException {
             var body = JSON.readTree(exchange.getRequestBody().readAllBytes());
             requests.add(body);
+            var gate = gates.get(body.at("/model").asString());
+            if (gate != null) {
+                try {
+                    if (!gate.await(25, TimeUnit.SECONDS)) {
+                        throw new IOException("모의 모델 응답 대기 시간 초과");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(ex);
+                }
+            }
             production.set(2);
             String content = """
                     {"constraints":[

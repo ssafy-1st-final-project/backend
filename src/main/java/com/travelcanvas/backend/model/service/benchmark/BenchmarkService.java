@@ -125,8 +125,11 @@ public class BenchmarkService {
     }
 
     public List<Run> history() throws IOException {
-        recover();
-        return store.history().stream().map(review::supplement).toList();
+        var runs = new ArrayList<Run>();
+        for (var run : store.history()) {
+            runs.add(review.supplement(recover(run)));
+        }
+        return List.copyOf(runs);
     }
 
     public Run get(UUID id) throws IOException {
@@ -138,35 +141,36 @@ public class BenchmarkService {
         if (run == null) {
             return Optional.ofNullable(store.archived(id)).orElseThrow();
         }
-        if ("RUNNING".equals(run.status()) && run.settingsHash() != null) {
-            recover();
-            return store.read(id);
-        }
-        return run;
+        return recover(run);
     }
 
     public String csv(UUID id) throws IOException {
         return store.csv(original(id));
     }
 
-    /** 다른 실행자가 사라지고 파일 잠금이 풀린 경우에만 미완료 상태를 정리한다. */
-    private void recover() throws IOException {
-        try (var lease = store.acquire()) {
-            if (lease != null) {
-                for (var run : store.history()) {
-                    if ("RUNNING".equals(run.status()) && run.settingsHash() != null) {
-                        for (var item : run.items()) {
-                            run = replace(run, worker.interrupted(item));
-                        }
-                        finish(run, "INTERRUPTED");
-                    }
-                }
+    /** 다른 모델이 실행 중이어도 소유자가 사라진 실행만 복구한다. */
+    private Run recover(Run run) throws IOException {
+        if (!"RUNNING".equals(run.status()) || run.settingsHash() == null) {
+            return run;
+        }
+        try (var lease = store.acquireRecovery(run.runId())) {
+            if (lease == null) {
+                return run;
             }
+            // 최초 조회와 잠금 사이에 정상 종료한 결과를 덮어쓰지 않는다.
+            var latest = store.read(run.runId());
+            if (!"RUNNING".equals(latest.status())) {
+                return latest;
+            }
+            for (var item : latest.items()) {
+                latest = replace(latest, worker.interrupted(item));
+            }
+            return finish(latest, "INTERRUPTED");
         }
     }
 
-    /** 같은 요청 ID는 종료 후에도 이전 결과를 돌려준다. 다른 작업은 동시에 접수하지 않는다. */
-    public synchronized Run start(Request request, UUID replay, boolean async) throws IOException {
+    /** 서로 다른 GMS 모델의 실평가만 병행한다. 같은 요청 ID는 종료 후에도 이전 결과를 돌려준다. */
+    public Run start(Request request, UUID replay, boolean async) throws IOException {
         if (request.requestId() == null || request.mode() == null
                 || !(replay == null ? Set.of("LIVE", "FIXED").contains(request.mode())
                         : "REPLAY".equals(request.mode()))) {
@@ -191,7 +195,7 @@ public class BenchmarkService {
                 || price.compareTo(request.estimatedCost()) != 0) {
             throw new IllegalArgumentException("제공자와 예상 비용을 다시 확인하세요.");
         }
-        var lease = store.acquire();
+        var lease = store.acquire(request.requestId(), request.mode(), request.provider(), request.model());
         if (lease == null) {
             throw new IllegalStateException("이미 평가 중입니다.");
         }

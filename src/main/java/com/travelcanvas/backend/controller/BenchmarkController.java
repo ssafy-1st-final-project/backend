@@ -54,11 +54,12 @@ public class BenchmarkController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     @SecurityRequirement(name = "csrfToken")
     @Operation(summary = "선택한 평가 접수", description = "LIVE는 catalog의 models 중 하나를 선택할 수 있습니다. "
+            + "GMS LIVE는 Luna와 Sol을 한 건씩 동시에 실행할 수 있습니다. "
             + "실행마다 새 requestId를 부여합니다. 접수 응답이 끊기면 기존 ID로 조회합니다.")
     @ApiResponse(responseCode = "202", description = "접수 상태 또는 같은 ID의 기존 실행")
     @ApiResponse(responseCode = "400", description = "선택·요청 ID 또는 예상 비용 오류",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
-    @ApiResponse(responseCode = "409", description = "다른 평가 실행 중",
+    @ApiResponse(responseCode = "409", description = "같은 모델이 실행 중이거나 단독 실행 또는 기존 실행 ID와 충돌",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     Run start(@RequestBody Request request) throws IOException {
         return service.start(request, null, true);
@@ -106,7 +107,8 @@ public class BenchmarkController {
     @ExceptionHandler(IllegalStateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     ApiError busy() {
-        return ApiError.builder().code("ERR_BENCHMARK_BUSY").message("다른 평가가 진행 중입니다.").build();
+        return ApiError.builder().code("ERR_BENCHMARK_BUSY")
+                .message("다른 평가와 충돌했습니다. 실행 기록을 새로고침하고 모델을 확인하세요.").build();
     }
 
     @ExceptionHandler(NoSuchElementException.class)
