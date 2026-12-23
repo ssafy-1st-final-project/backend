@@ -97,6 +97,7 @@ final class LegacyResults {
         var metrics = new HashMap<String, Double>();
         for (var key : List.of("conditions", "matched_conditions", "expected_conditions", "satisfied", "reflected",
                 "interpretation_f1", "condition_satisfaction", "preference_satisfaction", "violation_count",
+                "achievable_conditions", "achievable_reflected", "achievable_satisfaction",
                 "missing", "extra", "delivered", "rejected_evidence", "proposed")) {
             if (row.isSet(key) && !row.get(key).isBlank()) {
                 metrics.put(key, Double.valueOf(row.get(key)));

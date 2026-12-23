@@ -77,8 +77,18 @@ public final class Benchmark {
                        String scoreStatus, String inputHash, String answerHash, Detail detail) {
     }
 
+    @Builder(toBuilder = true)
+    public record Detail(List<Card> cards, List<Rule> expected, List<Rule> extracted, List<Visit> visits,
+                         @Schema(description = "실제 일정에서 제외한 후보. 미기록은 null, 제외 없음은 빈 목록")
+                         List<Exclusion> exclusions,
+                         @Schema(description = "저장본을 방문 시간대 기준으로 다시 채점하고 제외 사유를 복원한 경우")
+                         Boolean reconstructed,
+                         @Schema(description = "재산출한 경우 CSV에 보존된 실행 당시의 지표")
+                         Map<String, Double> originalMetrics) {
+    }
+
     @Builder
-    public record Detail(List<Card> cards, List<Rule> expected, List<Rule> extracted, List<Visit> visits) {
+    public record Exclusion(long cardId, String reasonCode, String reasonText) {
     }
 
     @Builder

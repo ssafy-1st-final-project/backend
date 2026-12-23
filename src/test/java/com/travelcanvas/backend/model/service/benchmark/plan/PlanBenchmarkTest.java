@@ -108,6 +108,37 @@ class PlanBenchmarkTest {
     }
 
     @Test
+    void dinnerAndEveningHaveOneMeaningInBothTheAnswerAndTheActualSchedule() {
+        var dataset = new DevDataset(json);
+        scenario = dataset.scenario("dev09");
+        answers = dataset.answers("dev09");
+        var raw = """
+                {"constraints":[
+                  {"cardId":1,"type":"MEAL_SLOT","params":{"slot":"LUNCH"},"sourceSpan":"점심으로"},
+                  {"cardId":2,"type":"MEAL_SLOT","params":{"slot":"DINNER"},"sourceSpan":"저녁에"},
+                  {"cardId":2,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
+                  {"cardId":2,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"},
+                  {"cardId":3,"type":"MEAL_SLOT","params":{"slot":"BREAKFAST"},"sourceSpan":"아침식사"},
+                  {"cardId":4,"type":"DAY_PIN","params":{"day":2},"sourceSpan":"둘째 날"},
+                  {"cardId":4,"type":"TIME_WINDOW","params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후"}
+                ]}
+                """;
+        when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(raw, 8, 9));
+        var result = run("LIVE");
+        assertThat(result.metrics()).containsEntry("conditions", 6.0).containsEntry("matched_conditions", 6.0)
+                .containsEntry("missing", 0.0).containsEntry("extra", 0.0).containsEntry("interpretation_f1", 1.0)
+                .containsEntry("delivered", 6.0).containsEntry("satisfied", 2.0).containsEntry("reflected", 2.0)
+                .containsEntry("preference_satisfaction", 2.0 / 6).containsEntry("achievable_conditions", 2.0)
+                .containsEntry("achievable_reflected", 2.0).containsEntry("achievable_satisfaction", 1.0);
+        assertThat(result.detail().expected()).isEqualTo(result.detail().extracted());
+        assertThat(archive.get()).doesNotContain("MEAL_SLOT");
+        assertThat(result.detail().exclusions()).extracting(Benchmark.Exclusion::reasonCode)
+                .containsExactly("WINDOW_CONFLICT", "WINDOW_CONFLICT", "NO_TIME", "NO_LOCATION");
+        assertThat(result.detail().exclusions().get(1).reasonText()).contains("60분", "120분");
+        assertThat(run("REPLAY").detail()).isEqualTo(result.detail());
+    }
+
+    @Test
     void excludesOnlyTheUnreachableRequiredStopFromDev10VisitRate() {
         var dataset = new DevDataset(json);
         scenario = dataset.scenario("dev10");
@@ -118,7 +149,8 @@ class PlanBenchmarkTest {
         var result = run("FIXED");
         assertThat(result.failure()).isNull();
         assertThat(result.metrics()).containsEntry("must_possible", 4.0).containsEntry("must_included", 2.0)
-                .containsEntry("must_visit_rate", 0.5).containsEntry("expected_conditions", 6.0);
+                .containsEntry("must_visit_rate", 0.5).containsEntry("expected_conditions", 6.0)
+                .containsEntry("achievable_conditions", 3.0);
     }
 
     @Test
@@ -318,7 +350,8 @@ class PlanBenchmarkTest {
         var result = run("LIVE");
         assertThat(result.failure()).isEqualTo("CONFLICT");
         assertThat(result.metrics()).containsEntry("feasible", 0.0).containsEntry("conflict_count", 2.0)
-                .doesNotContainKeys("condition_satisfaction", "preference_satisfaction", "visited");
+                .doesNotContainKeys("condition_satisfaction", "preference_satisfaction", "visited",
+                        "achievable_satisfaction", "achievable_conditions", "achievable_reflected");
         assertThat(result.detail().visits()).isEmpty();
         assertThat(result.detail().expected()).allMatch(rule -> rule.satisfied() == null);
         assertThat(result.detail().extracted()).hasSize(2).allMatch(rule -> rule.satisfied() == null);

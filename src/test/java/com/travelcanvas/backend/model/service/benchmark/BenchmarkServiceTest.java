@@ -12,6 +12,7 @@ import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompts;
 import com.travelcanvas.backend.model.service.benchmark.plan.PlanBenchmark;
+import com.travelcanvas.backend.model.service.benchmark.plan.SavedScheduleReview;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,6 +37,7 @@ class BenchmarkServiceTest {
     @Autowired private DevDataset dataset;
     @Autowired private ConstraintPrompts prompts;
     @Autowired private PlanBenchmark plan;
+    @Autowired private SavedScheduleReview review;
     @Autowired private AiCallRunner budget;
     @Autowired private AiTracing tracing;
     @Autowired private JdbcTemplate jdbc;
@@ -48,7 +50,7 @@ class BenchmarkServiceTest {
     private BenchmarkService service(Path temp, BenchmarkScores scores) {
         var store = new BenchmarkStore(temp.toString(), json);
         var worker = new BenchmarkWorker(dataset, store, plan, ledger, tracing, scores, json);
-        return new BenchmarkService(store, worker, dataset, budget, Optional.empty(), prompts);
+        return new BenchmarkService(store, worker, dataset, budget, Optional.empty(), prompts, review);
     }
 
     private Request request(String mode, List<String> ids, int repeats, BigDecimal cost) {
