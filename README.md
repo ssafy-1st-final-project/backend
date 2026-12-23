@@ -500,7 +500,9 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 {"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01","dev02"],"repeats":2,"mode":"FIXED","provider":"GMS","estimatedCost":0}
 ```
 
-- 실모델은 `mode=LIVE`와 선택한 양의 정수 `promptVersion`을 보냅니다. 매 실행은 서로 다른 UUID를 사용합니다. 비용은 `estimates.INTERPRET × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 건당 7천 입력·2천 출력 토큰 가정으로 17크레딧 또는 0.034달러입니다. 실제 예약은 최대 출력과 입력 크기로 다시 확인합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
+- 실모델은 `mode=LIVE`와 양의 정수 `promptVersion`, `GET /catalog`의 `models`에서 고른 `model`을 보냅니다. GMS는 기본 `gpt-6-luna`(Responses)와 `gpt-4o-mini`(Chat Completions)를 제공합니다. OpenAI 직접 연결은 `gpt-6.2-sol`을 사용합니다. 모델을 생략하면 제공자의 기본값을 사용합니다. 무료 점검과 재생에 모델을 지정하면 거절합니다.
+- 예상 비용은 선택한 항목의 `estimatedCost × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 입력 7천·출력 2천 토큰을 가정하면 건당 luna 17크레딧, mini 22.5크레딧, OpenAI 직접 호출 0.034달러입니다. 기존 `catalog.model`과 `estimates.INTERPRET`는 기본 모델과 그 단가입니다. 두 GMS 모델은 같은 예산을 쓰며 실제 예약과 정산에는 선택한 모델의 단가를 적용합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
+- 실행마다 새 UUID를 사용합니다. 같은 ID로 모델을 바꿔 재접수할 수 없습니다. 모델 선택은 해당 평가에만 적용하며 회원의 카드 정리와 조건 해석은 기본 모델을 유지합니다.
 - 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 평가 대상에는 라벨을 요구하지 않습니다. 지정한 번호·이름·Text 형식·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다. 모델 장애·사용량 누락·한도·예산·채점 오류 또는 한 예시의 근거 탈락률 5% 초과 시 다음 호출을 멈춥니다. 완료 행과 미실행 사유는 보존하고 사용량 미확인 시 예약을 유지합니다.
 - 웹과 CLI는 같은 DB와 영속 디렉터리 `benchmark.directory`(기본 `eval`)를 공유합니다. 파일 잠금과 원자적 교체가 필요합니다. `.runs/{id}.json`, `interpretations/{id}/{예시}-{반복}.json`, `results/{id}.csv`와 DB 비용 장부를 함께 보존하세요. `.runs`는 Git에 올리지 않습니다. CSV만 남은 과거 DEV 자료도 읽을 수 있지만 원문이나 버전을 추정하지 않습니다. [과거 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 문제 발견용입니다.
 - 실행과 CSV의 `runId`·`traceId`를 장부의 `eval_run_id`·`trace_id`와 맞추고, [Langfuse 호출 기록](https://langfuse.com/docs/prompt-management/features/link-to-traces)의 프롬프트와 `promptName`, `promptVersion`, `promptSource`, `promptHash`를 대조합니다. CSV의 열 이름은 snake_case입니다. 변경된 값으로 과거 기록을 다시 쓰지 않습니다.
@@ -526,6 +528,7 @@ $cli = @('-jar', $jar, '--spring.main.web-application-type=none')
 $selection = @('--scenarios=dev01,dev02', '--repeats=2', '--provider=GMS')
 $run = [guid]::NewGuid()
 java @cli --benchmark=quote --mode=LIVE "--run-id=$run" @selection
+java @cli --benchmark=quote --mode=LIVE --model=gpt-4o-mini "--run-id=$run" @selection
 java @cli --benchmark=run --mode=FIXED "--run-id=$run" @selection
 java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" @selection
 ```

@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Catalog;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Item;
+import com.travelcanvas.backend.model.dto.benchmark.Benchmark.ModelOption;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Scenario;
@@ -72,22 +73,37 @@ public class BenchmarkService {
 
     private Catalog catalog(Integer production, Integer candidate, List<Integer> versions) {
         var provider = budget.provider();
+        var models = provider.models().stream().map(name -> ModelOption.builder().model(name)
+                .estimatedCost(provider.cost(name, 7000, 2000)).build()).toList();
         return Catalog.builder().promptName(prompts.builtin().name())
                 .productionVersion(production).candidateVersion(candidate).promptVersions(versions)
-                .provider(provider.name()).model(live.map(ConstraintModel::name).orElse(provider.getModel()))
+                .provider(provider.name()).model(provider.getModel()).models(models)
                 .unit(provider == AiProvider.GMS ? "CREDITS" : "USD")
-                .estimates(Map.of("INTERPRET", provider.cost(7000, 2000)))
+                .estimates(Map.of("INTERPRET", models.getFirst().estimatedCost()))
                 .liveEnabled(live.isPresent()).remaining(budget.remaining()).scenarios(dataset.scenarios().stream()
                         .map(s -> Scenario.builder().id(s.id()).title(s.title()).build()).toList()).build();
     }
 
     public static BigDecimal quote(Catalog catalog, String mode, List<String> ids, int repeats) {
+        return quote(catalog, mode, ids, repeats, null);
+    }
+
+    /** 선택한 제공자의 모델별 단가로 계산한다. 무료 실행에는 모델을 지정할 수 없다. */
+    public static BigDecimal quote(Catalog catalog, String mode, List<String> ids, int repeats, String model) {
         validate(ids, catalog.scenarios().stream().map(Scenario::id).toList());
         if (repeats < 1 || repeats > 10 || !Set.of("FIXED", "LIVE", "REPLAY").contains(mode)) {
             throw new IllegalArgumentException("응답 방식과 반복 횟수(1~10)를 확인하세요.");
         }
-        return "LIVE".equals(mode) ? catalog.estimates().get("INTERPRET")
-                .multiply(BigDecimal.valueOf((long) ids.size() * repeats)) : BigDecimal.ZERO;
+        if (!"LIVE".equals(mode)) {
+            if (model != null) {
+                throw new IllegalArgumentException("실모델 평가에만 모델을 지정하세요.");
+            }
+            return BigDecimal.ZERO;
+        }
+        var selected = Objects.requireNonNullElse(model, catalog.model());
+        var option = catalog.models().stream().filter(item -> item.model().equals(selected)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("현재 제공자에서 지원하지 않는 모델입니다."));
+        return option.estimatedCost().multiply(BigDecimal.valueOf((long) ids.size() * repeats));
     }
 
     private static void validate(List<String> values, List<String> allowed) {
@@ -146,18 +162,21 @@ public class BenchmarkService {
                         : "REPLAY".equals(request.mode()))) {
             throw new IllegalArgumentException("실행 ID와 응답 방식을 확인하세요.");
         }
+        boolean paid = "LIVE".equals(request.mode());
+        if (paid && request.model() == null) {
+            request = request.toBuilder().model(budget.provider().getModel()).build();
+        }
         var existing = store.read(request.requestId());
         if (existing != null) {
             checkDuplicate(existing, request, replay);
             return get(request.requestId());
         }
-        boolean paid = "LIVE".equals(request.mode());
         if (paid != (request.promptVersion() != null) || paid && request.promptVersion() < 1) {
             throw new IllegalArgumentException("실모델 평가에만 버전 번호를 지정하세요.");
         }
         // 무료 점검과 재생에는 원격 프롬프트 조회가 필요 없다.
         var catalog = catalog(null, null, List.of());
-        var price = quote(catalog, request.mode(), request.scenarioIds(), request.repeats());
+        var price = quote(catalog, request.mode(), request.scenarioIds(), request.repeats(), request.model());
         if (!catalog.provider().equals(request.provider()) || request.estimatedCost() == null
                 || price.compareTo(request.estimatedCost()) != 0) {
             throw new IllegalArgumentException("제공자와 예상 비용을 다시 확인하세요.");
@@ -199,7 +218,8 @@ public class BenchmarkService {
                         .map(row -> row.toBuilder().promptHash(prompt.hash()).build()).toList();
                 // 구형 슬롯 형식과 새 방문 시간대 형식을 쓴 실행은 프롬프트만 바꾼 비교에서 분리한다.
                 run = run.toBuilder().items(items).promptName(prompt.name()).promptVersion(prompt.version())
-                        .settingsHash(DevDataset.digest(run.settingsHash() + "\n" + prompt.schema()))
+                        .settingsHash(DevDataset.digest(run.settingsHash() + "\n" + run.model()
+                                + "\n" + prompt.schema()))
                         .promptSource(paid ? prompt.source() : "FIXED").promptHash(prompt.hash()).build();
             }
             store.save(run);
@@ -226,7 +246,9 @@ public class BenchmarkService {
     /** 동일 ID의 재전송에서 선택 조건이 바뀌면 과거 실행을 새 결과처럼 돌려주지 않는다. */
     private static void checkDuplicate(Run existing, Request request, UUID replay) {
         var scenarios = existing.items().stream().map(Item::scenarioId).distinct().toList();
+        var model = "LIVE".equals(existing.mode()) ? existing.model() : null;
         if (existing.settingsHash() == null || !Objects.equals(existing.requestedVersion(), request.promptVersion())
+                || !Objects.equals(model, request.model())
                 || !Objects.equals(existing.replayOf(), replay) || !existing.mode().equals(request.mode())
                 || !existing.provider().equals(request.provider()) || request.estimatedCost() == null
                 || existing.estimatedCost().compareTo(request.estimatedCost()) != 0
@@ -240,7 +262,7 @@ public class BenchmarkService {
     private Run prepare(Request request, UUID replay, Catalog catalog, BigDecimal price) throws IOException {
         var version = BenchmarkVersion.current();
         var rows = new ArrayList<Item>();
-        String model = "LIVE".equals(request.mode()) ? catalog.model() : request.mode();
+        String model = "LIVE".equals(request.mode()) ? request.model() : request.mode();
         for (String id : request.scenarioIds()) {
             var input = dataset.inputHash(id);
             var answers = dataset.answerHash(id);

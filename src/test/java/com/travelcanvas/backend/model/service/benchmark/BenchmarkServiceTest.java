@@ -233,22 +233,23 @@ class BenchmarkServiceTest {
         var runner = service(temp);
         var req = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var done = runner.start(req, null, false);
-        var row = done.items().getFirst().toBuilder().status("RUNNING").build();
-        var live = req.toBuilder().mode("LIVE").promptVersion(1).provider("GMS")
+        var live = req.toBuilder().mode("LIVE").promptVersion(1).provider("GMS").model("gpt-4o-mini")
                 .estimatedCost(new BigDecimal("22.5")).build();
-        var active = done.toBuilder().status("RUNNING").mode(live.mode()).provider(live.provider())
+        var row = done.items().getFirst().toBuilder().status("RUNNING").model(live.model()).build();
+        var active = done.toBuilder().status("RUNNING").mode(live.mode()).provider(live.provider()).model(live.model())
                 .requestedVersion(live.promptVersion()).estimatedCost(live.estimatedCost()).items(List.of(row)).build();
         store.save(active);
         jdbc.update("""
                 INSERT INTO ai_call_log (purpose, provider, model, prompt_file, prompt_hash, input_tokens,
                                          output_tokens, est_cost_usd, est_cost_credits, latency_ms, status,
                                          trace_id, eval_run_id)
-                VALUES ('INTERPRET', 'GMS', 'demo', 'demo', 'demo', 0, 0, 0, 33.12, 0, 'PENDING', ?, ?)
-                """, row.traceId(), done.runId().toString());
+                VALUES ('INTERPRET', 'GMS', ?, 'demo', 'demo', 0, 0, 0, 33.12, 0, 'PENDING', ?, ?)
+                """, live.model(), row.traceId(), done.runId().toString());
         try {
             var seen = state();
             var recovered = runner.get(done.runId());
             assertThat(recovered.items().getFirst().status()).isEqualTo("UNCERTAIN");
+            assertThat(recovered.items().getFirst().model()).isEqualTo(live.model());
             assertThat(recovered.cost()).isEqualByComparingTo("33.12");
             assertThat(runner.start(live, null, false)).isEqualTo(recovered);
             assertThatThrownBy(() -> runner.start(req, null, false)).isInstanceOf(IllegalArgumentException.class);

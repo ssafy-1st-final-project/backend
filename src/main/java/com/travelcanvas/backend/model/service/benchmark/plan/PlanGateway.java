@@ -43,7 +43,8 @@ class PlanGateway {
     private final JsonMapper json;
 
     /** 서비스와 같은 모델, 요청 형식, 검증기를 쓴다. 평가에서는 실패 후 자동으로 재결제하지 않는다. */
-    AiCallRunner.Result<PlanConditions> interpret(DevScenario scenario, String mode, Trace trace, Snapshot prompt) {
+    AiCallRunner.Result<PlanConditions> interpret(DevScenario scenario, String mode, String selectedModel,
+                                                 Trace trace, Snapshot prompt) {
         var cards = scenario.inputs();
         if (cards.stream().noneMatch(ConstraintModel.Input::hasText)) {
             return new AiCallRunner.Result<>(null, "NO_TEXT");
@@ -73,7 +74,7 @@ class PlanGateway {
         if (prompt == null || prompt.version() == null || !"LANGFUSE".equals(prompt.source())) {
             return new AiCallRunner.Result<>(null, "PROMPT_UNAVAILABLE");
         }
-        var model = interpreter.orElseThrow();
+        var model = ConstraintModel.select(interpreter.orElseThrow(), selectedModel);
         return calls.run(trace, prompt.request(0, model, payload), true, (raw, step) ->
                 accepted(scenario, validator.inspect(raw, cards, days, step), trace, prompt, model.name()));
     }

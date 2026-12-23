@@ -63,7 +63,9 @@ public final class AiCallRunner {
     /** 후속 결제가 있는 실모델 평가만 사용량 확인을 선행 조건으로 둔다. 고정 응답은 토큰이 0이다. */
     public <T> Result<T> run(Trace trace, Request request, boolean requireUsage,
                              BiFunction<String, Step, T> validate) {
-        var call = reserve(request, trace);
+        var model = request.model().name();
+        var rate = provider.billingModel(model);
+        var call = reserve(request, trace, model, rate);
         if (call == null) {
             trace.fail(Failure.BUDGET_BLOCKED);
             return new Result<>(null, "BUDGET_BLOCKED");
@@ -72,7 +74,7 @@ public final class AiCallRunner {
         AiModel.Answer answer = null;
         String status = "FAILED";
         try {
-            try (var generation = trace.generation(request.purpose(), request.model().name(),
+            try (var generation = trace.generation(request.purpose(), model,
                     request.file(), request.hash())) {
                 generation.prompt(request.promptName(), request.promptVersion(), request.promptSource());
                 try {
@@ -105,17 +107,17 @@ public final class AiCallRunner {
             int input = answer == null ? 0 : answer.inputTokens();
             int output = answer == null ? 0 : answer.outputTokens();
             // 시간 초과 등 사용량이 불명확하면 이미 과금됐을 수 있어 예약액을 유지한다.
-            BigDecimal amount = input > 0 && output > 0 ? provider.cost(input, output) : call.getCost();
+            BigDecimal amount = input > 0 && output > 0 ? rate.cost(input, output) : call.getCost();
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             ledger.complete(call.getId(), input, output, amount, elapsed, status);
         }
     }
 
     /** 입력 바이트와 최대 출력으로 먼저 예약하고 사용량을 확인한 뒤 실제 추정액으로 바꾼다. */
-    private Call reserve(Request request, Trace trace) {
+    private Call reserve(Request request, Trace trace, String model, AiProvider.Model rate) {
         int bytes = (request.system() + request.schema() + request.input()).getBytes(StandardCharsets.UTF_8).length;
-        BigDecimal reserved = provider.cost(bytes + 512, request.maxOutput());
-        var call = new Call(request.boardId(), request.purpose(), provider.name(), request.model().name(),
+        BigDecimal reserved = rate.cost(bytes + 512, request.maxOutput());
+        var call = new Call(request.boardId(), request.purpose(), provider.name(), model,
                 request.file(), request.hash(),
                 reserved, trace.traceId());
         call.setRunId(trace.runId());

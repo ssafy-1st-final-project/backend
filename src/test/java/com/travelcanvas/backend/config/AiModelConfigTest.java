@@ -38,10 +38,12 @@ class AiModelConfigTest {
                  schemas.add((String) args.arguments().get(3));
              });
              var context = context(env)) {
-            // 카드 정리와 두 세대의 조건 해석 클라이언트는 모두 같은 제공자로만 연결한다.
+            // 정리에는 운영 모델 하나를, 조건 해석에는 제공자가 지원하는 모델별로 두 세대의 스키마를 쓴다.
             var prompts = context.getBean(ConstraintPrompt.class);
-            assertThat(clients.constructed()).hasSize(3);
-            assertThat(schemas).doesNotHaveDuplicates().contains(prompts.getSchema(), prompts.getLegacySchema());
+            int modelCount = AiProvider.valueOf(provider).models().size();
+            assertThat(clients.constructed()).hasSize(1 + 2 * modelCount);
+            assertThat(schemas).filteredOn(prompts.getSchema()::equals).hasSize(modelCount);
+            assertThat(schemas).filteredOn(prompts.getLegacySchema()::equals).hasSize(modelCount);
             assertThat(routes).containsOnly(List.of(key, host, AiProvider.valueOf(provider)));
             assertThat(AiProvider.valueOf(provider).getModel()).isEqualTo(model);
         }

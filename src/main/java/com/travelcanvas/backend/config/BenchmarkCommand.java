@@ -39,8 +39,10 @@ class BenchmarkCommand implements ApplicationRunner {
         var repeats = Integer.parseInt(required(args, "repeats"));
         var ids = Arrays.asList(required(args, "scenarios").split(",", -1));
         var mode = required(args, "mode");
-        var price = BenchmarkService.quote(catalog, mode, ids, repeats);
-        log.info("DEV {} {} {} 예상 {} {} 잔여 {}", id, mode, catalog.provider(), price,
+        var model = args.containsOption("model") ? required(args, "model") : null;
+        var price = BenchmarkService.quote(catalog, mode, ids, repeats, model);
+        var selected = "LIVE".equals(mode) ? (model == null ? catalog.model() : model) : mode;
+        log.info("DEV {} {} {} {} 예상 {} {} 잔여 {}", id, mode, catalog.provider(), selected, price,
                 catalog.unit(), catalog.remaining());
         if ("quote".equals(action)) {
             log.info("{} versions={} production={} candidate={}", catalog.promptName(), catalog.promptVersions(),
@@ -53,7 +55,7 @@ class BenchmarkCommand implements ApplicationRunner {
         UUID source = "REPLAY".equals(mode) ? UUID.fromString(required(args, "replay-of")) : null;
         var request = Request.builder().requestId(id).repeats(repeats)
                 .promptVersion("LIVE".equals(mode) ? Integer.valueOf(required(args, "prompt-version")) : null)
-                .scenarioIds(ids).mode(mode)
+                .scenarioIds(ids).mode(mode).model(model)
                 .estimatedCost(price).provider(required(args, "provider")).build();
         report(service.start(request, source, false));
     }

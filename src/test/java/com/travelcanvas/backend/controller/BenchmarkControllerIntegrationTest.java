@@ -77,6 +77,10 @@ class BenchmarkControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ERR_BOARD_FORBIDDEN"));
         mvc.perform(get("/api/v1/benchmarks/catalog").session(developer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.liveEnabled").value(false))
+                .andExpect(jsonPath("$.model").value("gpt-6.2-sol"))
+                .andExpect(jsonPath("$.models.length()").value(1))
+                .andExpect(jsonPath("$.models[0].model").value("gpt-6.2-sol"))
+                .andExpect(jsonPath("$.models[0].estimatedCost").value(0.034))
                 .andExpect(jsonPath("$.promptVersions").isEmpty())
                 .andExpect(jsonPath("$.scenarios.length()").value(20));
         var id = UUID.randomUUID();
@@ -126,6 +130,19 @@ class BenchmarkControllerIntegrationTest {
                     """.formatted(id, fields)).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("ERR_INVALID_BENCHMARK"));
             mvc.perform(get(RUNS + "/{id}", id).session(developer)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void rejectsAChosenModelOutsideTheProviderOrOnFreeRuns() throws Exception {
+        for (var choices : List.of(
+                "\"mode\":\"LIVE\",\"promptVersion\":1,\"model\":\"gpt-4o-mini\",\"estimatedCost\":0.034",
+                "\"mode\":\"FIXED\",\"model\":\"gpt-6.2-sol\",\"estimatedCost\":0")) {
+            var request = """
+                    {"requestId":"%s","scenarioIds":["dev01"],"repeats":1,"provider":"OPENAI",%s}
+                    """.formatted(UUID.randomUUID(), choices);
+            submit(request).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ERR_INVALID_BENCHMARK"));
         }
     }
 
