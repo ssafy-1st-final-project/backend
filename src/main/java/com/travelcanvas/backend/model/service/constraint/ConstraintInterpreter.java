@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.service.ai.AiCallRunner;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import com.travelcanvas.backend.model.service.tracing.AiTracing;
@@ -27,17 +28,18 @@ public class ConstraintInterpreter {
     }
 
     /** 카테고리 기본값은 검증된 체류시간이 있는 카드에서만 대체한다. */
-    public Result interpret(long boardId, List<Input> inputs, int tripDays, AiTracing.Trace trace) {
-        trace.count("candidate_count", inputs.size());
+    public Result interpret(long boardId, List<Candidate> candidates, int tripDays, AiTracing.Trace trace) {
+        trace.count("candidate_count", candidates.size());
         var defaults = new LinkedHashMap<Long, Condition>();
         try (var step = trace.step("category-rules")) {
-            for (var card : inputs) {
+            for (var card : candidates) {
                 var minutes = CategoryRules.stayMinutes(card.category());
                 defaults.put(card.cardId(),
                         new Condition("DURATION", card.cardId(), Map.of("minutes", minutes), null));
             }
         }
-        boolean hasText = inputs.stream().anyMatch(card -> card.nameDesc() != null && !card.nameDesc().isBlank());
+        var inputs = ConstraintModel.inputs(candidates);
+        boolean hasText = inputs.stream().anyMatch(Input::hasText);
         if (!hasText || model.isEmpty()) {
             String reason = hasText ? "AI_DISABLED" : "NO_TEXT";
             return new Result(List.copyOf(defaults.values()), reason);

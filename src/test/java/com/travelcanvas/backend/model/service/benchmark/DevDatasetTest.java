@@ -71,7 +71,7 @@ class DevDatasetTest {
         assertThat(ids).containsAll(answers.exclusions().keySet());
         assertThat(ids).containsExactlyInAnyOrderElementsOf(scenario.texts().keySet());
         answers.exclusions().values().forEach(Itinerary.Reason::valueOf);
-        var inputs = trip.candidates().stream().map(candidate -> {
+        for (var candidate : trip.candidates()) {
             var card = cards.get(candidate.cardId());
             assertThat(card.category()).isNotEqualTo("숙소").isEqualTo(candidate.category());
             assertThat(card.placeId()).isEqualTo(candidate.placeId());
@@ -80,8 +80,11 @@ class DevDatasetTest {
             } else {
                 assertThat(candidate.hours().keySet()).containsExactlyInAnyOrderElementsOf(days);
             }
-            return new Input(card.cardId(), card.category(), card.nameDesc(), card.placeName());
-        }).toList();
+        }
+        var inputs = trip.candidates().stream().filter(candidate -> candidate.placeId() != null)
+                .map(candidate -> cards.get(candidate.cardId()))
+                .map(card -> new Input(card.cardId(), card.category(), card.nameDesc(), card.placeName())).toList();
+        assertThat(inputs).as(scenario.id()).hasSize(trip.candidates().size() - 1);
         validateAnswers(scenario.id(), inputs, trip.dayCount(), answers.constraints());
         validate(scenario.id(), inputs, trip.dayCount(), scenario.fixedResponse().required("constraints"));
         assertThat(scenario.inputs()).containsExactlyElementsOf(inputs);

@@ -40,9 +40,11 @@ import tools.jackson.databind.json.JsonMapper;
 import static io.opentelemetry.api.common.AttributeKey.stringKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -115,12 +117,13 @@ class ConstraintIntegrationTest {
                 """);
         jdbc.update("""
                 INSERT INTO place (place_id, external_id, name, lat, lng)
-                VALUES (831, 'constraint-market', '기념품 시장', 33, 126)
+                VALUES (831, 'constraint-market', '기념품 시장', 33, 126),
+                       (832, 'constraint-restaurant', '성산 식당', 33.45, 126.91)
                 """);
         jdbc.update("""
                 INSERT INTO card (card_id, board_id, author_member_id, category, name_desc,
                                   place_id, pos_x, pos_y, deactivated_at)
-                VALUES (841, 811, 821, '음식·카페', '성산 흑돼지, 저녁에', NULL, 1, 2, NULL),
+                VALUES (841, 811, 821, '음식·카페', '성산 흑돼지, 저녁에', 832, 1, 2, NULL),
                        (842, 811, 821, '쇼핑', NULL, 831, 3, 4, NULL),
                        (843, 811, 821, '숙소', NULL, NULL, 5, 6, NULL),
                        (844, 811, 821, '기타', NULL, NULL, 7, 8, CURRENT_TIMESTAMP),
@@ -138,6 +141,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void browserCanMatchInterpretationToTheLedgerAndFollowingPlanWithoutChoosingTheTrace() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 832 WHERE board_id = 811");
         respond(EVENING);
         var selected = submit(member, post(SELECT).content("{\"cardIds\":[841]}"))
                 .andExpect(status().isCreated()).andReturn().getResponse();
@@ -156,6 +160,7 @@ class ConstraintIntegrationTest {
 
     @Test
     void previewsThenInterpretsOnlySelectedCardsAndPersistsUserChanges() throws Exception {
+        jdbc.update("UPDATE card SET place_id = NULL WHERE card_id = 841");
         doReturn(answer("""
                 {"assignments":[{"cardId":841,"axis":"REGION","key":"동부","sourceSpan":"성산"}]}
                 """)).when(arrangement).call(anyString(), anyString());
@@ -167,12 +172,13 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(3))
                 .andExpect(jsonPath("$.items[0].cardId").value(841))
                 .andExpect(jsonPath("$.items[0].region.sourceSpan").value("성산"));
+        jdbc.update("UPDATE card SET place_id = 832 WHERE card_id = 841");
         long setId = select();
         long revision = revision(setId);
         submit(member, post(INTERPRET, setId))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.candidateSetId").value(setId))
-                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.missingLocationCardIds").isEmpty())
                 .andExpect(jsonPath("$.mode").value("AI"))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].cardId", contains(841)))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains("저녁에")))
@@ -211,6 +217,50 @@ class ConstraintIntegrationTest {
                 SELECT COUNT(*) FROM candidate_set s JOIN ai_call_log l ON l.trace_id = s.trace_id
                 WHERE s.candidate_set_id = ? AND LENGTH(s.span_id) = 16 AND l.purpose = 'INTERPRET'
                 """, Long.class, setId)).isOne();
+    }
+
+    @Test
+    void sendsAndValidatesOnlyLocatedCandidatesButKeepsUserEditsOnAllCards() throws Exception {
+        jdbc.update("UPDATE card SET place_id = NULL, name_desc = '성산일출봉 산책' WHERE card_id = 842");
+        long setId = selectWithMissingLocations(842);
+        // 원문에 있는 구절이라도 모델에 전달하지 않은 카드의 제안은 저장하지 않는다.
+        respond(EVENING, """
+                {"cardId":842,"type":"MUST_VISIT","params":{},"sourceSpan":"성산일출봉 산책"}
+                """);
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("AI"))
+                .andExpect(jsonPath("$.missingLocationCardIds", contains(842)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].cardId", contains(841)))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("CATEGORY_RULE")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(45)));
+        var payload = ArgumentCaptor.forClass(String.class);
+        verify(model).call(anyString(), payload.capture());
+        var cards = json.readTree(payload.getValue());
+        assertThat(cards.size()).isOne();
+        assertThat(cards.get(0).path("cardId").asLong()).isEqualTo(841);
+        assertThat(payload.getValue()).doesNotContain("성산일출봉 산책");
+
+        long id = durationId(setId);
+        submit(member, patch(EDIT, id).content("{\"params\":{\"minutes\":75}}")).andExpect(status().isOk());
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].origin", contains("USER")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(75)));
+        assertThat(durationId(setId)).isEqualTo(id);
+    }
+
+    @Test
+    void skipsModelAndCostReservationWhenOnlyAnUnlocatedCardHasText() throws Exception {
+        jdbc.update("UPDATE card SET place_id = NULL WHERE card_id = 841");
+        long setId = selectWithMissingLocations(841);
+        submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.reason").value("NO_TEXT"))
+                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.constraints[*].origin", contains("CATEGORY_RULE", "CATEGORY_RULE")))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 841)].params.minutes", contains(60)))
+                .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].params.minutes", contains(45)));
+        verify(model, never()).call(anyString(), anyString());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE board_id = 811", Long.class)).isZero();
     }
 
     @Test
@@ -330,8 +380,8 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.candidates[0].placeName").value("기념품 시장"))
                 .andExpect(jsonPath("$.candidates[1].category").value("음식·카페"))
                 .andExpect(jsonPath("$.candidates[1].nameDesc").value("성산 흑돼지, 저녁에"))
-                .andExpect(jsonPath("$.candidates[1].placeId").isEmpty())
-                .andExpect(jsonPath("$.candidates[1].placeName").isEmpty())
+                .andExpect(jsonPath("$.candidates[1].placeId").value(832))
+                .andExpect(jsonPath("$.candidates[1].placeName").value("성산 식당"))
                 .andReturn().getResponse();
         long setId = json.readTree(response.getContentAsByteArray()).get("candidateSetId").asLong();
         submit(member, delete("/api/v1/cards/841")).andExpect(status().isNoContent());
@@ -340,7 +390,7 @@ class ConstraintIntegrationTest {
 
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mode").value("AI"))
-                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.missingLocationCardIds").isEmpty())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains("저녁에")));
         var input = ArgumentCaptor.forClass(String.class);
         verify(model).call(anyString(), input.capture());
@@ -516,13 +566,12 @@ class ConstraintIntegrationTest {
 
     @Test
     void oneWindowPerMeaningSurvivesEditingReinterpretationAndPlanning() throws Exception {
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '늦은 저녁에 방문' WHERE card_id = 842");
         respond("""
                 {"cardId":842,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"늦은 저녁에"},
                 {"cardId":842,"type":"TIME_WINDOW","params":{"end":"21:00","start":"17:00"},"sourceSpan":"저녁에 방문"}
                 """);
-        long set = select();
+        long set = selectMarketForPlanning();
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].cardId", contains(842)));
         long id = constraintId(set, "TIME_WINDOW");
@@ -537,9 +586,9 @@ class ConstraintIntegrationTest {
 
     @Test
     void editsCategoryDurationAndUsesItInThePlanWithoutReinterpretation() throws Exception {
-        respond(EVENING);
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
-        long setId = select();
+        jdbc.update("UPDATE card SET name_desc = '시장 구경' WHERE card_id = 842");
+        respond();
+        long setId = selectMarketForPlanning();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
         long revision = revision(setId);
@@ -563,8 +612,7 @@ class ConstraintIntegrationTest {
     void editsInterpretedDurationAndKeepsTheEditedValueWithItsEvidence() throws Exception {
         respond(TWO_HOURS);
         jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간' WHERE card_id = 842");
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
-        long setId = select();
+        long setId = selectMarketForPlanning();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = durationId(setId);
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
@@ -580,12 +628,11 @@ class ConstraintIntegrationTest {
 
     @Test
     void keepsEditedStayWhenReanalysisProposesDifferentMinutesAndAddsAnotherCondition() throws Exception {
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '체험 1시간, 관람 30분. 꼭 방문' WHERE card_id = 842");
         respond("""
                 {"cardId":842,"type":"DURATION","params":{"minutes":60},"sourceSpan":"1시간"}
                 """);
-        long set = select();
+        long set = selectMarketForPlanning();
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         long id = durationId(set);
         submit(member, patch(EDIT, id).content("{\"params\":{\"minutes\":75}}")).andExpect(status().isOk());
@@ -620,7 +667,6 @@ class ConstraintIntegrationTest {
     @CsvSource({"시장 구경 2시간, false", "시장 구경 2시간(120분), true", "이동 2시간, false"})
     void disablingAnExplicitStayUsesTheCategoryDurationUntilReenabled(String description, boolean duplicate)
             throws Exception {
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", description);
         // 이동시간을 체류시간으로 오해한 응답도 사용자가 직접 해제할 수 있어야 한다.
         if (duplicate) {
@@ -628,7 +674,7 @@ class ConstraintIntegrationTest {
         } else {
             respond(TWO_HOURS);
         }
-        long setId = select();
+        long setId = selectMarketForPlanning();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.cardId == 842)].sourceSpan", contains("2시간")));
         long id = durationId(setId);
@@ -649,9 +695,8 @@ class ConstraintIntegrationTest {
     @Test
     void reinterpretingLegacyDuplicatesKeepsTheOldestDisabledEditAndRetiresTheOthers() throws Exception {
         respond(TWO_HOURS);
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '시장 구경 2시간(120분)' WHERE card_id = 842");
-        long setId = select();
+        long setId = selectMarketForPlanning();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long first = durationId(setId);
         submit(member, patch(EDIT, first).content("{\"enabled\":true}")).andExpect(status().isOk());
@@ -677,6 +722,14 @@ class ConstraintIntegrationTest {
         assertMarketVisit(setId, "09:45");
     }
 
+    /** 숙소와 같은 위치의 시장만 선택해 이동시간과 관계없이 방문 조건을 검증한다. */
+    private long selectMarketForPlanning() throws Exception {
+        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
+        var response = submit(member, post(SELECT).content("{\"cardIds\":[842]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).get("candidateSetId").asLong();
+    }
+
     private void assertMarketVisit(long setId, String departure) throws Exception {
         submit(member, post("/api/v1/candidate-sets/{setId}/itineraries", setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.days[*].stops[*].cardId", contains(842)))
@@ -686,9 +739,9 @@ class ConstraintIntegrationTest {
 
     @Test
     void schedulesManuallySetDateAndTimeWindowWithoutReinterpretation() throws Exception {
-        respond(EVENING);
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
-        long setId = select();
+        jdbc.update("UPDATE card SET name_desc = '시장 구경' WHERE card_id = 842");
+        respond();
+        long setId = selectMarketForPlanning();
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
 
         submit(member, patch(SET_CONDITION, setId, 842, "DAY_PIN").content("{\"params\":{\"day\":3}}"))
@@ -744,13 +797,12 @@ class ConstraintIntegrationTest {
     @CsvSource({"첫날,1,1일차,1,2", "마지막 날,-1,2일차,2,1", "2일차,2,마지막 날,-1,1"})
     void keepsEditedDayWhenModelQuotesAnotherNameForTheSameDay(
             String original, int firstDay, String next, int nextDay, int edited) throws Exception {
-        jdbc.update("UPDATE board SET lodging_place_id = 831 WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", original + "(" + next + ") 방문");
         String proposal = """
                 {"cardId":842,"type":"DAY_PIN","params":{"day":%d},"sourceSpan":"%s"}
                 """;
         respond(proposal.formatted(firstDay, original));
-        long set = select();
+        long set = selectMarketForPlanning();
         submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
         long id = constraintId(set, "DAY_PIN");
         submit(member, patch(EDIT, id).content("""
@@ -889,10 +941,14 @@ class ConstraintIntegrationTest {
     }
 
     private long select() throws Exception {
+        return selectWithMissingLocations();
+    }
+
+    private long selectWithMissingLocations(Integer... missing) throws Exception {
         var response = submit(member, post(SELECT).content(CARDS))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.cardIds", contains(841, 842)))
-                .andExpect(jsonPath("$.missingLocationCardIds", contains(841)))
+                .andExpect(jsonPath("$.missingLocationCardIds", equalTo(List.of(missing))))
                 .andReturn().getResponse();
         return json.readTree(response.getContentAsByteArray()).get("candidateSetId").asLong();
     }

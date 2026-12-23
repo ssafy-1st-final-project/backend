@@ -56,7 +56,8 @@ public class ConstraintController {
 
     @PostMapping("/candidate-sets/{candidateSetId}/constraints")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "후보 조건 해석", description = "자동 조건을 갱신하고 유효한 사용자 수정을 유지합니다. "
+    @Operation(summary = "후보 조건 해석", description = "위치가 지정된 후보만 모델에 전달합니다. "
+            + "위치가 없는 후보도 기본 체류시간과 유효한 사용자 수정을 유지합니다. "
             + "근거가 사라진 수정은 이력에만 남깁니다. 규칙 모드에서도 사용자 수정이 우선합니다.")
     @ApiResponse(responseCode = "201", description = "해석 결과 또는 카테고리 기본값", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "ERR_VALIDATION",

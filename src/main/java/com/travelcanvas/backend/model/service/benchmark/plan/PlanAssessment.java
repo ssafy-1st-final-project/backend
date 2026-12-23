@@ -87,7 +87,7 @@ class PlanAssessment {
 
     /** 실행 당시의 합성 카드와 해석·일정 사본을 보관해 나중에 예시가 바뀌어도 대조할 수 있다. */
     private Detail detail(DevScenario scenario, List<Rule> expected, PlanningInput truth, Output output) {
-        var cards = scenario.inputs().stream().map(card -> Card.builder().cardId(card.cardId())
+        var cards = scenario.candidates().stream().map(card -> Card.builder().cardId(card.cardId())
                 .nameDesc(card.nameDesc()).placeName(card.placeName()).build()).toList();
         var plan = output.plan();
         List<Visit> visits = plan == null ? List.of() : plan.days().stream().flatMap(day -> day.stops().stream()

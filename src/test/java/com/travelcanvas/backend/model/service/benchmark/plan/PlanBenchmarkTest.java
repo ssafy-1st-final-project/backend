@@ -209,6 +209,45 @@ class PlanBenchmarkTest {
     }
 
     @Test
+    void dev14RejectsTheUnlocatedWalkEvenWhenTheModelQuotesItExactly() {
+        var dataset = new DevDataset(json);
+        scenario = dataset.scenario("dev14");
+        answers = dataset.answers(scenario.id());
+        when(interpreter.name()).thenReturn("gpt-4o-mini");
+        when(interpreter.call(anyString(), anyString())).thenReturn(new Answer("""
+                {"constraints":[
+                  {"cardId":2,"type":"DAY_PIN","params":{"day":3},"sourceSpan":"셋째 날"},
+                  {"cardId":7,"type":"NICE_TO_HAVE","params":{},"sourceSpan":"성산일출봉 산책"}
+                ]}
+                """, 15, 10));
+
+        var result = run("LIVE");
+        var payload = ArgumentCaptor.forClass(String.class);
+        verify(interpreter).call(eq(live.system()), payload.capture());
+        assertThat(json.readTree(payload.getValue()).size()).isEqualTo(6);
+        assertThat(payload.getValue()).doesNotContain("성산일출봉 산책", "placeId");
+        assertThat(result.failure()).isNull();
+        assertThat(result.metrics()).containsEntry("proposed", 2.0).containsEntry("extra", 0.0)
+                .containsEntry("delivered", 1.0).containsEntry("rejected_evidence", 0.0);
+        assertThat(result.detail().cards()).hasSize(7).extracting(Benchmark.Card::cardId).contains(7L);
+        assertThat(result.detail().extracted()).extracting(Benchmark.Rule::cardId).containsExactly(2L);
+        assertThat(result.detail().visits()).extracting(Benchmark.Visit::cardId).doesNotContain(7L);
+        assertThat(run("REPLAY").detail()).isEqualTo(result.detail());
+    }
+
+    @Test
+    void skipsBillingWhenTheOnlyMemoHasNoLocation() {
+        scenario = new DevScenario(scenario.id(), scenario.title(), scenario.members(), scenario.trip(),
+                scenario.weather(), Map.of(1L, new DevScenario.Text(" ", "장소"), 2L, new DevScenario.Text("꼭 방문", null)),
+                scenario.fixedResponse(), scenario.cards());
+        var result = run("LIVE");
+        assertThat(result.failure()).isEqualTo("NO_TEXT");
+        assertThat(result.detail().cards()).hasSize(2);
+        assertThat(archive.get()).isNull();
+        verifyNoInteractions(ledger, interpreter);
+    }
+
+    @Test
     void repeatedLiveCallsNeverReuseEarlierInterpretations() {
         when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(CONDITIONS, 8, 9),

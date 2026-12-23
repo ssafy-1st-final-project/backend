@@ -86,17 +86,15 @@ public class ConstraintService {
     public InterpretationResponse interpret(long setId, long userId) {
         long boardId = requireId(mapper.boardForSet(setId));
         var before = transactions.execute(status -> snapshot(boardId, setId, userId));
-        var inputs = before.cards().stream().map(c -> new Input(
-                c.cardId(), c.category(), c.nameDesc(), c.placeName())).toList();
         // 모델이 성공해도 조건 저장 시점에 권한이나 버전 검사가 실패할 수 있다.
         var trace = tracing.start("plan");
         try {
-            var result = interpreter.interpret(boardId, inputs, before.tripDays(), trace);
+            var result = interpreter.interpret(boardId, before.cards(), before.tripDays(), trace);
             var response = transactions.execute(status -> {
                 if (!before.equals(snapshot(boardId, setId, userId))) {
                     throw new ConstraintException(Reason.CANDIDATE_SET_STALE);
                 }
-                refreshConditions(setId, inputs, before, result.conditions());
+                refreshConditions(setId, before, result.conditions());
                 mapper.saveInterpretation(setId, trace.traceId(), trace.spanId());
                 return InterpretationResponse.builder().candidateSetId(setId)
                         .mode(result.reason() == null ? "AI" : "RULE_ONLY").reason(result.reason())
@@ -115,10 +113,11 @@ public class ConstraintService {
     }
 
     /** 재해석과 규칙 모드 모두에서 사용자 수정은 기존 ID와 활성 상태를 유지한다. */
-    private void refreshConditions(long setId, List<Input> inputs, Snapshot before, List<Condition> generated) {
+    private void refreshConditions(long setId, Snapshot before, List<Condition> generated) {
         mapper.deleteGenerated(setId);
         var cards = new HashMap<Long, Input>();
-        inputs.forEach(card -> cards.put(card.cardId(), card));
+        // 모델에 보내지 않은 후보도 회원이 수정한 조건은 유지한다.
+        before.cards().forEach(card -> cards.put(card.cardId(), Input.from(card)));
         var retired = new ArrayList<Long>();
         var proposals = new ArrayList<>(generated);
         // 예전 중복 수정은 끈 조건을 우선하고, 상태가 같으면 가장 작은 ID를 유지한다.
