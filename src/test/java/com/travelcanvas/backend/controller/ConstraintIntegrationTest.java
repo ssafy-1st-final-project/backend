@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -559,7 +560,7 @@ class ConstraintIntegrationTest {
         submit(member, patch(EDIT, id).content("""
                 {"enabled":false,"params":{"start":"18:00","end":"20:00"}}
                 """)).andExpect(status().isOk());
-        // 최초 시간대가 저장되지 않던 시절의 USER 행도 원래 인용에서 같은 시간대를 찾는다.
+        // 원래 값이 없는 과거 USER 행은 두 인용의 원문 위치가 겹친다.
         jdbc.update("UPDATE constraint_item SET original_window_json = NULL WHERE constraint_id = ?", id);
 
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
@@ -860,7 +861,7 @@ class ConstraintIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"첫날,1,1일차,1,2", "마지막 날,-1,2일차,2,1", "2일차,2,마지막 날,-1,1"})
+    @CsvSource({"첫날,1,1일차,1,2", "마지막 날,-1,2일차,2,1", "2일차,2,마지막 날,-1,1", "도착한 날,1,첫날,1,2"})
     void keepsEditedDayWhenModelQuotesAnotherNameForTheSameDay(
             String original, int firstDay, String next, int nextDay, int edited) throws Exception {
         jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 842", original + "(" + next + ") 방문");
@@ -945,8 +946,9 @@ class ConstraintIntegrationTest {
                 .andExpect(jsonPath("$.constraints[?(@.type == 'DAY_PIN')].origin", contains("USER", "LLM")));
     }
 
-    @Test
-    void disabledFirstDayDoesNotHideTheEleventhDay() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void disabledFirstDayDoesNotHideTheEleventhDay(boolean legacy) throws Exception {
         respond(DAY_ONE);
         jdbc.update("UPDATE board SET end_date = '2026-12-30' WHERE board_id = 811");
         jdbc.update("UPDATE card SET name_desc = '1일차' WHERE card_id = 841");
@@ -954,6 +956,9 @@ class ConstraintIntegrationTest {
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated());
         long id = constraintId(setId, "DAY_PIN");
         submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+        if (legacy) {
+            jdbc.update("UPDATE constraint_item SET original_window_json = NULL WHERE constraint_id = ?", id);
+        }
         simulateLegacySnapshot(setId, 841, "11일차");
         respond(DAY_ELEVEN);
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())

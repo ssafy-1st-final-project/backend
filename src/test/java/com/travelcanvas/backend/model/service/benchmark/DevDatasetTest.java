@@ -98,12 +98,6 @@ class DevDatasetTest {
         for (var condition : expected) {
             var raw = json.writeValueAsString(Map.of("constraints", List.of(condition)));
             var accepted = validator.validate(raw, inputs, days);
-            if (accepted.isEmpty() && condition.type().equals("DAY_PIN")
-                    && condition.params().equals(Map.of("day", days))) {
-                var last = new Condition("DAY_PIN", condition.cardId(), Map.of("day", -1), condition.sourceSpan());
-                accepted = validator.validate(json.writeValueAsString(Map.of("constraints", List.of(last))),
-                        inputs, days);
-            }
             assertThat(accepted).as(id).containsExactly(condition);
         }
     }

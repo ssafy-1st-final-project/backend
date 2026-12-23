@@ -108,6 +108,29 @@ class PlanBenchmarkTest {
     }
 
     @Test
+    void dev06CountsQuotedDurationAsAnExtraConditionInsteadOfAnEvidenceFailure() {
+        var dataset = new DevDataset(json);
+        scenario = dataset.scenario("dev06");
+        answers = dataset.answers("dev06");
+        // 실제 호출에서 관찰한 120분 제안을 모의 응답으로 재현한다. 정답 초안은 이 질문을 UNSUPPORTED로 둔다.
+        var raw = """
+                {"constraints":[
+                  {"cardId":1,"type":"WEATHER","params":{"weather":"CLEAR"},"sourceSpan":"맑아야 갈 거야"},
+                  {"cardId":2,"type":"TIME_WINDOW","params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심 먹으러 여기"},
+                  {"cardId":3,"type":"TIME_WINDOW","params":{"start":"15:00","end":"17:00"},"sourceSpan":"15:00~17:00"},
+                  {"cardId":4,"type":"DURATION","params":{"minutes":120},"sourceSpan":"두 시간은 괜찮을까?"},
+                  {"cardId":5,"type":"MUST_VISIT","params":{},"sourceSpan":"여긴 꼭"}
+                ]}
+                """;
+        when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(raw, 8, 9));
+        var result = run("LIVE");
+        assertThat(result.failure()).isNull();
+        assertThat(result.metrics()).containsEntry("proposed", 5.0).containsEntry("rejected_evidence", 0.0)
+                .containsEntry("matched_conditions", 4.0).containsEntry("missing", 0.0).containsEntry("extra", 1.0);
+        assertThat(result.detail().visits()).isNotEmpty();
+    }
+
+    @Test
     void dinnerAndEveningHaveOneMeaningInBothTheAnswerAndTheActualSchedule() {
         var dataset = new DevDataset(json);
         scenario = dataset.scenario("dev09");
