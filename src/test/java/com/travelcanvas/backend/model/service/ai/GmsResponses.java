@@ -3,9 +3,17 @@ package com.travelcanvas.backend.model.service.ai;
 import java.util.List;
 import java.util.Map;
 
-/** 로컬 모의 서버에서 Responses API의 메시지와 토큰 사용량을 함께 반환한다. */
+/** 로컬 모의 서버에서 모델별 메시지와 토큰 사용량을 함께 반환한다. */
 public final class GmsResponses {
     private GmsResponses() {
+    }
+
+    public static Map<String, Object> chatCompletion(String text, int input, int output) {
+        var message = Map.of("role", "assistant", "content", text);
+        var choice = Map.of("index", 0, "finish_reason", "stop", "message", message);
+        var usage = Map.of("prompt_tokens", input, "completion_tokens", output, "total_tokens", input + output);
+        return Map.of("id", "chatcmpl_test", "object", "chat.completion", "created", 1, "model", "gpt-4o-mini",
+                "choices", List.of(choice), "usage", usage);
     }
 
     public static Map<String, Object> completed(String text, int input, int output) {

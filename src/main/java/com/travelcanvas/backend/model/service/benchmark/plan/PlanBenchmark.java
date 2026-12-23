@@ -30,14 +30,14 @@ public class PlanBenchmark {
     private final JsonMapper json;
 
     /** 한 실행의 고정된 버전으로 매번 새로 해석한다. 정답은 계산이 끝난 뒤에만 연다. */
-    public BenchmarkResult run(DevScenario scenario, Supplier<DevAnswers> truth, String mode, String saved,
-                               Consumer<String> save, Trace trace, Snapshot prompt) {
+    public BenchmarkResult run(DevScenario scenario, Supplier<DevAnswers> truth, String mode, String model,
+                               String saved, Consumer<String> save, Trace trace, Snapshot prompt) {
         if (!Set.of("FIXED", "LIVE", "REPLAY").contains(mode) || "REPLAY".equals(mode) != (saved != null)) {
             throw new IllegalArgumentException("저장된 해석은 재생 모드에서만 사용합니다.");
         }
         var metrics = new LinkedHashMap<String, Double>();
         trace.count("candidate_count", scenario.trip().candidates().size());
-        var output = calculate(scenario, mode, saved, save, trace, prompt, metrics);
+        var output = calculate(scenario, mode, model, saved, save, trace, prompt, metrics);
         if (output.failure() != null) {
             trace.outcome(output.failure());
             trace.fail();
@@ -52,8 +52,8 @@ public class PlanBenchmark {
         }
     }
 
-    private Output calculate(DevScenario scenario, String mode, String saved, Consumer<String> save, Trace trace,
-                             Snapshot prompt, Map<String, Double> metrics) {
+    private Output calculate(DevScenario scenario, String mode, String model, String saved, Consumer<String> save,
+                             Trace trace, Snapshot prompt, Map<String, Double> metrics) {
         PlanConditions conditions;
         if ("REPLAY".equals(mode)) {
             try (var step = trace.step("reuse-interpretation")) {
@@ -62,7 +62,7 @@ public class PlanBenchmark {
             }
         } else {
             long start = System.nanoTime();
-            var call = gateway.interpret(scenario, mode, trace, prompt);
+            var call = gateway.interpret(scenario, mode, model, trace, prompt);
             metrics.put("interpret_ms", elapsed(start));
             if (call.reason() != null) {
                 return new Output(null, null, null, call.reason());

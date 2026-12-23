@@ -53,8 +53,8 @@ class BenchmarkWorker {
                 if (run.replayOf() != null && shared == null) {
                     result = new BenchmarkResult(Map.of(), Set.of(), "MISSING_INTERPRETATION");
                 } else {
-                    result = planner.run(scenario, () -> dataset.answers(scenario.id()), run.mode(), shared,
-                            value -> store.saveInterpretation(run.runId(), active, value), trace, prompt);
+                    result = planner.run(scenario, () -> dataset.answers(scenario.id()), run.mode(), run.model(),
+                            shared, value -> store.saveInterpretation(run.runId(), active, value), trace, prompt);
                 }
             } catch (RuntimeException ex) {
                 trace.fail();

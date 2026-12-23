@@ -29,7 +29,9 @@ public final class Benchmark {
                           @Schema(minimum = "1", maximum = "10")
                           @JsonDeserialize(using = StrictInteger.class) int repeats,
                           @Schema(allowableValues = {"FIXED", "LIVE"}) String mode,
-                          String provider, BigDecimal estimatedCost) {
+                          String provider,
+                          @Schema(description = "LIVE에서만 선택하는 모델 이름. 생략하면 제공자의 기본 모델을 사용합니다.")
+                          String model, BigDecimal estimatedCost) {
     }
 
     /** 버전과 과금 횟수는 JSON 소수나 문자열에서 묵시적으로 변환하지 않는다. */
@@ -48,10 +50,15 @@ public final class Benchmark {
     }
 
     @Builder
+    public record ModelOption(String model, @Schema(description = "예시 하나를 한 번 해석할 때의 예상 비용")
+                              BigDecimal estimatedCost) {
+    }
+
+    @Builder
     public record Catalog(List<Scenario> scenarios, String promptName, Integer productionVersion,
                           Integer candidateVersion,
                           @Schema(description = "같은 프롬프트의 전체 버전 번호, 최신순") List<Integer> promptVersions,
-                          String provider, String model,
+                          String provider, @Schema(description = "기본 모델") String model, List<ModelOption> models,
                           String unit, BigDecimal remaining, boolean liveEnabled, Map<String, BigDecimal> estimates) {
     }
 

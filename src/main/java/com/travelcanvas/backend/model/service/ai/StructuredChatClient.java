@@ -22,18 +22,24 @@ public final class StructuredChatClient {
 
     public StructuredChatClient(String key, String baseUrl, AiProvider provider, String schema, int maxOutput,
                                 Duration timeout) {
-        this.model = provider.getModel();
+        this(key, baseUrl, provider, schema, maxOutput, timeout, provider.getModel());
+    }
+
+    public StructuredChatClient(String key, String baseUrl, AiProvider provider, String schema, int maxOutput,
+                                Duration timeout, String model) {
+        var selected = provider.requireModel(model);
+        this.model = selected.name();
         var format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA)
                 .jsonSchema(schema).strict(true).build();
-        client = switch (provider) {
-            case GMS -> {
+        client = switch (selected.api()) {
+            case RESPONSES -> {
                 // Spring AI의 Responses 요청은 store=false로 고정된다.
                 var options = OpenAiResponsesChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
                         .model(model).maxOutputTokens(maxOutput)
                         .responseFormat(format).timeout(timeout).maxRetries(0).build();
                 yield ChatClient.create(OpenAiResponsesChatModel.builder().options(options).build());
             }
-            case OPENAI -> {
+            case CHAT -> {
                 var options = OpenAiChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
                         .model(model).store(false).maxCompletionTokens(maxOutput)
                         .responseFormat(format).timeout(timeout).maxRetries(0).build();

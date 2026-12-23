@@ -103,7 +103,7 @@ class PlanBenchmarkTest {
     private BenchmarkResult evaluate(String mode, String saved, Snapshot prompt) {
         try (var tracing = AiTracing.local();
              var trace = tracing.start("plan-eval", AiTracing.Source.TEAM_SYNTHETIC, "A2", "test-run")) {
-            return benchmark.run(scenario, () -> answers, mode, saved, archive::set, trace, prompt);
+            return benchmark.run(scenario, () -> answers, mode, null, saved, archive::set, trace, prompt);
         }
     }
 
