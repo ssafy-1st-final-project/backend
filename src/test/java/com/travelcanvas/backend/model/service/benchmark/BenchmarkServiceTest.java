@@ -233,6 +233,7 @@ class BenchmarkServiceTest {
         var runner = service(temp);
         var req = request("FIXED", List.of("dev01"), 1, BigDecimal.ZERO);
         var done = runner.start(req, null, false);
+        // 지원이 끝난 모델도 기존 요청의 비용과 상태만 복구하고 새 호출은 하지 않는다.
         var live = req.toBuilder().mode("LIVE").promptVersion(1).provider("GMS").model("gpt-4o-mini")
                 .estimatedCost(new BigDecimal("22.5")).build();
         var row = done.items().getFirst().toBuilder().status("RUNNING").model(live.model()).build();

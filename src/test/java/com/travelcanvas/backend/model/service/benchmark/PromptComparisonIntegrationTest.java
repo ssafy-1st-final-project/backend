@@ -54,7 +54,7 @@ class PromptComparisonIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String NAME = "itinerary-conditions";
     private static final String LUNA = "gpt-6-luna";
-    private static final String MINI = "gpt-4o-mini";
+    private static final String SOL = "gpt-6.1-sol";
     @TempDir static Path directory;
     @Autowired private BenchmarkService service;
     @Autowired private BenchmarkStore store;
@@ -160,15 +160,15 @@ class PromptComparisonIntegrationTest {
     @Test
     void comparesBothGmsModelsOnTheSamePromptWithoutChangingTheDefault() throws Exception {
         var catalog = service.catalog();
-        assertThat(catalog.models()).extracting(option -> option.model()).containsExactlyInAnyOrder(LUNA, MINI);
+        assertThat(catalog.models()).extracting(option -> option.model()).containsExactly(LUNA, SOL);
         assertThat(catalog.models()).allSatisfy(option -> assertThat(option.estimatedCost())
-                .isEqualByComparingTo(MINI.equals(option.model()) ? "22.5" : "17"));
+                .isEqualByComparingTo(SOL.equals(option.model()) ? "340" : "17"));
         assertThat(mock.requests).isEmpty();
 
-        var request = request(2).toBuilder().model(MINI).estimatedCost(new BigDecimal("90")).build();
-        var mini = service.start(request, null, false);
-        assertRun(mini, 2, 0, MINI);
-        assertThat(service.start(request, null, false).model()).isEqualTo(MINI);
+        var request = request(2).toBuilder().model(SOL).estimatedCost(new BigDecimal("1360")).build();
+        var sol = service.start(request, null, false);
+        assertRun(sol, 2, 0, SOL);
+        assertThat(service.start(request, null, false).model()).isEqualTo(SOL);
         assertThatThrownBy(() -> service.start(request.toBuilder().model(LUNA).build(), null, false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(mock.requests).hasSize(4);
@@ -178,9 +178,9 @@ class PromptComparisonIntegrationTest {
         assertThat(service.start(defaultRequest, null, false).runId()).isEqualTo(luna.runId());
         assertRun(luna, 2, 4, LUNA);
         assertThat(mock.requests).hasSize(8);
-        assertThat(mini.promptHash()).isEqualTo(luna.promptHash());
-        assertThat(mini.settingsHash()).isNotEqualTo(luna.settingsHash());
-        assertThat(mini.cost()).isEqualByComparingTo("0.39");
+        assertThat(sol.promptHash()).isEqualTo(luna.promptHash());
+        assertThat(sol.settingsHash()).isNotEqualTo(luna.settingsHash());
+        assertThat(sol.cost()).isEqualByComparingTo("6.16");
         assertThat(luna.cost()).isEqualByComparingTo("0.308");
         assertThat(service.catalog().model()).isEqualTo(LUNA);
     }
@@ -188,9 +188,10 @@ class PromptComparisonIntegrationTest {
     @Test
     void rejectsUnknownModelsStalePricesAndModelSelectionForFixedRunsBeforeCharging() {
         for (var invalid : List.of(request(2).toBuilder().model("gpt-6.2-sol").build(),
-                request(2).toBuilder().model(MINI).build(),
-                request(2).toBuilder().model(LUNA).estimatedCost(new BigDecimal("90")).build(),
-                request(2).toBuilder().mode("FIXED").promptVersion(null).model(MINI)
+                request(2).toBuilder().model("gpt-4o-mini").estimatedCost(new BigDecimal("90")).build(),
+                request(2).toBuilder().model(SOL).build(),
+                request(2).toBuilder().model(LUNA).estimatedCost(new BigDecimal("1360")).build(),
+                request(2).toBuilder().mode("FIXED").promptVersion(null).model(SOL)
                         .estimatedCost(BigDecimal.ZERO).build())) {
             assertThatThrownBy(() -> service.start(invalid, null, false))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -201,10 +202,9 @@ class PromptComparisonIntegrationTest {
     }
 
     private void assertRun(Run run, int version, int offset, String model) throws Exception {
-        boolean chat = MINI.equals(model);
         assertThat(run.status()).as("중단 사유 %s", run.reason()).isEqualTo("COMPLETED");
         assertThat(run.model()).isEqualTo(model);
-        assertThat(run.estimatedCost()).isEqualByComparingTo(chat ? "90" : "68");
+        assertThat(run.estimatedCost()).isEqualByComparingTo(SOL.equals(model) ? "1360" : "68");
         assertThat(run.promptName()).isEqualTo(NAME);
         assertThat(run.promptSource()).isEqualTo("LANGFUSE");
         assertThat(run.promptVersion()).isEqualTo(version);
@@ -218,11 +218,11 @@ class PromptComparisonIntegrationTest {
                 var item = run.items().get(i);
                 var body = mock.requests.get(offset + i);
                 assertThat(body.at("/model").asString()).isEqualTo(model);
-                var system = body.at(chat ? "/messages/0/content" : "/instructions").asString();
+                var system = body.at("/instructions").asString();
                 assertThat(system).startsWith("지시문 " + version).doesNotContain("{{TIME_WINDOWS}}");
-                var schema = body.at(chat ? "/response_format/json_schema/schema" : "/text/format/schema");
+                var schema = body.at("/text/format/schema");
                 assertThat(schema).isEqualTo(JSON.readTree(builtin.getSchema()));
-                var payload = body.at(chat ? "/messages/1/content" : "/input/0/content").asString();
+                var payload = body.at("/input/0/content").asString();
                 assertThat(payload).doesNotContain("fixedResponse", "answers", "placeId");
                 if ("dev01".equals(item.scenarioId())) {
                     assertThat(JSON.readTree(payload).size()).isEqualTo(4);
@@ -239,7 +239,7 @@ class PromptComparisonIntegrationTest {
                 assertThat(row.get("prompt_version")).isEqualTo(Integer.toString(version));
                 assertThat(row.get("run_id")).isEqualTo(run.runId().toString());
                 assertThat(row.get("trace_id")).isEqualTo(item.traceId());
-                assertThat(item.cost()).isEqualByComparingTo(chat ? "0.0975" : "0.077")
+                assertThat(item.cost()).isEqualByComparingTo(SOL.equals(model) ? "1.54" : "0.077")
                         .isEqualByComparingTo(row.get("cost"));
                 assertThat(jdbc.queryForObject("""
                         SELECT est_cost_credits FROM ai_call_log WHERE trace_id=? AND eval_run_id=?
@@ -377,7 +377,6 @@ class PromptComparisonIntegrationTest {
             server.createContext("/api/public/v2/prompts", this::list);
             server.createContext("/api/public/v2/prompts/" + NAME, this::prompt);
             server.createContext("/v1/responses", this::model);
-            server.createContext("/v1/chat/completions", this::model);
             server.start();
         }
 
@@ -418,7 +417,6 @@ class PromptComparisonIntegrationTest {
 
         private void model(HttpExchange exchange) throws IOException {
             var body = JSON.readTree(exchange.getRequestBody().readAllBytes());
-            boolean chat = "/v1/chat/completions".equals(exchange.getRequestURI().getPath());
             requests.add(body);
             production.set(2);
             String content = """
@@ -428,11 +426,11 @@ class PromptComparisonIntegrationTest {
                          "sourceSpan":"점심 식사"}
                     ]}
                     """;
-            if (body.at(chat ? "/messages/0/content" : "/instructions").asString().contains("MEAL_SLOT")) {
+            if (body.at("/instructions").asString().contains("MEAL_SLOT")) {
                 content = content.replace("\"TIME_WINDOW\",\"params\":{\"start\":\"11:00\",\"end\":\"14:00\"}",
                         "\"MEAL_SLOT\",\"params\":{\"slot\":\"LUNCH\"}");
             }
-            var payload = body.at(chat ? "/messages/1/content" : "/input/0/content").asString();
+            var payload = body.at("/input/0/content").asString();
             if (!firstExample.equals(JSON.readTree(payload))) {
                 content = "{\"constraints\":[]}";
             }
@@ -440,8 +438,7 @@ class PromptComparisonIntegrationTest {
                 content = content.replace("75분", "원문에 없음");
             }
             int output = "UNKNOWN_USAGE".equals(failure) ? 0 : 12;
-            respond(exchange, 200, chat ? GmsResponses.chatCompletion(content, 17, output)
-                    : GmsResponses.completed(content, 17, output));
+            respond(exchange, 200, GmsResponses.completed(body.at("/model").asString(), content, 17, output));
         }
 
         private void respond(HttpExchange exchange, int code, Object value) throws IOException {
