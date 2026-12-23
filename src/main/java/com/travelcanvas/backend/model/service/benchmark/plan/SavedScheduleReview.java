@@ -62,8 +62,7 @@ public final class SavedScheduleReview {
         if (saved == null || saved.exclusions() != null || saved.visits() == null || saved.expected() == null
                 || saved.extracted() == null || item.scheduleHash() == null || item.metrics() == null
                 || saved.visits().stream().anyMatch(Objects::isNull)
-                || !dataset.inputHash(id).equals(item.inputHash())
-                || !dataset.answerHash(id).equals(item.answerHash())) {
+                || !dataset.matchesSavedHashes(id, item.inputHash(), item.answerHash())) {
             return null;
         }
         var scenario = dataset.scenario(id);

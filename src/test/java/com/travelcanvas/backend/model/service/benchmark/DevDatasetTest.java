@@ -104,11 +104,13 @@ class DevDatasetTest {
                 accepted = validator.validate(json.writeValueAsString(Map.of("constraints", List.of(last))),
                         inputs, days);
             }
-            assertThat(accepted).as(id).containsExactly(condition.normalized());
+            assertThat(accepted).as(id).containsExactly(condition);
         }
     }
 
     private void validate(String id, List<Input> inputs, int days, JsonNode rows) {
+        assertThat(rows.valueStream().map(row -> row.required("type").asString())).as(id)
+                .doesNotContain("MEAL_SLOT");
         var raw = json.writeValueAsString(Map.of("constraints", rows));
         assertThat(new ConstraintValidator(json).validate(raw, inputs, days)).as(id).hasSize(rows.size());
     }

@@ -1,0 +1,67 @@
+{
+  "dev01": {
+    "previousInputHash": "c6ca7c430e5d0016016889f479d21c9b682d16dbf7726f5db8f7404ebf346924",
+    "previousAnswerHash": "8f2c6815884860f8ba4a437c705d7e99353f40123e69dd4f0920f886207f830b",
+    "convertedDatasetHash": "551836b60fd1b899b6deac03d1617626db44c54325b5e97973e4a7849884449f"
+  },
+  "dev02": {
+    "previousInputHash": "0da8a762811cbb55de18c6915ddf1f4c6ec7f570a9c0f153d0944762d0b6aa5b",
+    "previousAnswerHash": "5b634566f294de0680f3851c346011d84f1db1fb54d432398ea5491593534eab",
+    "convertedDatasetHash": "dd60da10419c5d03094db6a75207b5986ab7a0e8dcb9e8241c34ba70be1d419e"
+  },
+  "dev03": {
+    "previousInputHash": "4b47108f85af629b9dcffadd267e4370d90706e8bda8f50a7fc1cc9456f6b2fa",
+    "previousAnswerHash": "f648f88469379e54c0064f425708810ea7a6d669c5bf441c82f61e957a45c49e",
+    "convertedDatasetHash": "b9b6834e1ac0c7444ce02adfb05f359b2b165ba08e13fc589c5dfa621bbee46b"
+  },
+  "dev05": {
+    "previousInputHash": "6918224970a9fef5b7c09ed6d4047845a5db951c883bb95645f82a93c83050fe",
+    "previousAnswerHash": "5b488c2b04ab760e37c6ddef8583e78d837371d24d476d1c2bebdef171d0871f",
+    "convertedDatasetHash": "231601d2fc6e6a7696bd6958b0c33dcc1979a6ddcd32aa7bcf101186f1230a21"
+  },
+  "dev06": {
+    "previousInputHash": "739d9c0a28c32b776d7ac0c43c6c2d225fa9e7eba8cb17e860c3324904849440",
+    "previousAnswerHash": "02a6afdfafef9f6897e76a7acbd4ed27fd97580a31fb9a506ca4254981e27311",
+    "convertedDatasetHash": "f248d045f535c93df987641d10ec17336bb545bb1e492dba21294a5c763023d4"
+  },
+  "dev08": {
+    "previousInputHash": "6b73f0a59432e1f61ac11f09ed2976b2ec5a6bb9d75c1179b563333017000721",
+    "previousAnswerHash": "3c4652b58d77b23f3beb193bf4aedff5dd11a5187c50486dc49d645730cb0efb",
+    "convertedDatasetHash": "a91ece28f83d69cc09fe3e33e8e5259ccde50a95c62a26dc420f0b5adebfb5a9"
+  },
+  "dev09": {
+    "previousInputHash": "a8c0ee4d61b9328d9ba1a84b23de92087721a1eeb4634ad6be109e3d8bd17878",
+    "previousAnswerHash": "8d41d275dc1966c99f2bdf4fc6bbf1b6f3810fce19b2476362504fde1f95277a",
+    "convertedDatasetHash": "22f2c1f83801741644acdad199848ad50ce23296527138c69b53a670a3f1cf22"
+  },
+  "dev11": {
+    "previousInputHash": "98f33a90bb64565a8b0323a9fbc9d5b610d9b73b236b116580c65ada8c96afba",
+    "previousAnswerHash": "9478244ca4ec14a22bf39bc18f1a2bad61c1e0485cad80de844cb1d74b04b22d",
+    "convertedDatasetHash": "28d170dfeb84fa6ee22d926358c42cdf29501795b95569223b10f90065006226"
+  },
+  "dev13": {
+    "previousInputHash": "0fa45b7b40bd94b192292a637e75a9edb4310e63bc7b3fcff6ddd1aee66f1b55",
+    "previousAnswerHash": "15a5c1a1b6adcdf564c21397c83c9fc05eb6c5e4fded85f95cdcd2d79d649340",
+    "convertedDatasetHash": "0f6c71fc3dec6ce185ddd26b5866203dff562b2007415a92a4228dd184a50f4e"
+  },
+  "dev14": {
+    "previousInputHash": "4397a8e925f2f110f37f22257ae268fd207c6e70dc5c11312aeef8ccf62e8bf3",
+    "previousAnswerHash": "4faacd18007ec7ecdd830c35ae770f8d288f38b3db65f2562bf4d40ee7d975ee",
+    "convertedDatasetHash": "d962cf4512dbac52811c63923f7823866f19f17b6f3ad3fdea4d5350aa1ad2d7"
+  },
+  "dev16": {
+    "previousInputHash": "fffd88978de80c6d5cc866d59696ab9b757c644092c760684efd8eeea9ae5be5",
+    "previousAnswerHash": "30d913aeb5bbef36e509e810bda645d61a22106140b20fab0ab641c3873daaeb",
+    "convertedDatasetHash": "a0eba115e5c3e7c31ca8802416aab22daa37c52c2dfb158ce1c5e7c34e6dbf22"
+  },
+  "dev17": {
+    "previousInputHash": "7bba70a8f1b882e1dc0c9c6c167edd14f24912fed20f191a61ebc1b9d09c122a",
+    "previousAnswerHash": "ecd3eba9a347e195add8ed839f2ee37133b8e48611a57af98450e19b9ea7df7d",
+    "convertedDatasetHash": "97e9eb7d9c3490d49c19e81f309ab4c233824876133023e757832b90d072796e"
+  },
+  "dev20": {
+    "previousInputHash": "e6986ee9294bffba0efe3d2ff717e6051f380d722cf49cf0b4b2a6692fe03735",
+    "previousAnswerHash": "6642cd4c63b58e47d23fa9a1c44d5dfa5c5ed612fa7794e041b6d76e1eeec11d",
+    "convertedDatasetHash": "2c046f4deebaa886f2d00e173b119c6d0c730b016561766dc2b429c933b4637e"
+  }
+}

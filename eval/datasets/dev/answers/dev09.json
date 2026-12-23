@@ -1,10 +1,10 @@
 {
   "status": "DRAFT",
   "constraints": [
-    {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"LUNCH"},"sourceSpan":"점심으로"},
+    {"type":"TIME_WINDOW","cardId":1,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심으로"},
     {"type":"TIME_WINDOW","cardId":2,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"},
     {"type":"DURATION","cardId":2,"params":{"minutes":120},"sourceSpan":"2시간"},
-    {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침식사"},
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"07:00","end":"10:00"},"sourceSpan":"아침식사"},
     {"type":"DAY_PIN","cardId":4,"params":{"day":2},"sourceSpan":"둘째 날"},
     {"type":"TIME_WINDOW","cardId":4,"params":{"start":"12:00","end":"17:00"},"sourceSpan":"오후"},
     {"type":"UNSUPPORTED","cardId":5,"params":{},"sourceSpan":"사진 찍기 좋은 곳이면 좋겠다"}

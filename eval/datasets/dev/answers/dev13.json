@@ -3,7 +3,7 @@
   "constraints": [
     {"type":"MUST_VISIT","cardId":2,"params":{},"sourceSpan":"꼭"},
     {"type":"AVOID","cardId":3,"params":{},"sourceSpan":"가지 말자"},
-    {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁은 이 식당에서 먹자"},
+    {"type":"TIME_WINDOW","cardId":4,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁은 이 식당에서 먹자"},
     {"type":"ORDER","cardId":5,"params":{"afterCardId":6},"sourceSpan":"커피 마시고 고내포구로"},
     {"type":"DURATION","cardId":6,"params":{"minutes":30},"sourceSpan":"0.5시간"}
   ],

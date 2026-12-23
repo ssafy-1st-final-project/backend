@@ -42,7 +42,7 @@
     "constraints": [
       {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑은 날"},
       {"type":"ORDER","cardId":2,"params":{"afterCardId":3},"sourceSpan":"산책하고 가시아방국수로 이동"},
-      {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"}
+      {"type":"TIME_WINDOW","cardId":3,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심 식사"}
     ]
   },
   "fixedPlan": {

@@ -4,7 +4,7 @@
     {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑은 날"},
     {"type":"UNSUPPORTED","cardId":2,"params":{},"sourceSpan":"첫날 아니면 둘째 날"},
     {"type":"AVOID","cardId":3,"params":{},"sourceSpan":"패스하자"},
-    {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"},
+    {"type":"TIME_WINDOW","cardId":4,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심 식사"},
     {"type":"DAY_PIN","cardId":5,"params":{"day":3},"sourceSpan":"마지막 날"},
     {"type":"WEATHER","cardId":6,"params":{"weather":"RAIN"},"sourceSpan":"비 오는 날"}
   ],

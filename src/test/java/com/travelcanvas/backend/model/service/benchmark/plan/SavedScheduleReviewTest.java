@@ -20,8 +20,13 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 class SavedScheduleReviewTest {
+    private static final String OLD_INPUT = "a8c0ee4d61b9328d9ba1a84b23de92087721a1eeb4634ad6be109e3d8bd17878";
+    private static final String OLD_ANSWER = "8d41d275dc1966c99f2bdf4fc6bbf1b6f3810fce19b2476362504fde1f95277a";
+
     private final JsonMapper json = JsonMapper.builder().build();
     private final DevDataset data = new DevDataset(json);
     private final SavedScheduleReview review = new SavedScheduleReview(data, json, new ConstraintValidator(json),
@@ -30,10 +35,14 @@ class SavedScheduleReviewTest {
     @Test
     void checksTheOriginalScheduleAndShowsBothGradesWithoutChangingTheArchive() {
         var item = previousItem();
+        assertThat(item.inputHash()).isNotEqualTo(data.inputHash("dev09"));
+        assertThat(item.answerHash()).isNotEqualTo(data.answerHash("dev09"));
         var original = Run.builder().items(List.of(item)).build();
         var before = json.writeValueAsString(original);
         var reviewed = review.supplement(original);
         var display = reviewed.items().getFirst();
+        assertThat(display.inputHash()).isEqualTo(OLD_INPUT);
+        assertThat(display.answerHash()).isEqualTo(OLD_ANSWER);
         assertThat(display.scheduleHash()).isEqualTo(item.scheduleHash());
         assertThat(display.detail().reconstructed()).isTrue();
         assertThat(display.detail().originalMetrics()).containsEntry("interpretation_f1", 5.0 / 6);
@@ -42,8 +51,29 @@ class SavedScheduleReviewTest {
         assertThat(display.detail().exclusions()).extracting(Benchmark.Exclusion::reasonCode)
                 .containsExactly("WINDOW_CONFLICT", "WINDOW_CONFLICT", "NO_TIME", "NO_LOCATION");
         assertThat(display.detail().expected()).isEqualTo(display.detail().extracted());
+        assertThat(display.detail().expected()).extracting(Benchmark.Rule::type).doesNotContain("MEAL_SLOT");
         assertThat(review.supplement(reviewed)).isSameAs(reviewed);
         assertThat(json.writeValueAsString(original)).isEqualTo(before);
+    }
+
+    @Test
+    void acceptsCurrentHashesTogetherButNeverMixesTheTwoDatasetVersions() {
+        var old = previousItem();
+        var current = old.toBuilder().inputHash(data.inputHash("dev09")).answerHash(data.answerHash("dev09")).build();
+        var run = Run.builder().items(List.of(current)).build();
+        assertThat(review.supplement(run).items().getFirst().detail().reconstructed()).isTrue();
+        for (var mixed : List.of(old.toBuilder().inputHash(current.inputHash()).build(),
+                old.toBuilder().answerHash(current.answerHash()).build())) {
+            var invalid = Run.builder().items(List.of(mixed)).build();
+            assertThat(review.supplement(invalid)).isSameAs(invalid);
+        }
+    }
+
+    @Test
+    void anUnrelatedSubsequentDatasetEditInvalidatesTheMigration() {
+        var changed = spy(data);
+        when(changed.hash("dev09")).thenReturn(DevDataset.digest("modified"));
+        assertThat(changed.matchesSavedHashes("dev09", OLD_INPUT, OLD_ANSWER)).isFalse();
     }
 
     @Test
@@ -74,17 +104,25 @@ class SavedScheduleReviewTest {
                 .filter(row -> !"UNSUPPORTED".equals(row.get("type").asString()))
                 .map(row -> Benchmark.Rule.builder().cardId(row.get("cardId").asLong())
                         .type(row.get("type").asString())
-                        .params(json.treeToValue(row, Condition.class).params()).build()).toList();
+                        .params(json.treeToValue(row, Condition.class).params()).build())
+                .map(rule -> switch ((int) rule.cardId()) {
+                    case 1 -> meal(1, "LUNCH");
+                    case 3 -> meal(3, "BREAKFAST");
+                    default -> rule;
+                }).toList();
         var extracted = expected.stream().map(rule -> rule.cardId() == 2 && rule.type().equals("TIME_WINDOW")
-                ? Benchmark.Rule.builder().type("MEAL_SLOT").cardId(2).params(Map.of("slot", "DINNER")).build()
-                : rule).toList();
+                ? meal(2, "DINNER") : rule).toList();
         var visits = days.stream().flatMap(day -> day.stops().stream().map(stop -> Benchmark.Visit.builder()
                 .date(day.date()).cardId(stop.cardId()).arriveAt(stop.arriveAt()).departAt(stop.departAt()).build()))
                 .toList();
         var detail = Benchmark.Detail.builder().expected(expected).extracted(extracted).visits(visits).build();
         return Item.builder().status("COMPLETED").scenarioId("dev09").detail(detail)
-                .inputHash(data.inputHash("dev09")).answerHash(data.answerHash("dev09"))
+                .inputHash(OLD_INPUT).answerHash(OLD_ANSWER)
                 .scheduleHash(PlanAssessment.scheduleHash(json, plan))
                 .metrics(Map.of("interpretation_f1", 5.0 / 6, "missing", 1.0, "extra", 1.0)).build();
+    }
+
+    private Benchmark.Rule meal(long cardId, String slot) {
+        return Benchmark.Rule.builder().type("MEAL_SLOT").cardId(cardId).params(Map.of("slot", slot)).build();
     }
 }
