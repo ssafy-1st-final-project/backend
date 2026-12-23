@@ -67,6 +67,7 @@ class PlanBenchmarkTest {
     @BeforeEach
     void setup() throws IOException {
         when(ledger.totalCost("GMS")).thenReturn(BigDecimal.ZERO);
+        when(interpreter.name()).thenReturn(AiProvider.GMS.getModel());
         doAnswer(invocation -> {
             invocation.<AiCallMapper.Call>getArgument(0).setId(20L);
             return null;
@@ -162,7 +163,6 @@ class PlanBenchmarkTest {
         answers = json.readValue(original.getContentAsByteArray(), DevAnswers.class);
         var rows = scenario.fixedResponse().required("constraints");
         var raw = json.writeValueAsString(Map.of("constraints", List.of(rows.get(0), rows.get(2))));
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(raw, 8, 9));
 
         var result = run("LIVE");
@@ -213,7 +213,6 @@ class PlanBenchmarkTest {
         var dataset = new DevDataset(json);
         scenario = dataset.scenario("dev14");
         answers = dataset.answers(scenario.id());
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer("""
                 {"constraints":[
                   {"cardId":2,"type":"DAY_PIN","params":{"day":3},"sourceSpan":"셋째 날"},
@@ -249,7 +248,6 @@ class PlanBenchmarkTest {
 
     @Test
     void repeatedLiveCallsNeverReuseEarlierInterpretations() {
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(CONDITIONS, 8, 9),
                 new Answer(CONDITIONS.replace("MUST_VISIT", "NICE_TO_HAVE"), 12, 15));
         var first = run("LIVE");
@@ -273,7 +271,6 @@ class PlanBenchmarkTest {
 
     @Test
     void stopsWhenInterpretationUsageIsMissing() {
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(CONDITIONS, 8, 0));
         var result = run("LIVE");
         assertThat(result.failure()).isEqualTo("UNKNOWN_USAGE");
@@ -284,7 +281,6 @@ class PlanBenchmarkTest {
 
     @Test
     void stopsBeforeSecondChargeWhenEvidenceLimitIsExceeded() {
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(
                 CONDITIONS.replace("꼭", "다른 카드"), 14, 12));
         var result = run("LIVE");
@@ -302,7 +298,6 @@ class PlanBenchmarkTest {
         var valid = rows.get(0).toString();
         var invalid = valid.replace("꼭", "다른 카드");
         String raw = "{\"constraints\":[" + (valid + ",").repeat(19) + invalid + "]}";
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(raw, 17, 55));
         var result = run("LIVE");
         assertThat(result.failure()).isNull();
@@ -319,7 +314,6 @@ class PlanBenchmarkTest {
                     {"cardId":1,"type":"WEATHER","params":{"weather":"CLEAR"},"sourceSpan":"꼭"}
                 ]}
                 """;
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(raw, 9, 10));
         var result = run("LIVE");
         assertThat(result.failure()).isEqualTo("CONFLICT");
@@ -349,7 +343,6 @@ class PlanBenchmarkTest {
     @Test
     void noDenominatorIsNotReportedAsAZero() {
         answers = new DevAnswers("DRAFT", json.readTree("[]"), Map.of());
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer("{\"constraints\":[]}", 9, 10));
         var result = run("LIVE");
         assertThat(result.scores()).containsExactly("feasible");
@@ -359,7 +352,6 @@ class PlanBenchmarkTest {
 
     @Test
     void malformedOutputIsNotArchivedOrRetried() {
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenReturn(new Answer(CONDITIONS + "{}", 5, 10));
         var result = run("LIVE");
         assertThat(result.failure()).isEqualTo("INVALID_OUTPUT");
@@ -370,7 +362,6 @@ class PlanBenchmarkTest {
 
     @Test
     void paidFailureDoesNotFallbackOrRetry() {
-        when(interpreter.name()).thenReturn("gpt-4o-mini");
         when(interpreter.call(anyString(), anyString())).thenThrow(new IllegalStateException());
         var result = run("LIVE");
         assertThat(result.failure()).isEqualTo("MODEL_FAILED");

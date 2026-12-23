@@ -295,16 +295,16 @@ PNG·JPEG·WebP 파일은 5MB(5,242,880바이트)까지 허용합니다. 파일�
 
 ## AI 제공자 선택과 비용 상한 (F14)
 
-카드 정리와 일정 조건 해석은 서버를 시작할 때 같은 제공자를 선택합니다. 서버 환경 변수 또는 Git에서 제외한 `Backend/.env`를 사용합니다. 파일을 사용할 때는 `Backend`에서 서버를 실행합니다.
+카드 정리와 일정 조건 해석은 서버를 시작할 때 같은 제공자를 선택합니다. GMS는 `/v1/responses`, OpenAI 직접 호출은 `/v1/chat/completions`를 사용합니다. 서버 환경 변수 또는 Git에서 제외한 `Backend/.env`를 사용합니다. 파일을 사용할 때는 `Backend`에서 서버를 실행합니다.
 
 | `AI_PROVIDER` | 호출 경로 및 모델 | 필요한 키 | 앱에서 관리하는 누적 상한 |
 | --- | --- | --- | --- |
-| `GMS` | [SSAFY GMS](https://gms.ssafy.io/web/guide/gpt-4o-mini) · `gpt-4o-mini` | `GMS_API_KEY` | `GMS_BUDGET_CREDITS` 기본 25,000크레딧 |
+| `GMS` | [SSAFY GMS](https://gms.ssafy.io/web/guide/gpt-6-luna) · `gpt-6-luna` | `GMS_API_KEY` | `GMS_BUDGET_CREDITS` 기본 25,000크레딧 |
 | `OPENAI` | OpenAI 직접 호출 · `gpt-6.2-sol` | `OPENAI_API_KEY` | `AI_BUDGET_USD` 기본 15달러 |
 
 1. [.env.example](.env.example)은 GMS를 선택하고 유료 호출을 꺼 둡니다. 기존 서버에서 `AI_PROVIDER`를 생략하면 OPENAI를 유지합니다. 알 수 없는 제공자 값은 시작 시 거절합니다.
 2. 실제 호출이 필요할 때 선택한 키만 설정하고 `AI_PAID_CALLS_ENABLED=true`로 변경한 뒤 재시작합니다. 스위치가 꺼져 있거나 선택한 키가 비어 있으면 외부 호출과 비용 예약을 생략합니다. 키 누락·예산 초과·호출 실패 시 다른 제공자로 자동 전환하지 않습니다.
-3. [V11](src/main/resources/db/migration/V11__separate_gms_credits.sql)은 기존 장부를 OPENAI로 보존합니다. 단일 서버에서 정리와 해석의 진행 중인 예약액과 누적 금액을 같은 제공자끼리 합산합니다. 사용량이 불명확하면 예약액을 유지합니다. GMS는 입력·출력 1천 토큰당 각각 1.5·6크레딧, OpenAI는 100만 토큰당 각각 2·10달러를 적용합니다. 팀의 다른 앱에서 사용한 크레딧은 [GMS 사용 현황](https://gms.ssafy.io/web/student/usage)에서 따로 확인합니다.
+3. [V11](src/main/resources/db/migration/V11__separate_gms_credits.sql)은 기존 장부를 OPENAI로 보존합니다. 단일 서버에서 정리와 해석의 진행 중인 예약액과 누적 금액을 같은 제공자끼리 합산합니다. 사용량이 불명확하면 예약액을 유지합니다. GMS는 입력·출력 1천 토큰당 각각 1·5크레딧, OpenAI는 100만 토큰당 각각 2·10달러를 적용합니다. 팀의 다른 앱에서 사용한 크레딧은 [GMS 사용 현황](https://gms.ssafy.io/web/student/usage)에서 따로 확인합니다.
 
 정리는 모델이 필요한 카드를 10장씩 나눠 요청당 최대 3묶음을 동시에 처리합니다. 각 묶음의 응답을 10초까지 기다리고, 한 묶음이라도 실패하면 전체에 규칙만 적용합니다. 조건 해석은 방문 순서를 읽을 수 있도록 위치가 지정된 후보를 한 번에 보내고 시도당 30초까지 기다립니다. 각 호출은 별도로 비용을 예약하고 기록합니다.
 
@@ -500,7 +500,7 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 {"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01","dev02"],"repeats":2,"mode":"FIXED","provider":"GMS","estimatedCost":0}
 ```
 
-- 실모델은 `mode=LIVE`와 선택한 양의 정수 `promptVersion`을 보냅니다. 매 실행은 서로 다른 UUID를 사용합니다. 비용은 `estimates.INTERPRET × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 건당 7천 입력·2천 출력 토큰 가정으로 22.5크레딧 또는 0.034달러입니다. 실제 예약은 최대 출력과 입력 크기로 다시 확인합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
+- 실모델은 `mode=LIVE`와 선택한 양의 정수 `promptVersion`을 보냅니다. 매 실행은 서로 다른 UUID를 사용합니다. 비용은 `estimates.INTERPRET × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 건당 7천 입력·2천 출력 토큰 가정으로 17크레딧 또는 0.034달러입니다. 실제 예약은 최대 출력과 입력 크기로 다시 확인합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
 - 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 평가 대상에는 라벨을 요구하지 않습니다. 지정한 번호·이름·Text 형식·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다. 모델 장애·사용량 누락·한도·예산·채점 오류 또는 한 예시의 근거 탈락률 5% 초과 시 다음 호출을 멈춥니다. 완료 행과 미실행 사유는 보존하고 사용량 미확인 시 예약을 유지합니다.
 - 웹과 CLI는 같은 DB와 영속 디렉터리 `benchmark.directory`(기본 `eval`)를 공유합니다. 파일 잠금과 원자적 교체가 필요합니다. `.runs/{id}.json`, `interpretations/{id}/{예시}-{반복}.json`, `results/{id}.csv`와 DB 비용 장부를 함께 보존하세요. `.runs`는 Git에 올리지 않습니다. CSV만 남은 과거 DEV 자료도 읽을 수 있지만 원문이나 버전을 추정하지 않습니다. [과거 파일럿](eval/results/1b898e63-e31f-45b0-947f-5730b48f32f9.csv)은 문제 발견용입니다.
 - 실행과 CSV의 `runId`·`traceId`를 장부의 `eval_run_id`·`trace_id`와 맞추고, [Langfuse 호출 기록](https://langfuse.com/docs/prompt-management/features/link-to-traces)의 프롬프트와 `promptName`, `promptVersion`, `promptSource`, `promptHash`를 대조합니다. CSV의 열 이름은 snake_case입니다. 변경된 값으로 과거 기록을 다시 쓰지 않습니다.

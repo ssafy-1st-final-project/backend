@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.travelcanvas.backend.model.dao.AiCallMapper;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 import com.travelcanvas.backend.model.service.arrange.ArrangementModel;
 import com.travelcanvas.backend.model.service.arrange.ArrangementPrompt;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.mockConstruction;
 class AiModelConfigTest {
     @ParameterizedTest
     @CsvSource({
-            "GMS,    gms-only,    https://gms.ssafy.io/gmsapi/api.openai.com, gpt-4o-mini",
+            "GMS,    gms-only,    https://gms.ssafy.io/gmsapi/api.openai.com, gpt-6-luna",
             "OPENAI, direct-only, https://api.openai.com,                     gpt-6.2-sol"
     })
     void routesAllClientsToTheMatchingHostWithOnlyItsKey(String provider, String key, String host, String model) {
@@ -35,7 +36,8 @@ class AiModelConfigTest {
                 (client, args) -> routes.add(args.arguments().subList(0, 3)));
              var context = context(env)) {
             assertThat(clients.constructed()).hasSize(2);
-            assertThat(routes).containsOnly(List.of(key, host, model));
+            assertThat(routes).containsOnly(List.of(key, host, AiProvider.valueOf(provider)));
+            assertThat(AiProvider.valueOf(provider).getModel()).isEqualTo(model);
         }
     }
 
@@ -57,8 +59,8 @@ class AiModelConfigTest {
             "true, OPENAI, mock, mock, test-db, ",
             "true,       , mock,     , local,   gpt-6.2-sol",
             "true, OPENAI, mock, mock, local,   gpt-6.2-sol",
-            "true, GMS,        , mock, local,   gpt-4o-mini",
-            "true, GMS,    mock, mock, local,   gpt-4o-mini"
+            "true, GMS,        , mock, local,   gpt-6-luna",
+            "true, GMS,    mock, mock, local,   gpt-6-luna"
     })
     void bothModelsRequireTheSelectedKeyAndExplicitSwitch(String enabled, String provider, String openAiKey,
                                                          String gmsKey, String profile, String expectedModel) {

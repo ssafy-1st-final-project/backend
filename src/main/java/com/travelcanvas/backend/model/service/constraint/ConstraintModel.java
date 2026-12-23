@@ -5,11 +5,12 @@ import java.util.List;
 
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.service.ai.AiModel;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.ai.StructuredChatClient;
 
 public interface ConstraintModel extends AiModel {
-    static ConstraintModel openAi(String key, String baseUrl, String model, ConstraintPrompt prompt) {
-        var client = new StructuredChatClient(key, baseUrl, model, prompt.schema, ConstraintPrompt.MAX_OUTPUT,
+    static ConstraintModel openAi(String key, String baseUrl, AiProvider provider, ConstraintPrompt prompt) {
+        var client = new StructuredChatClient(key, baseUrl, provider, prompt.schema, ConstraintPrompt.MAX_OUTPUT,
                 Duration.ofSeconds(30));
         return new ConstraintModel() {
             @Override

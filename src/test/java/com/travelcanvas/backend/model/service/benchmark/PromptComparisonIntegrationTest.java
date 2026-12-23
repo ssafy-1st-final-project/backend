@@ -17,6 +17,8 @@ import com.travelcanvas.backend.config.InMemoryTracingConfig;
 import com.travelcanvas.backend.model.dao.ConstraintMapper.Candidate;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Request;
 import com.travelcanvas.backend.model.dto.benchmark.Benchmark.Run;
+import com.travelcanvas.backend.model.service.ai.AiProvider;
+import com.travelcanvas.backend.model.service.ai.GmsResponses;
 import com.travelcanvas.backend.model.service.constraint.ConstraintInterpreter;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel;
 import com.travelcanvas.backend.model.service.constraint.ConstraintPrompt;
@@ -81,7 +83,7 @@ class PromptComparisonIntegrationTest {
 
         @Bean
         ConstraintModel localModel(ConstraintPrompt builtin, MockEndpoints mock) {
-            return ConstraintModel.openAi("local", mock.url(), "gpt-4o-mini", builtin);
+            return ConstraintModel.openAi("local", mock.url(), AiProvider.GMS, builtin);
         }
     }
 
@@ -96,6 +98,8 @@ class PromptComparisonIntegrationTest {
     @Test
     void pinsEachVersionAcrossEightFreshCallsAndJoinsRequestsCsvTracesAndCosts() throws Exception {
         var catalog = service.catalog();
+        assertThat(catalog.model()).isEqualTo("gpt-6-luna");
+        assertThat(catalog.estimates().get("INTERPRET")).isEqualByComparingTo("17");
         assertThat(catalog.productionVersion()).isEqualTo(1);
         assertThat(catalog.candidateVersion()).isEqualTo(2);
         assertThat(catalog.promptVersions()).containsExactly(9, 7, 2, 1);
@@ -115,7 +119,7 @@ class PromptComparisonIntegrationTest {
                 .containsEntry("satisfied", 2.0).containsEntry("condition_satisfaction", 1.0)
                 .containsEntry("reflected", 2.0).containsEntry("preference_satisfaction", 2.0 / 3);
         for (int i = 0; i < 4; i++) {
-            assertThat(mock.requests.get(i).at("/messages/1")).isEqualTo(mock.requests.get(i + 4).at("/messages/1"));
+            assertThat(mock.requests.get(i).at("/input")).isEqualTo(mock.requests.get(i + 4).at("/input"));
         }
         service.start(first, null, true);
         for (var changed : List.of(first.toBuilder().promptVersion(2), first.toBuilder().repeats(1),
@@ -138,9 +142,9 @@ class PromptComparisonIntegrationTest {
                 assertThat(result.reason()).isNull();
                 var run = version == 1 ? baseline : candidate;
                 var actual = mock.requests.getLast();
-                assertThat(actual.at("/messages/0"))
-                        .isEqualTo(mock.requests.get(version == 1 ? 0 : 4).at("/messages/0"));
-                assertThat(actual.get("response_format")).isEqualTo(mock.requests.getFirst().get("response_format"));
+                assertThat(actual.at("/instructions"))
+                        .isEqualTo(mock.requests.get(version == 1 ? 0 : 4).at("/instructions"));
+                assertThat(actual.at("/text/format")).isEqualTo(mock.requests.getFirst().at("/text/format"));
                 assertThat(jdbc.queryForObject("SELECT prompt_hash FROM ai_call_log WHERE trace_id=?",
                         String.class, trace.traceId())).isEqualTo(run.promptHash());
             }
@@ -164,10 +168,10 @@ class PromptComparisonIntegrationTest {
                 var row = rows.get(i);
                 var item = run.items().get(i);
                 var body = mock.requests.get(offset + i);
-                var system = body.at("/messages/0/content").asString();
+                var system = body.at("/instructions").asString();
                 assertThat(system).startsWith("지시문 " + version).doesNotContain("{{TIME_WINDOWS}}");
-                assertThat(body.at("/response_format/json_schema/schema")).isEqualTo(JSON.readTree(builtin.getSchema()));
-                var payload = body.at("/messages/1/content").asString();
+                assertThat(body.at("/text/format/schema")).isEqualTo(JSON.readTree(builtin.getSchema()));
+                var payload = body.at("/input/0/content").asString();
                 assertThat(payload).doesNotContain("fixedResponse", "answers", "placeId");
                 if ("dev01".equals(item.scenarioId())) {
                     assertThat(JSON.readTree(payload).size()).isEqualTo(4);
@@ -180,7 +184,7 @@ class PromptComparisonIntegrationTest {
                 assertThat(row.get("prompt_version")).isEqualTo(Integer.toString(version));
                 assertThat(row.get("run_id")).isEqualTo(run.runId().toString());
                 assertThat(row.get("trace_id")).isEqualTo(item.traceId());
-                assertThat(item.cost()).isPositive().isEqualByComparingTo(row.get("cost"));
+                assertThat(item.cost()).isEqualByComparingTo("0.077").isEqualByComparingTo(row.get("cost"));
                 assertThat(jdbc.queryForObject("""
                         SELECT est_cost_credits FROM ai_call_log WHERE trace_id=? AND eval_run_id=?
                         AND prompt_name=? AND prompt_version=? AND prompt_hash=? AND prompt_source='LANGFUSE'
@@ -196,7 +200,7 @@ class PromptComparisonIntegrationTest {
                 assertThat(span.get(AttributeKey.stringKey("langfuse.observation.metadata.prompt_hash")))
                         .isEqualTo(run.promptHash());
                 assertThat(span.get(AttributeKey.stringKey("langfuse.observation.input")))
-                        .isEqualTo(body.at("/messages/1/content").asString());
+                        .isEqualTo(body.at("/input/0/content").asString());
             }
         }
     }
@@ -252,7 +256,7 @@ class PromptComparisonIntegrationTest {
     private Request request(int version) {
         return Request.builder().requestId(UUID.randomUUID()).mode("LIVE").provider("GMS")
                 .promptVersion(version).repeats(2).scenarioIds(List.of("dev01", "dev02"))
-                .estimatedCost(new BigDecimal("90")).build();
+                .estimatedCost(new BigDecimal("68")).build();
     }
 
     /** 양쪽 HTTP 경계를 로컬로 제한한다. 모델은 합성 예시의 고정된 두 조건만 응답한다. */
@@ -268,7 +272,7 @@ class PromptComparisonIntegrationTest {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/api/public/v2/prompts", this::list);
             server.createContext("/api/public/v2/prompts/" + NAME, this::prompt);
-            server.createContext("/v1/chat/completions", this::model);
+            server.createContext("/v1/responses", this::model);
             server.start();
         }
 
@@ -316,17 +320,14 @@ class PromptComparisonIntegrationTest {
                         {"cardId":2,"type":"MEAL_SLOT","params":{"slot":"LUNCH"},"sourceSpan":"점심 식사"}
                     ]}
                     """;
-            if (!firstExample.equals(JSON.readTree(body.at("/messages/1/content").asString()))) {
+            if (!firstExample.equals(JSON.readTree(body.at("/input/0/content").asString()))) {
                 content = "{\"constraints\":[]}";
             }
             if ("EVIDENCE_LIMIT".equals(failure)) {
                 content = content.replace("75분", "원문에 없음");
             }
             int output = "UNKNOWN_USAGE".equals(failure) ? 0 : 12;
-            respond(exchange, 200, Map.of("id", "mock", "model", "gpt-4o-mini", "created", 1,
-                    "object", "chat.completion", "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
-                            "message", Map.of("role", "assistant", "content", content))),
-                    "usage", Map.of("prompt_tokens", 17, "completion_tokens", output, "total_tokens", 17 + output)));
+            respond(exchange, 200, GmsResponses.completed(content, 17, output));
         }
 
         private void respond(HttpExchange exchange, int code, Object value) throws IOException {

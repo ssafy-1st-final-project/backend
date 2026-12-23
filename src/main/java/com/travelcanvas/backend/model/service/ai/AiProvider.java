@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AiProvider {
     OPENAI("https://api.openai.com", "gpt-6.2-sol", 2, 10),
-    GMS("https://gms.ssafy.io/gmsapi/api.openai.com", "gpt-4o-mini", 1_500, 6_000);
+    GMS("https://gms.ssafy.io/gmsapi/api.openai.com", "gpt-6-luna", 1_000, 5_000);
 
     @Getter private final String baseUrl;
     @Getter private final String model;
