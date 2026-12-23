@@ -216,6 +216,12 @@ class BoardIntegrationTest {
                        (632, ?, 621, '기타', NULL, NULL, NULL, 0, 0, 0, CURRENT_TIMESTAMP),
                        (633, ?, 621, '체험', NULL, NULL, NULL, 0, 0, 0, NULL)
                 """, boardId, boardId, boardId);
+        mvc.perform(get(MY_BOARDS).session(session(602))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].previewCards.length()").value(2))
+                .andExpect(jsonPath("$.items[0].previewCards[0].cardId").value(633))
+                .andExpect(jsonPath("$.items[0].previewCards[1].imageUrl").value("/api/v1/images/image-fixture"))
+                .andExpect(jsonPath("$.items[0].previewMembers.length()").value(2))
+                .andExpect(jsonPath("$.items[0].previewMembers[0].profileColor").isNumber());
         var response = mvc.perform(get(DETAIL, boardId).session(session(602)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lodgingPlaceId").value(611))

@@ -4,7 +4,9 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -236,7 +238,16 @@ public class BoardService {
     /** 로그인 계정이 만든 보드와 참여한 보드를 최근 수정순으로 조회한다. */
     @Transactional(readOnly = true)
     public BoardListResponse findMyBoards(long userId) {
-        var items = boards.findMyBoards(userId).stream().map(BoardService::toListItem).toList();
+        var summaries = boards.findMyBoards(userId);
+        if (summaries.isEmpty()) return new BoardListResponse(List.of());
+        var cards = boards.findPreviewCards(userId).stream().collect(Collectors.groupingBy(BoardMapper.PreviewCard::boardId,
+                Collectors.mapping(card -> new BoardListResponse.CardPreview(card.cardId(), card.category(),
+                        imageUrl(card.imageId())), Collectors.toList())));
+        var members = boards.findPreviewMembers(userId).stream().collect(Collectors.groupingBy(BoardMapper.PreviewMember::boardId,
+                Collectors.mapping(member -> new BoardListResponse.MemberPreview(member.memberId(), member.nickname(),
+                        member.profileColor()), Collectors.toList())));
+        var items = summaries.stream().map(board -> toListItem(board,
+                cards.getOrDefault(board.boardId(), List.of()), members.getOrDefault(board.boardId(), List.of()))).toList();
         return BoardListResponse.builder().items(items).build();
     }
 
@@ -413,7 +424,8 @@ public class BoardService {
         return time != null && time.getNano() == 0;
     }
 
-    private static BoardListResponse.Item toListItem(BoardMapper.BoardSummary board) {
+    private static BoardListResponse.Item toListItem(BoardMapper.BoardSummary board,
+            List<BoardListResponse.CardPreview> cards, List<BoardListResponse.MemberPreview> members) {
         return BoardListResponse.Item.builder()
                 .boardId(board.boardId())
                 .title(board.title())
@@ -421,6 +433,8 @@ public class BoardService {
                 .endDate(board.endDate())
                 .role(board.role())
                 .memberCount(board.memberCount())
+                .previewCards(cards)
+                .previewMembers(members)
                 .confirmed(board.confirmed())
                 .updatedAt(board.updatedAt())
                 .build();
@@ -435,13 +449,17 @@ public class BoardService {
                 .build();
     }
 
+    private static String imageUrl(String imageId) {
+        return imageId == null ? null : "/api/v1/images/" + imageId;
+    }
+
     private BoardDetailResponse.Card toCardResponse(BoardMapper.Card card) {
         return BoardDetailResponse.Card.builder()
                 .cardId(card.cardId())
                 .authorMemberId(card.authorMemberId())
                 .category(card.category())
                 .nameDesc(card.nameDesc())
-                .imageUrl(card.imageId() == null ? null : "/api/v1/images/" + card.imageId())
+                .imageUrl(imageUrl(card.imageId()))
                 .placeId(card.placeId())
                 .placeName(card.placeName())
                 .placeAddress(card.placeAddress())
