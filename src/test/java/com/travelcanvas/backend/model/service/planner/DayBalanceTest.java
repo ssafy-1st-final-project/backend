@@ -12,8 +12,8 @@ import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.Trip.Window;
 import com.travelcanvas.backend.model.service.planner.VisitRule.DayPin;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Meal;
-import com.travelcanvas.backend.model.service.planner.VisitRule.MealSlot;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Stay;
+import com.travelcanvas.backend.model.service.planner.VisitRule.TimeWindow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +27,7 @@ class DayBalanceTest {
 
     @Test
     void splitsFourNearbyVisitsAcrossBothDaysAndRespectsTheRequestedDate() {
-        var days = plan(10, List.of(new Stay(1, 1, 75), new MealSlot(2, 2, Meal.LUNCH),
+        var days = plan(10, List.of(new Stay(1, 1, 75), new TimeWindow(2, 2, Meal.LUNCH.window()),
                 new DayPin(3, 3, 2))).days();
 
         assertThat(days).hasSize(2).allSatisfy(day -> assertThat(day.stops()).hasSize(2));

@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
+import com.travelcanvas.backend.model.service.planner.VisitRule.Meal;
 
 /** 시스템 메시지와 원문 검증에서 같은 시간대 표를 쓴다. */
 final class TimeWindows {
@@ -16,21 +17,37 @@ final class TimeWindows {
             "(?<!\\d)(?<!\\d:)(?:(?<period>오전|오후|저녁|밤)에?\\s*)?(?<hour>\\d{1,2})"
                     + "(?::(?<digital>\\d{2})(?!\\d)|\\s*시(?!간)(?:\\s*(?:(?<minute>\\d{1,2})\\s*분|(?<half>반)))?)");
     private static final Pattern RANGE_SEPARATOR = Pattern.compile("\\s*(?:[~–-]|부터)\\s*");
+    private static final List<Period> MEAL_PERIODS = List.of(
+            new Period("아침", Meal.BREAKFAST), new Period("점심", Meal.LUNCH));
     private static final List<Period> PERIODS = List.of(
             new Period("오전", Pattern.compile("오전(?:에|\\s*일찍)?"), "09:00", "12:00"),
             new Period("오후", Pattern.compile("오후에?"), "12:00", "17:00"),
-            new Period("저녁", Pattern.compile("저녁에?"), "17:00", "21:00"),
+            new Period("저녁", Pattern.compile("저녁에?"), Meal.DINNER),
             new Period("밤", Pattern.compile("(?<![가-힣])밤(?=에|쯤|늦게|부터|까지|[^가-힣]|$)에?"), "19:00", "23:59"));
 
     private record Period(String label, Pattern cue, String start, String end) {
+        Period(String label, Pattern cue, Meal meal) {
+            this(label, cue, meal.window().start().toString(), meal.window().end().toString());
+        }
+
+        Period(String label, Meal meal) {
+            this(label, null, meal);
+        }
+
+        String description() {
+            return label + " " + start + "~" + end;
+        }
     }
 
     private TimeWindows() {
     }
 
-    static String promptTable() {
-        return PERIODS.stream().map(p -> p.label() + " " + p.start() + "~" + p.end())
-                .collect(Collectors.joining(", "));
+    static String promptTable(boolean legacy) {
+        var standard = PERIODS.stream().map(Period::description).collect(Collectors.joining(", "));
+        if (legacy) {
+            return standard;
+        }
+        return MEAL_PERIODS.stream().map(Period::description).collect(Collectors.joining(", ")) + ", " + standard;
     }
 
     static boolean valid(String start, String end) {
@@ -52,15 +69,26 @@ final class TimeWindows {
     static void collect(Input card, List<TimeExpression> result) {
         String text = card.nameDesc();
         addIntervals(card, result);
+        // 모델이 시간대로 제시한 아침·점심은 표에 적힌 이름과 시각이 인용에 일치하는지 검증한다.
+        for (var period : MEAL_PERIODS) {
+            String label = period.label();
+            for (int at = text.indexOf(label); at >= 0; at = text.indexOf(label, at + label.length())) {
+                addPeriod(card, result, period, at, at + label.length());
+            }
+        }
         for (var period : PERIODS) {
             var cue = period.cue().matcher(text);
             while (cue.find()) {
-                String following = text.substring(cue.end()).stripLeading();
-                if (!POINT.matcher(following).lookingAt()) {
-                    var value = window(card, cue.group(), period.start(), period.end());
-                    result.add(new TimeExpression(cue.start(), cue.start() + period.label().length(), value));
-                }
+                addPeriod(card, result, period, cue.start(), cue.end());
             }
+        }
+    }
+
+    private static void addPeriod(Input card, List<TimeExpression> result, Period period, int start, int end) {
+        String text = card.nameDesc();
+        if (!POINT.matcher(text.substring(end).stripLeading()).lookingAt()) {
+            var value = window(card, text.substring(start, end), period.start(), period.end());
+            result.add(new TimeExpression(start, start + period.label().length(), value));
         }
     }
 

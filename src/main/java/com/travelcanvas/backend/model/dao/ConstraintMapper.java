@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import org.apache.ibatis.annotations.AutomapConstructor;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -33,8 +34,7 @@ public interface ConstraintMapper {
 
     List<Item> conditions(@Param("setId") long setId);
 
-    void updateCondition(@Param("id") long id, @Param("paramsJson") String paramsJson,
-                         @Param("enabled") boolean enabled);
+    void updateCondition(Item item);
 
     void saveInterpretation(@Param("setId") long setId, @Param("traceId") String traceId,
                             @Param("spanId") String spanId);
@@ -63,7 +63,16 @@ public interface ConstraintMapper {
     }
 
     record Item(Long constraintId, long cardId, String type, String paramsJson, String sourceSpan,
-                String origin, boolean enabled) {
+                String origin, boolean enabled, String originalWindowJson) {
+        @AutomapConstructor
+        public Item {
+        }
+
+        public Item(Long constraintId, long cardId, String type, String paramsJson, String sourceSpan,
+                    String origin, boolean enabled) {
+            this(constraintId, cardId, type, paramsJson, sourceSpan, origin, enabled, null);
+        }
+
         public boolean isCategoryDuration() {
             return "DURATION".equals(type) && "CATEGORY_RULE".equals(origin);
         }

@@ -26,8 +26,9 @@ public final class VisitRuleMapper {
             case "TIME_WINDOW" -> new VisitRule.TimeWindow(id, card, new Trip.Window(
                     LocalTime.parse(params.required("start").asString()),
                     LocalTime.parse(params.required("end").asString())));
-            case "MEAL_SLOT" ->
-                    new VisitRule.MealSlot(id, card, VisitRule.Meal.valueOf(params.required("slot").asString()));
+            // 아직 수정하지 않은 기존 묶음도 동일한 방문 시간대로 계산한다.
+            case "MEAL_SLOT" -> new VisitRule.TimeWindow(id, card,
+                    VisitRule.Meal.valueOf(params.required("slot").asString()).window());
             default -> throw new ConstraintException(Reason.VALIDATION);
         };
     }

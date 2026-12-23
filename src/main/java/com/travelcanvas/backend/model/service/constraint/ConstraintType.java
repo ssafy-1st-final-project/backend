@@ -57,7 +57,6 @@ enum ConstraintType {
             return number(edit.params(), "afterCardId") == number(proposal.params(), "afterCardId");
         }
     },
-    MEAL_SLOT(choice("slot", Set.of("BREAKFAST", "LUNCH", "DINNER"))),
     UNSUPPORTED(Map::isEmpty);
 
     private final Predicate<Map<String, Object>> shape;
@@ -89,7 +88,7 @@ enum ConstraintType {
                 yield target != null && target.cardId() != item.cardId() && target.placeName() != null
                         && !target.placeName().isBlank() && item.sourceSpan().contains(target.placeName());
             }
-            case MUST_VISIT, NICE_TO_HAVE, AVOID, WEATHER, MEAL_SLOT, UNSUPPORTED -> true;
+            case MUST_VISIT, NICE_TO_HAVE, AVOID, WEATHER, UNSUPPORTED -> true;
         };
     }
 

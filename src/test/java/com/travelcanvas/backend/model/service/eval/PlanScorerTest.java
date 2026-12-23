@@ -125,7 +125,7 @@ class PlanScorerTest {
         var input = new PlanningInput(trip, List.of(new VisitRule.DayPin(1, 1, 2),
                 new VisitRule.TimeWindow(2, 1, new Window(LocalTime.of(10, 0), LocalTime.NOON)),
                 new VisitRule.WeatherRequirement(3, 1, Weather.RAIN), new VisitRule.Order(4, 2, 1),
-                new VisitRule.Stay(5, 2, 120), new VisitRule.MealSlot(6, 2, VisitRule.Meal.DINNER)),
+                new VisitRule.Stay(5, 2, 120), new VisitRule.TimeWindow(6, 2, VisitRule.Meal.DINNER.window())),
                 Map.of(date, Weather.CLEAR));
         var first = new Stop(1, LocalTime.of(9, 0), LocalTime.of(10, 0), 0);
         var second = new Stop(2, LocalTime.of(10, 0), LocalTime.of(11, 0), 0);
@@ -137,7 +137,7 @@ class PlanScorerTest {
         assertThat(grade.feasible()).isFalse();
         assertThat(grade.findings()).extracting(Finding::violation).containsExactlyInAnyOrder(
                 Violation.DAY_PIN, Violation.TIME_WINDOW, Violation.WEATHER,
-                Violation.DURATION, Violation.MEAL_SLOT, Violation.ORDER);
+                Violation.DURATION, Violation.TIME_WINDOW, Violation.ORDER);
     }
 
     @Test

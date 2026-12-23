@@ -47,8 +47,8 @@ class ConditionSatisfactionTest {
     @Test
     void checksEachRuleAtInclusiveWindowBoundariesAndRequiresKnownWeather() {
         assertThat(count(new VisitRule.DayPin(1, 2, 2), new VisitRule.Stay(2, 2, 180),
-                new VisitRule.MealSlot(3, 2, VisitRule.Meal.LUNCH), new VisitRule.TimeWindow(4, 2, lunch),
-                new VisitRule.WeatherRequirement(5, 2, Weather.CLEAR))).isEqualTo(5);
+                new VisitRule.TimeWindow(3, 2, lunch),
+                new VisitRule.WeatherRequirement(4, 2, Weather.CLEAR))).isEqualTo(4);
         var shorter = new Trip.Window(lunch.start(), lunch.end().minusMinutes(1));
         assertThat(count(new VisitRule.DayPin(1, 2, 1), new VisitRule.Stay(2, 2, 179),
                 new VisitRule.TimeWindow(3, 2, shorter), new VisitRule.WeatherRequirement(4, 1, Weather.CLEAR)))

@@ -51,13 +51,46 @@ class ConstraintValidatorTest {
     }
 
     @Test
-    void checksTheQuoteWithoutReinterpretingPreferencesWeatherOrMeals() {
+    void checksTheQuoteForPreferencesAndWeatherAndRequiresMatchingTimeValuesForMeals() {
         var input = List.of(new Input(1, "관광지", "비 오면 꼭 안 가도 돼. 점심은 여기", null));
         var visit = new Condition("MUST_VISIT", 1, Map.of(), "꼭");
         var weather = new Condition("WEATHER", 1, Map.of("weather", "CLEAR"), "비 오면");
         var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "DINNER"), "점심은");
         var invented = new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH"), "점심 식사");
-        assertThat(validate(List.of(visit, weather, meal, invented), input)).containsExactly(visit, weather, meal);
+        var evening = new Condition("TIME_WINDOW", 1, Map.of("start", "17:00", "end", "21:00"), "점심은");
+        assertThat(validate(List.of(visit, weather, meal, invented, evening), input)).containsExactly(visit, weather);
+    }
+
+    @Test
+    void deduplicatesMealsAndExplicitWindowsInEitherOrderOnlyOnTheSameCard() {
+        var input = List.of(new Input(1, "음식·카페", "저녁에 먹자", null),
+                new Input(2, "음식·카페", "저녁 식사", null));
+        var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "DINNER"), "저녁에 먹자");
+        var explicit = new Condition("TIME_WINDOW", 1, Map.of("start", "17:00", "end", "21:00"), "저녁에");
+        var other = new Condition("MEAL_SLOT", 2, meal.params(), "저녁 식사");
+        assertThat(validate(List.of(meal, explicit, other), input))
+                .containsExactly(meal.normalized(), other.normalized());
+        assertThat(validate(List.of(explicit, meal), input)).containsExactly(explicit);
+        assertThat(explicit.normalized()).isSameAs(explicit);
+    }
+
+    @Test
+    void requiresTheOriginalEvidenceAndExactSlotShapeBeforeNormalizing() {
+        var input = List.of(new Input(1, "음식·카페", "점심 먹자", null));
+        var lunch = new Condition("TIME_WINDOW", 1, Map.of("start", "11:00", "end", "14:00"), "점심");
+        var ungrounded = new Condition("TIME_WINDOW", 1, lunch.params(), "먹자");
+        var meal = new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH"), "점심");
+        var rows = Map.of("constraints", List.of(ungrounded, lunch, meal));
+        var result = validator.inspect(json.writeValueAsString(rows), input, 2, null);
+        assertThat(result.rejectedEvidence()).isOne();
+        assertThat(result.conditions()).containsExactly(lunch);
+        for (var invalid : List.of(new Condition("MEAL_SLOT", 1, null, "점심"),
+                new Condition("MEAL_SLOT", 1, Map.of("slot", "LUNCH", "start", "11:00"), "점심"),
+                new Condition("MEAL_SLOT", 1, Map.of("slot", "UNKNOWN"), "점심"),
+                new Condition("MEAL_SLOT", 1, Map.of("slot", 1), "점심"))) {
+            assertThatThrownBy(invalid::normalized).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("INVALID_PARAMS");
+        }
     }
 
     @Test

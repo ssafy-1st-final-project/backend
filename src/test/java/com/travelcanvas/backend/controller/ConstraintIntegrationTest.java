@@ -69,6 +69,9 @@ class ConstraintIntegrationTest {
     private static final String EVENING = """
             {"cardId":841,"type":"TIME_WINDOW","params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에"}
             """;
+    private static final String MEAL = """
+            {"cardId":841,"type":"MEAL_SLOT","params":{"slot":"%s"},"sourceSpan":"%s"}
+            """;
     private static final String TWO_HOURS = """
             {"cardId":842,"type":"DURATION","params":{"minutes":120},"sourceSpan":"2시간"}
             """;
@@ -556,12 +559,75 @@ class ConstraintIntegrationTest {
         submit(member, patch(EDIT, id).content("""
                 {"enabled":false,"params":{"start":"18:00","end":"20:00"}}
                 """)).andExpect(status().isOk());
+        // 최초 시간대가 저장되지 않던 시절의 USER 행도 원래 인용에서 같은 시간대를 찾는다.
+        jdbc.update("UPDATE constraint_item SET original_window_json = NULL WHERE constraint_id = ?", id);
 
         submit(member, post(INTERPRET, setId)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].origin", contains("USER")))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(false)))
                 .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("18:00")));
         assertThat(constraintId(setId, "TIME_WINDOW")).isEqualTo(id);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"아침,BREAKFAST,07:00,10:00", "점심,LUNCH,11:00,14:00"})
+    void keepsEditedMealHoursAndAnIndependentEveningAfterReanalysis(
+            String quote, String slot, String start, String end) throws Exception {
+        jdbc.update("UPDATE card SET name_desc = ? WHERE card_id = 841", quote + " 식사. 저녁에 방문");
+        respond(MEAL.formatted(slot, quote));
+        long set = select();
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'MEAL_SLOT')]").isEmpty())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains(start)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.end", contains(end)));
+        long id = constraintId(set, "TIME_WINDOW");
+        submit(member, patch(EDIT, id).content("""
+                {"params":{"start":"12:00","end":"13:00"}}
+                """)).andExpect(status().isOk());
+        submit(member, patch(EDIT, id).content("{\"enabled\":false}")).andExpect(status().isOk());
+
+        respond(MEAL.formatted(slot, quote + " 식사"), EVENING);
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start",
+                        contains("12:00", "17:00")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(false, true)));
+        doReturn(answer("{}")).when(model).call(anyString(), anyString());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("RULE_ONLY"))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].sourceSpan", contains(quote)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("12:00")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(false)));
+        assertThat(constraintId(set, "TIME_WINDOW")).isEqualTo(id);
+    }
+
+    @Test
+    void readsADisabledLegacyMealAsAWindowAndConvertsItOnlyWhenEdited() throws Exception {
+        jdbc.update("UPDATE card SET name_desc = '점심 식사' WHERE card_id = 841");
+        respond(MEAL.formatted("LUNCH", "점심 식사"));
+        long set = select();
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated());
+        long id = constraintId(set, "TIME_WINDOW");
+        jdbc.update("""
+                UPDATE constraint_item SET type = 'MEAL_SLOT', params_json = '{"slot":"LUNCH"}' FORMAT JSON,
+                    origin = 'USER', enabled = FALSE, original_window_json = NULL WHERE constraint_id = ?
+                """, id);
+
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'MEAL_SLOT')]").isEmpty())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(false)))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("11:00")));
+        assertThat(constraintId(set, "MEAL_SLOT")).isEqualTo(id);
+        submit(member, patch(EDIT, id).content("""
+                {"params":{"start":"12:15","end":"13:15"}}
+                """)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("TIME_WINDOW"))
+                .andExpect(jsonPath("$.enabled").value(false));
+        assertThat(constraintId(set, "TIME_WINDOW")).isEqualTo(id);
+        submit(member, patch(EDIT, id).content("{\"enabled\":true}")).andExpect(status().isOk());
+        submit(member, post(INTERPRET, set)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].params.start", contains("12:15")))
+                .andExpect(jsonPath("$.constraints[?(@.type == 'TIME_WINDOW')].enabled", contains(true)));
+        assertThat(constraintId(set, "TIME_WINDOW")).isEqualTo(id);
     }
 
     @Test

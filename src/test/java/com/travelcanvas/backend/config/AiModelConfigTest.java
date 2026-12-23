@@ -32,10 +32,16 @@ class AiModelConfigTest {
                 .withProperty("AI_PAID_CALLS_ENABLED", "true")
                 .withProperty("GMS_API_KEY", "gms-only").withProperty("OPENAI_API_KEY", "direct-only");
         var routes = new ArrayList<List<?>>();
-        try (var clients = mockConstruction(StructuredChatClient.class,
-                (client, args) -> routes.add(args.arguments().subList(0, 3)));
+        var schemas = new ArrayList<String>();
+        try (var clients = mockConstruction(StructuredChatClient.class, (client, args) -> {
+                 routes.add(args.arguments().subList(0, 3));
+                 schemas.add((String) args.arguments().get(3));
+             });
              var context = context(env)) {
-            assertThat(clients.constructed()).hasSize(2);
+            // 카드 정리와 두 세대의 조건 해석 클라이언트는 모두 같은 제공자로만 연결한다.
+            var prompts = context.getBean(ConstraintPrompt.class);
+            assertThat(clients.constructed()).hasSize(3);
+            assertThat(schemas).doesNotHaveDuplicates().contains(prompts.getSchema(), prompts.getLegacySchema());
             assertThat(routes).containsOnly(List.of(key, host, AiProvider.valueOf(provider)));
             assertThat(AiProvider.valueOf(provider).getModel()).isEqualTo(model);
         }

@@ -109,8 +109,10 @@ public class ConstraintValidator {
             // 응답의 임의 문자열은 속성 이름에도 쓰지 않는다.
             for (var type : ConstraintType.values()) {
                 String key = type.name().toLowerCase(Locale.ROOT);
-                step.count("proposed_" + key, proposals.valueStream()
-                        .filter(row -> type.name().equals(row.path("type").asString(""))).count());
+                step.count("proposed_" + key, proposals.valueStream().filter(row -> {
+                    String raw = row.path("type").asString("");
+                    return type.name().equals(raw) || type == ConstraintType.TIME_WINDOW && "MEAL_SLOT".equals(raw);
+                }).count());
                 step.count("accepted_" + key, invalid ? 0 : accepted.stream()
                         .filter(item -> type.name().equals(item.type())).count());
             }
@@ -146,7 +148,13 @@ public class ConstraintValidator {
                 || !row.path("sourceSpan").isString() || !row.path("params").isObject()) {
             throw new IllegalArgumentException("INVALID_SCHEMA");
         }
-        return json.treeToValue(row, Condition.class);
+        // 이전 형식도 슬롯 값을 확인한 후 동일한 시간대와 원문 인용 검증을 거친다.
+        var condition = json.treeToValue(row, Condition.class);
+        try {
+            return condition.normalized();
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("INVALID_SCHEMA");
+        }
     }
 
     private ConstraintType requireType(String name, String error) {
@@ -162,12 +170,13 @@ public class ConstraintValidator {
 
     /** 모델 응답과 사용자 수정에 남은 근거가 현재 후보의 원문과 일치하는지 확인한다. */
     boolean hasEvidence(ConstraintType type, Condition condition, Map<Long, Input> cards, boolean userEdit) {
+        return hasQuote(condition, cards) && type.hasEvidence(condition, cards, userEdit);
+    }
+
+    boolean hasQuote(Condition condition, Map<Long, Input> cards) {
         var card = cards.get(condition.cardId());
         String span = condition.sourceSpan();
-        if (card == null || card.nameDesc() == null || span == null || span.isBlank()
-                || span.codePointCount(0, span.length()) > 100 || !card.nameDesc().contains(span)) {
-            return false;
-        }
-        return type.hasEvidence(condition, cards, userEdit);
+        return card != null && card.nameDesc() != null && span != null && !span.isBlank()
+                && span.codePointCount(0, span.length()) <= 100 && card.nameDesc().contains(span);
     }
 }

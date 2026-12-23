@@ -21,7 +21,8 @@ record PlanConditions(String scenario, String inputHash, String traceId, String 
                       String promptName, Integer promptVersion, String promptSource) {
     record Rule(String type, long cardId, Map<String, Object> params) {
         static Rule from(Condition item) {
-            return new Rule(item.type(), item.cardId(), item.params());
+            var normalized = item.normalized();
+            return new Rule(normalized.type(), normalized.cardId(), normalized.params());
         }
     }
 
@@ -35,6 +36,14 @@ record PlanConditions(String scenario, String inputHash, String traceId, String 
 
     boolean exceedsEvidenceLimit() {
         return rejectedEvidence * 20L > proposed;
+    }
+
+    /** 과거 해석 파일은 원본 해시를 확인한 뒤 현재의 시간대 기준으로 한 번만 센다. */
+    PlanConditions normalized() {
+        var rules = conditions.stream().map(rule -> Rule.from(
+                new Condition(rule.type(), rule.cardId(), rule.params(), null))).distinct().toList();
+        return new PlanConditions(scenario, inputHash, traceId, model, promptHash, proposed, rejectedEvidence,
+                rules, promptName, promptVersion, promptSource);
     }
 
     /** 저장본도 현재의 참조·자료형·일차 범위를 재검사한다. */

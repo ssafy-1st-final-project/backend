@@ -104,7 +104,7 @@ class DevDatasetTest {
                 accepted = validator.validate(json.writeValueAsString(Map.of("constraints", List.of(last))),
                         inputs, days);
             }
-            assertThat(accepted).as(id).containsExactly(condition);
+            assertThat(accepted).as(id).containsExactly(condition.normalized());
         }
     }
 

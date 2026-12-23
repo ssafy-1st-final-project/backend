@@ -108,7 +108,7 @@ class PlanGateway {
         if (!scenario.id().equals(result.scenario()) || !inputHash(scenario).equals(result.inputHash())) {
             throw new IllegalArgumentException("저장된 해석과 고정 입력이 일치하지 않습니다.");
         }
-        return result;
+        return result.normalized();
     }
 
     /** 예전 실행도 재생할 수 있도록 원래 여행 입력 해시의 필드와 순서를 유지한다. */

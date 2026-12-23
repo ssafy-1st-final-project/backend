@@ -18,6 +18,8 @@ class TimeWindowsTest {
 
     @ParameterizedTest
     @CsvSource({
+            "아침식사로, 07:00, 10:00",
+            "점심으로, 11:00, 14:00",
             "오전 일찍, 09:00, 12:00",
             "오후에, 12:00, 17:00",
             "저녁에, 17:00, 21:00",
@@ -42,7 +44,9 @@ class TimeWindowsTest {
     @Test
     void rendersTheTimeTableInTheSystemMessage() throws Exception {
         var prompt = new ConstraintPrompt();
-        assertThat(prompt.system).contains("저녁 17:00~21:00", "밤 19:00~23:59").doesNotContain("{{");
+        assertThat(prompt.system).contains("아침 07:00~10:00", "점심 11:00~14:00", "저녁 17:00~21:00",
+                "밤 19:00~23:59").doesNotContain("{{", "MEAL_SLOT");
+        assertThat(prompt.schema).contains("TIME_WINDOW").doesNotContain("MEAL_SLOT", "\"slot\"");
     }
 
     @Test
@@ -53,6 +57,17 @@ class TimeWindowsTest {
         var cards = List.of(new Input(1, "관광지", span, null));
         assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), cards, 2))
                 .containsExactly(expected);
+    }
+
+    @Test
+    void aMealLabelCannotReplaceSpecificHoursOrCreateAWindowWithoutEvidence() {
+        var text = "점심 11:30~12:30 국수";
+        var cards = List.of(new Input(1, "음식·카페", text, null));
+        var exact = window("11:30~12:30", "11:30", "12:30");
+        var rows = List.of(exact, window("점심", "11:00", "14:00"), window("국수", "11:00", "14:00"));
+        assertThat(validator.validate(json.writeValueAsString(Map.of("constraints", rows)), cards, 2))
+                .containsExactly(exact);
+        assertThat(validator.validate("{\"constraints\":[]}", cards, 2)).isEmpty();
     }
 
     @Test

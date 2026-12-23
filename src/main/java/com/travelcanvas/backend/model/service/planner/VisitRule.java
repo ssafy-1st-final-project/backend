@@ -33,11 +33,7 @@ public sealed interface VisitRule {
     record Order(long constraintId, long cardId, long afterCardId) implements VisitRule {
     }
 
-    sealed interface Timed extends VisitRule {
-        Window window();
-    }
-
-    record TimeWindow(long constraintId, long cardId, Window window) implements Timed {
+    record TimeWindow(long constraintId, long cardId, Window window) implements VisitRule {
     }
 
     enum Meal {
@@ -48,12 +44,9 @@ public sealed interface VisitRule {
         Meal(int startHour, int endHour) {
             window = new Window(LocalTime.of(startHour, 0), LocalTime.of(endHour, 0));
         }
-    }
 
-    record MealSlot(long constraintId, long cardId, Meal meal) implements Timed {
-        @Override
         public Window window() {
-            return meal.window;
+            return window;
         }
     }
 }

@@ -51,6 +51,21 @@ public class ConstraintService {
         }
     }
 
+    private record SavedEdit(Condition value, Map<String, Object> originalWindow) {
+        boolean replaces(Condition proposal, Input card, int tripDays) {
+            if (!value.sameSubject(proposal)) {
+                return false;
+            }
+            if (value.sourceSpan() == null) {
+                return true;
+            }
+            if (originalWindow != null) {
+                return originalWindow.equals(proposal.params()) || value.params().equals(proposal.params());
+            }
+            return ConstraintType.valueOf(value.type()).sameProposal(value, proposal, card, tripDays);
+        }
+    }
+
     /** 보드 잠금 안에서 검증한 카드 값을 그대로 저장한다. 이후 원본 변경은 이 묶음에 반영하지 않는다. */
     @Transactional
     public CandidateSetResponse create(long boardId, long userId, CreateCandidateSetRequest request) {
@@ -121,31 +136,36 @@ public class ConstraintService {
         var retired = new ArrayList<Long>();
         var proposals = new ArrayList<>(generated);
         // 예전 중복 수정은 끈 조건을 우선하고, 상태가 같으면 가장 작은 ID를 유지한다.
-        record DurationKey(long cardId, long minutes) {
+        record ValueKey(long cardId, String type, Map<String, Object> params) {
         }
-        var durations = new HashSet<DurationKey>();
+        var seen = new HashSet<ValueKey>();
         var edits = mapper.conditions(setId).stream()
                 .sorted(Comparator.comparing(Item::enabled).thenComparing(Item::constraintId)).toList();
         for (var row : edits) {
-            var edit = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS),
-                    row.sourceSpan());
-            if (!canKeep(edit, row.enabled(), cards, before, generated)) {
+            SavedEdit saved;
+            try {
+                saved = readEdit(row);
+            } catch (IllegalArgumentException invalid) {
                 retired.add(row.constraintId());
                 continue;
             }
+            if (!canKeep(saved, row.enabled(), cards, before, generated)) {
+                retired.add(row.constraintId());
+                continue;
+            }
+            var edit = saved.value();
             var type = ConstraintType.valueOf(edit.type());
+            if ((type == ConstraintType.DURATION || type == ConstraintType.TIME_WINDOW)
+                    && !seen.add(new ValueKey(edit.cardId(), edit.type(), edit.params()))) {
+                retired.add(row.constraintId());
+                continue;
+            }
             if (type == ConstraintType.DURATION) {
-                var key = new DurationKey(edit.cardId(), ConstraintType.number(edit.params(), "minutes"));
-                if (!durations.add(key)) {
-                    retired.add(row.constraintId());
-                    continue;
-                }
                 // 체류시간을 직접 수정하거나 끈 후보에는 새 자동 체류시간을 적용하지 않는다.
                 proposals.removeIf(edit::sameSubject);
                 continue;
             }
-            proposals.removeIf(p -> edit.sameSubject(p) && (edit.sourceSpan() == null
-                    || type.sameProposal(edit, p, cards.get(edit.cardId()), before.tripDays())));
+            proposals.removeIf(p -> saved.replaces(p, cards.get(edit.cardId()), before.tripDays()));
         }
         if (!retired.isEmpty()) {
             mapper.retireEdits(setId, retired);
@@ -156,10 +176,14 @@ public class ConstraintService {
     }
 
     /** 설명이나 날짜 범위가 바뀌었다면 새 입력에 여전히 적용할 수 있는 수정만 사용한다. */
-    private boolean canKeep(Condition edit, boolean enabled, Map<Long, Input> cards, Snapshot before,
+    private boolean canKeep(SavedEdit saved, boolean enabled, Map<Long, Input> cards, Snapshot before,
                             List<Condition> generated) {
+        var edit = saved.value();
         try {
             validator.validateParams(edit.type(), edit.params(), before.tripDays());
+            if (saved.originalWindow() != null) {
+                validator.validateParams("TIME_WINDOW", saved.originalWindow(), before.tripDays());
+            }
         } catch (IllegalArgumentException invalid) {
             return false;
         }
@@ -170,14 +194,16 @@ public class ConstraintService {
             return card != null && (type == ConstraintType.MUST_VISIT || type == ConstraintType.TIME_WINDOW
                     || type == ConstraintType.DAY_PIN || (type == ConstraintType.DURATION && enabled));
         }
-        if (!validator.hasEvidence(type, edit, cards, true)) {
+        // 식사 표현은 시각 숫자가 없어도 최초 검증한 시간대와 같은 후보의 인용으로 수정 이력을 식별한다.
+        boolean grounded = type == ConstraintType.TIME_WINDOW && saved.originalWindow() != null
+                ? validator.hasQuote(edit, cards) : validator.hasEvidence(type, edit, cards, true);
+        if (!grounded) {
             return false;
         }
         // 입력이 바뀌고 기존 날짜·시간대가 선택지에 포함되면 이전 수정을 자동 적용하지 않는다.
         if ((type == ConstraintType.TIME_WINDOW || type == ConstraintType.DAY_PIN)
                 && !before.selection().hasCurrentConditions()
-                && generated.stream().filter(edit::sameSubject)
-                        .noneMatch(p -> type.sameProposal(edit, p, card, before.tripDays()))) {
+                && generated.stream().noneMatch(p -> saved.replaces(p, card, before.tripDays()))) {
             return generated.stream().noneMatch(p -> p.cardId() == edit.cardId() && "UNSUPPORTED".equals(p.type())
                     && p.sourceSpan().contains(edit.sourceSpan()) && TimeExpression.hasMultipleValues(card, edit, p));
         }
@@ -196,13 +222,14 @@ public class ConstraintService {
             var item = mapper.conditions(setId).stream().filter(row -> row.constraintId() == id)
                     .findFirst().orElseThrow(() -> new ConstraintException(Reason.NOT_FOUND));
             var changed = edit(item, request, current.tripDays());
-            mapper.updateCondition(id, changed.paramsJson(), changed.enabled());
+            mapper.updateCondition(changed);
             mapper.advanceAfterEdit(setId);
             return toResponse(changed);
         });
     }
 
-    private Item edit(Item item, UpdateConstraintRequest request, int tripDays) {
+    private Item edit(Item stored, UpdateConstraintRequest request, int tripDays) {
+        var item = normalized(stored);
         var enabled = request.enabled();
         var params = request.params();
         if ("UNSUPPORTED".equals(item.type()) || (enabled == null && params == null)
@@ -226,8 +253,11 @@ public class ConstraintService {
         }
         boolean active = enabled == null
                 ? item.enabled() || (params != null && "DURATION".equals(item.type())) : enabled.asBoolean();
+        // 기존 USER 시간대의 수정값을 최초 모델 제안으로 오인하지 않는다.
+        String original = "TIME_WINDOW".equals(item.type()) && "LLM".equals(item.origin())
+                ? item.paramsJson() : item.originalWindowJson();
         return new Item(item.constraintId(), item.cardId(), item.type(), values, item.sourceSpan(),
-                "USER", active);
+                "USER", active, original);
     }
 
     /** 모델이 제안하지 않은 후보도 보드 잠금 안에서 필수 방문으로 저장한다. */
@@ -245,7 +275,8 @@ public class ConstraintService {
                 mapper.insertConditions(setId, List.of(new Item(null, cardId, "MUST_VISIT", "{}", null,
                         "USER", enabled)));
             } else {
-                existing.forEach(item -> mapper.updateCondition(item.constraintId(), item.paramsJson(), enabled));
+                existing.forEach(item -> mapper.updateCondition(new Item(item.constraintId(), item.cardId(),
+                        item.type(), item.paramsJson(), item.sourceSpan(), "USER", enabled)));
             }
             mapper.advanceAfterEdit(setId);
             return toResponse(conditionsFor(setId, cardId, "MUST_VISIT").getFirst());
@@ -273,7 +304,7 @@ public class ConstraintService {
                 mapper.insertConditions(setId, List.of(changed));
                 changed = conditionsFor(setId, cardId, type).getFirst();
             } else {
-                mapper.updateCondition(changed.constraintId(), changed.paramsJson(), changed.enabled());
+                mapper.updateCondition(changed);
             }
             mapper.advanceAfterEdit(setId);
             return toResponse(changed);
@@ -292,8 +323,8 @@ public class ConstraintService {
     }
 
     private List<Item> conditionsFor(long setId, long cardId, String type) {
-        return mapper.conditions(setId).stream()
-                .filter(item -> item.cardId() == cardId && type.equals(item.type())).toList();
+        return mapper.conditions(setId).stream().filter(item -> item.cardId() == cardId)
+                .map(this::normalized).filter(item -> type.equals(item.type())).toList();
     }
 
     private Snapshot snapshot(long boardId, long setId, long userId) {
@@ -333,7 +364,34 @@ public class ConstraintService {
                 !"UNSUPPORTED".equals(condition.type()));
     }
 
-    private ConstraintResponse toResponse(Item item) {
+    /** 과거 식사 조건은 시각 수정이 불가능했으므로 저장된 슬롯이 곧 원래 시간대다. */
+    private SavedEdit readEdit(Item row) {
+        var raw = new Condition(row.type(), row.cardId(), json.readValue(row.paramsJson(), PARAMS), row.sourceSpan());
+        var value = raw.normalized();
+        if ("MEAL_SLOT".equals(row.type())) {
+            return new SavedEdit(value, value.params());
+        }
+        return new SavedEdit(value, row.originalWindowJson() == null ? null
+                : json.readValue(row.originalWindowJson(), PARAMS));
+    }
+
+    /** 과거 식사 조건은 읽을 때만 변환하고 사용자가 저장할 때 같은 ID의 유형과 값을 함께 바꾼다. */
+    private Item normalized(Item item) {
+        if (!"MEAL_SLOT".equals(item.type())) {
+            return item;
+        }
+        try {
+            var window = readEdit(item).value();
+            String params = json.writeValueAsString(window.params());
+            return new Item(item.constraintId(), item.cardId(), window.type(), params, item.sourceSpan(),
+                    item.origin(), item.enabled(), params);
+        } catch (IllegalArgumentException invalid) {
+            throw new ConstraintException(Reason.VALIDATION);
+        }
+    }
+
+    private ConstraintResponse toResponse(Item stored) {
+        var item = normalized(stored);
         return ConstraintResponse.builder().constraintId(item.constraintId()).cardId(item.cardId())
                 .type(item.type()).params(json.readValue(item.paramsJson(), PARAMS)).sourceSpan(item.sourceSpan())
                 .origin(item.origin()).enabled(item.enabled()).build();

@@ -26,8 +26,7 @@ record BenchmarkVersion(String gitCommit, String methodHash, String standardsHas
         }
         return new BenchmarkVersion(commit, hash(SERVICE + "benchmark/plan/*.class", SERVICE + "benchmark/Dev*.class"),
                 hash("eval/standards/itinerary-conditions.json"),
-                hash(SERVICE + "ai/*.class", SERVICE + "constraint/ConstraintModel*.class",
-                        "prompts/interpret-schema.json"),
+                hash(SERVICE + "ai/*.class", SERVICE + "constraint/ConstraintModel*.class"),
                 hash(SERVICE + "constraint/*.class", SERVICE + "itinerary/VisitRuleMapper*.class"),
                 hash(SERVICE + "planner/**/*.class",
                         "META-INF/maven/ai.timefold.solver/timefold-solver-core/pom.properties"),

@@ -17,7 +17,7 @@ import com.travelcanvas.backend.model.service.planner.VisitRule.Order;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Preference;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Priority;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Stay;
-import com.travelcanvas.backend.model.service.planner.VisitRule.Timed;
+import com.travelcanvas.backend.model.service.planner.VisitRule.TimeWindow;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Weather;
 import com.travelcanvas.backend.model.service.planner.VisitRule.WeatherRequirement;
 import lombok.AccessLevel;
@@ -144,7 +144,7 @@ public final class VisitRules {
         return new Visit(duration, Map.copyOf(slots), required, weight, excluded);
     }
 
-    record Timing(DayPin pin, Stay stay, Timed lower, Timed upper) {
+    record Timing(DayPin pin, Stay stay, TimeWindow lower, TimeWindow upper) {
         int start() {
             return lower == null ? 0 : lower.window().startMinute();
         }
@@ -160,10 +160,10 @@ public final class VisitRules {
         var stay = unique(items, Stay.class, Stay::minutes);
         int start = 0;
         int end = 1440;
-        Timed latest = null;
-        Timed earliest = null;
+        TimeWindow latest = null;
+        TimeWindow earliest = null;
         for (var item : items) {
-            if (item instanceof Timed rule) {
+            if (item instanceof TimeWindow rule) {
                 var window = rule.window();
                 if (stay != null && window.startMinute() + stay.minutes() > window.endMinute()) {
                     throw new PlanConflictException(List.of(rule.constraintId(), stay.constraintId()));

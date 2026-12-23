@@ -20,7 +20,6 @@ import com.travelcanvas.backend.model.service.planner.Trip.Candidate;
 import com.travelcanvas.backend.model.service.planner.Trip.Window;
 import com.travelcanvas.backend.model.service.planner.VisitRule.DayPin;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Meal;
-import com.travelcanvas.backend.model.service.planner.VisitRule.MealSlot;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Order;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Preference;
 import com.travelcanvas.backend.model.service.planner.VisitRule.Priority;
@@ -67,7 +66,7 @@ class ItineraryPlannerTest {
     @CsvSource({"BREAKFAST,07:00", "LUNCH,11:00", "DINNER,17:00"})
     void mealSlotHoldsTheWholeVisitOnTheRequestedDay(String meal, String expected) {
         var trip = trip(1, 2, "06:00", "22:00");
-        List<VisitRule> rules = List.of(new DayPin(1, 1, 2), new MealSlot(2, 1, Meal.valueOf(meal)),
+        List<VisitRule> rules = List.of(new DayPin(1, 1, 2), new TimeWindow(2, 1, Meal.valueOf(meal).window()),
                 new Stay(3, 1, 120), new WeatherRequirement(4, 1, Weather.RAIN));
         var result = checked(trip, rules, Map.of(DATE, Weather.CLEAR, DATE.plusDays(1), Weather.RAIN));
         var start = LocalTime.parse(expected);
@@ -237,8 +236,8 @@ class ItineraryPlannerTest {
 
     @Test
     void checksMealWindowsAcrossAnOrderChainAndOnlyCountsExplicitDurations() {
-        conflict(trip(3, 1, "07:00", "21:00"), List.of(new MealSlot(1, 1, Meal.DINNER),
-                new MealSlot(2, 3, Meal.LUNCH), new Order(3, 1, 2), new Order(4, 2, 3)), 1L, 2L, 3L, 4L);
+        conflict(trip(3, 1, "07:00", "21:00"), List.of(new TimeWindow(1, 1, Meal.DINNER.window()),
+                new TimeWindow(2, 3, Meal.LUNCH.window()), new Order(3, 1, 2), new Order(4, 2, 3)), 1L, 2L, 3L, 4L);
         var trip = trip(2, 1, "09:00", "12:00");
         List<VisitRule> overlapping = List.of(hours(1, 1, "10:00", "11:00"),
                 hours(2, 2, "09:30", "10:30"), new Order(3, 1, 2));
@@ -271,7 +270,7 @@ class ItineraryPlannerTest {
     void reportsOnlyContradictingRuleIds() {
         var trip = trip(3, 2, "09:00", "20:00");
         var duration = new Stay(5, 1, 90);
-        var lunch = new MealSlot(6, 1, Meal.LUNCH);
+        var lunch = new TimeWindow(6, 1, Meal.LUNCH.window());
         var smaller = hours(7, 1, "13:00", "14:00");
         conflict(trip, List.of(duration, smaller), 5L, 7L);
         conflict(trip, List.of(lunch, hours(7, 1, "13:00", "15:00"), new Stay(5, 1, 150)), 5L, 7L);

@@ -122,6 +122,20 @@ class ConstraintPromptsTest {
     }
 
     @Test
+    void keepsTheOriginalTableAndSchemaForExistingMealSlotPrompts() throws Exception {
+        var template = new ClassPathResource("prompts/interpret-v1.txt").getContentAsString(StandardCharsets.UTF_8);
+        try (var prompts = prompts(Duration.ZERO)) {
+            respond(1, "production", template);
+            var previous = prompts.production();
+            assertThat(previous.system()).contains("MEAL_SLOT").doesNotContain("점심 11:00~14:00");
+            assertThat(previous.schema()).contains("MEAL_SLOT");
+            assertThat(previous.hash()).isEqualTo(builtin.hash(previous.system()));
+            assertThat(previous.append("재시도").schema()).isEqualTo(previous.schema());
+            assertThat(prompts.builtin().schema()).doesNotContain("MEAL_SLOT");
+        }
+    }
+
+    @Test
     void cacheNeverSubstitutesForTheSelectedVersion() {
         try (var prompts = prompts(Duration.ofMinutes(1))) {
             respond(1, "production", "기준 {{TIME_WINDOWS}}");

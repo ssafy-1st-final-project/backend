@@ -27,6 +27,7 @@ public final class ConstraintPrompts implements AutoCloseable {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final Snapshot builtin;
+    private final String legacySchema;
     private final long ttlNanos;
     private final Duration timeout;
     private final String endpoint;
@@ -46,6 +47,7 @@ public final class ConstraintPrompts implements AutoCloseable {
             throw new IllegalArgumentException("조건 해석 프롬프트 이름과 갱신·대기 시간을 확인하세요.");
         }
         builtin = new Snapshot(name, null, "BUILTIN", prompt.hash(prompt.system), prompt.system, prompt.schema);
+        legacySchema = prompt.legacySchema;
         this.ttlNanos = ttl.toNanos();
         this.timeout = timeout;
         var path = base + "/api/public/v2/prompts";
@@ -183,8 +185,9 @@ public final class ConstraintPrompts implements AutoCloseable {
             throw new IllegalArgumentException("조건 해석 프롬프트의 이름·유형·버전이 일치하지 않습니다.");
         }
         String system = ConstraintPrompt.compile(text.asString());
-        String hash = ConstraintPrompt.hash(system, builtin.schema());
-        return new Snapshot(builtin.name(), number.asInt(), "LANGFUSE", hash, system, builtin.schema());
+        String schema = ConstraintPrompt.legacy(system) ? legacySchema : builtin.schema();
+        String hash = ConstraintPrompt.hash(system, schema);
+        return new Snapshot(builtin.name(), number.asInt(), "LANGFUSE", hash, system, schema);
     }
 
     @Override
