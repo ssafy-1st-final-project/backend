@@ -136,7 +136,7 @@ class BenchmarkControllerIntegrationTest {
     @Test
     void rejectsAChosenModelOutsideTheProviderOrOnFreeRuns() throws Exception {
         for (var choices : List.of(
-                "\"mode\":\"LIVE\",\"promptVersion\":1,\"model\":\"gpt-4o-mini\",\"estimatedCost\":0.034",
+                "\"mode\":\"LIVE\",\"promptVersion\":1,\"model\":\"gpt-6.1-sol\",\"estimatedCost\":0.034",
                 "\"mode\":\"FIXED\",\"model\":\"gpt-6.2-sol\",\"estimatedCost\":0")) {
             var request = """
                     {"requestId":"%s","scenarioIds":["dev01"],"repeats":1,"provider":"OPENAI",%s}

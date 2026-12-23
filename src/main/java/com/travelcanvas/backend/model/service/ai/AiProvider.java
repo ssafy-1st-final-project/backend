@@ -13,7 +13,7 @@ public enum AiProvider {
             new Model("gpt-6.2-sol", Api.CHAT, 2, 10))),
     GMS("https://gms.ssafy.io/gmsapi/api.openai.com", List.of(
             new Model("gpt-6-luna", Api.RESPONSES, 1_000, 5_000),
-            new Model("gpt-4o-mini", Api.CHAT, 1_500, 6_000)));
+            new Model("gpt-6.1-sol", Api.RESPONSES, 20_000, 100_000)));
 
     @Getter private final String baseUrl;
     private final List<Model> supported;

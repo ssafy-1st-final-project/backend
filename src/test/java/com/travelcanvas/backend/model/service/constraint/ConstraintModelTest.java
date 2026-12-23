@@ -11,6 +11,8 @@ import com.travelcanvas.backend.model.service.ai.AiProvider;
 import com.travelcanvas.backend.model.service.ai.GmsResponses;
 import com.travelcanvas.backend.model.service.constraint.ConstraintModel.Input;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,24 +37,35 @@ class ConstraintModelTest {
         var prompt = new ConstraintPrompt();
         var gms = ConstraintModel.openAi("mock", "http://127.0.0.1", AiProvider.GMS, prompt);
         var direct = ConstraintModel.openAi("mock", "http://127.0.0.1", AiProvider.OPENAI, prompt);
-        assertThat(ConstraintModel.select(gms, "gpt-4o-mini").name()).isEqualTo("gpt-4o-mini");
+        assertThat(ConstraintModel.select(gms, "gpt-6.1-sol").name()).isEqualTo("gpt-6.1-sol");
         assertThat(ConstraintModel.select(gms, null)).isSameAs(gms);
         assertThat(ConstraintModel.select(gms, "gpt-6-luna")).isSameAs(gms);
         assertThat(ConstraintModel.select(direct, "gpt-6.2-sol")).isSameAs(direct);
         assertThatIllegalArgumentException().isThrownBy(() -> ConstraintModel.select(gms, "gpt-6.2-sol"));
-        assertThatIllegalArgumentException().isThrownBy(() -> ConstraintModel.select(direct, "gpt-4o-mini"));
+        assertThatIllegalArgumentException().isThrownBy(() -> ConstraintModel.select(direct, "gpt-6.1-sol"));
+        assertThatIllegalArgumentException().isThrownBy(() -> ConstraintModel.select(gms, "gpt-4o-mini"));
         assertThatIllegalArgumentException().isThrownBy(() -> ConstraintModel.select(gms, ""));
     }
 
-    @Test
-    void miniUsesTheGmsChatEndpointAndTheRequestedSchemaWithoutStorage() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"gpt-6-luna,false", "gpt-6.1-sol,false", "gpt-6.1-sol,true"})
+    void requestsStructuredResponsesAndResolvesTheLastDayLocally(String name, boolean legacy) throws Exception {
         var prompt = new ConstraintPrompt();
-        var content = "{\"constraints\":[]}";
-        var body = json.writeValueAsBytes(GmsResponses.chatCompletion(content, 17, 12));
+        String system = legacy ? "MEAL_SLOT" : prompt.system;
+        String schema = legacy ? prompt.legacySchema : prompt.schema;
+        var cards = List.of(new Input(7, "관광지", "마지막 날에 1시간 반", "도두봉"));
+        String input = json.writeValueAsString(cards);
+        String content = """
+                {"constraints":[
+                  {"cardId":7,"type":"DAY_PIN","params":{"day":-1},"sourceSpan":"마지막 날"},
+                  {"cardId":7,"type":"DURATION","params":{"minutes":90},"sourceSpan":"1시간 반"}
+                ]}
+                """;
+        var body = json.writeValueAsBytes(GmsResponses.completed(name, content, 17, 12));
         var received = new AtomicReference<String>();
         var authorization = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/gmsapi/api.openai.com/v1/chat/completions", exchange -> {
+        server.createContext("/gmsapi/api.openai.com/v1/responses", exchange -> {
             try (exchange) {
                 received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
@@ -63,66 +76,18 @@ class ConstraintModelTest {
         });
         server.start();
         try {
-            var base = "http://127.0.0.1:" + server.getAddress().getPort() + "/gmsapi/api.openai.com";
-            var production = ConstraintModel.openAi("mock-only", base, AiProvider.GMS, prompt);
-            var mini = ConstraintModel.select(production, "gpt-4o-mini");
-            for (var system : List.of(prompt.system, "MEAL_SLOT")) {
-                var answer = mini.call(system, "[]");
-                var request = json.readTree(received.get());
-                assertThat(authorization.get()).isEqualTo("Bearer mock-only");
-                assertThat(request.get("model").asString()).isEqualTo("gpt-4o-mini");
-                assertThat(request.at("/messages/0/content").asString()).isEqualTo(system);
-                assertThat(request.at("/messages/1/content").asString()).isEqualTo("[]");
-                assertThat(request.at("/response_format/type").asString()).isEqualTo("json_schema");
-                assertThat(request.at("/response_format/json_schema/strict").asBoolean()).isTrue();
-                var schema = system.equals(prompt.system) ? prompt.schema : prompt.legacySchema;
-                assertThat(request.at("/response_format/json_schema/schema")).isEqualTo(json.readTree(schema));
-                assertThat(request.get("max_completion_tokens").asInt()).isEqualTo(ConstraintPrompt.MAX_OUTPUT);
-                assertThat(request.get("store").asBoolean()).isFalse();
-                assertThat(answer.json()).isEqualTo(content);
-                assertThat(answer.inputTokens()).isEqualTo(17);
-                assertThat(answer.outputTokens()).isEqualTo(12);
-            }
-            assertThat(production.name()).isEqualTo("gpt-6-luna");
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @Test
-    void requestsStructuredOutputAndResolvesTheLastDayLocally() throws Exception {
-        var prompt = new ConstraintPrompt();
-        var cards = List.of(new Input(7, "관광지", "마지막 날에 1시간 반", "도두봉"));
-        String input = json.writeValueAsString(cards);
-        String content = """
-                {"constraints":[
-                  {"cardId":7,"type":"DAY_PIN","params":{"day":-1},"sourceSpan":"마지막 날"},
-                  {"cardId":7,"type":"DURATION","params":{"minutes":90},"sourceSpan":"1시간 반"}
-                ]}
-                """;
-        var body = json.writeValueAsBytes(GmsResponses.completed(content, 17, 12));
-        var received = new AtomicReference<String>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/gmsapi/api.openai.com/v1/responses", exchange -> {
-            try (exchange) {
-                received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, body.length);
-                exchange.getResponseBody().write(body);
-            }
-        });
-        server.start();
-        try {
-            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-            var model = ConstraintModel.openAi("mock-only", baseUrl + "/gmsapi/api.openai.com", AiProvider.GMS, prompt);
-            var answer = model.call(prompt.system, input);
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/gmsapi/api.openai.com";
+            var production = ConstraintModel.openAi("mock-only", baseUrl, AiProvider.GMS, prompt);
+            var answer = ConstraintModel.select(production, name).call(system, input);
             var request = json.readTree(received.get());
-            assertThat(request.get("model").asString()).isEqualTo("gpt-6-luna");
-            assertThat(request.get("instructions").asString()).isEqualTo(prompt.system);
+            assertThat(production.name()).isEqualTo("gpt-6-luna");
+            assertThat(authorization.get()).isEqualTo("Bearer mock-only");
+            assertThat(request.get("model").asString()).isEqualTo(name);
+            assertThat(request.get("instructions").asString()).isEqualTo(system);
             assertThat(request.at("/input/0/content").asString()).isEqualTo(input);
             assertThat(request.at("/text/format/type").asString()).isEqualTo("json_schema");
             assertThat(request.at("/text/format/strict").asBoolean()).isTrue();
-            assertThat(request.at("/text/format/schema")).isEqualTo(json.readTree(prompt.schema));
+            assertThat(request.at("/text/format/schema")).isEqualTo(json.readTree(schema));
             assertThat(request.get("max_output_tokens").asInt()).isEqualTo(ConstraintPrompt.MAX_OUTPUT);
             assertThat(request.get("store").asBoolean()).isFalse();
             assertThat(answer.inputTokens()).isEqualTo(17);

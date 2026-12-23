@@ -500,8 +500,8 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 {"requestId":"49bf7e80-cfa2-437f-b22f-501e45115503","scenarioIds":["dev01","dev02"],"repeats":2,"mode":"FIXED","provider":"GMS","estimatedCost":0}
 ```
 
-- 실모델은 `mode=LIVE`와 양의 정수 `promptVersion`, `GET /catalog`의 `models`에서 고른 `model`을 보냅니다. GMS는 기본 `gpt-6-luna`(Responses)와 `gpt-4o-mini`(Chat Completions)를 제공합니다. OpenAI 직접 연결은 `gpt-6.2-sol`을 사용합니다. 모델을 생략하면 제공자의 기본값을 사용합니다. 무료 점검과 재생에 모델을 지정하면 거절합니다.
-- 예상 비용은 선택한 항목의 `estimatedCost × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 입력 7천·출력 2천 토큰을 가정하면 건당 luna 17크레딧, mini 22.5크레딧, OpenAI 직접 호출 0.034달러입니다. 기존 `catalog.model`과 `estimates.INTERPRET`는 기본 모델과 그 단가입니다. 두 GMS 모델은 같은 예산을 쓰며 실제 예약과 정산에는 선택한 모델의 단가를 적용합니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
+- 실모델은 `mode=LIVE`와 양의 정수 `promptVersion`, `GET /catalog`의 `models`에서 고른 `model`을 보냅니다. GMS는 `gpt-6-luna`(기본)와 `gpt-6.1-sol`(평가 전용)을 모두 `/v1/responses`로 호출합니다. OpenAI 직접 연결은 `gpt-6.2-sol`을 사용합니다. 모델을 생략하면 제공자의 기본값을 사용합니다. 무료 점검과 재생에 모델을 지정하면 거절합니다.
+- 예상 비용은 선택한 항목의 `estimatedCost × 예시 수 × repeats`입니다. 1~10회 반복을 선택할 수 있고, 입력 7천·출력 2천 토큰을 가정하면 건당 Luna 17크레딧, Sol 340크레딧, OpenAI 직접 호출 0.034달러입니다. 기존 `catalog.model`과 `estimates.INTERPRET`는 기본 모델과 그 단가입니다. 두 GMS 모델은 같은 예산을 쓰며 예약과 정산에는 선택한 모델의 단가를 적용합니다. Sol은 입력 토큰당 0.02크레딧, 출력 토큰당 0.1크레딧입니다. OpenAI는 설정 총액과 프로젝트 100달러 한도, 평가 누적 40달러 한도를 함께 적용합니다.
 - 실행마다 새 UUID를 사용합니다. 같은 ID로 모델을 바꿔 재접수할 수 없습니다. 모델 선택은 해당 평가에만 적용하며 회원의 카드 정리와 조건 해석은 기본 모델을 유지합니다.
 - 선택·제공자·견적 오류는 400, 동시 실행 충돌은 409입니다. 접수된 ID는 재과금하지 않습니다. 같은 ID에 다른 버전·예시·횟수·비용 등 변경된 요청을 보내면 400으로 거절합니다. 평가 대상에는 라벨을 요구하지 않습니다. 지정한 번호·이름·Text 형식·내용을 확인할 수 없으면 `PROMPT_UNAVAILABLE`로 과금 전에 중단합니다.
 - `LIVE`에서 한 회차의 원문 근거 탈락률이 5%를 넘으면 그 회차는 `FAILED`(`EVIDENCE_LIMIT`)로 기록합니다. 같은 시나리오의 남은 회차만 `STOPPED`(`SCENARIO_EVIDENCE_LIMIT`)로 남기고 다른 시나리오는 계속 평가합니다. 전체 실행은 나머지 평가를 마친 뒤 `FAILED`로 표시합니다.
@@ -530,7 +530,7 @@ $cli = @('-jar', $jar, '--spring.main.web-application-type=none')
 $selection = @('--scenarios=dev01,dev02', '--repeats=2', '--provider=GMS')
 $run = [guid]::NewGuid()
 java @cli --benchmark=quote --mode=LIVE "--run-id=$run" @selection
-java @cli --benchmark=quote --mode=LIVE --model=gpt-4o-mini "--run-id=$run" @selection
+java @cli --benchmark=quote --mode=LIVE --model=gpt-6.1-sol "--run-id=$run" @selection
 java @cli --benchmark=run --mode=FIXED "--run-id=$run" @selection
 java @cli --benchmark=run --mode=REPLAY "--run-id=$([guid]::NewGuid())" "--replay-of=$run" @selection
 ```
