@@ -62,13 +62,13 @@ class AiModelConfig {
     @Bean
     @Conditional(PaidCallsEnabled.class)
     ArrangementModel arrangementModel(ArrangementPrompt prompt) {
-        return ArrangementModel.openAi(apiKey(), provider.getBaseUrl(), provider.getModel(), prompt);
+        return ArrangementModel.openAi(apiKey(), provider.getBaseUrl(), provider, prompt);
     }
 
     @Bean
     @Conditional(PaidCallsEnabled.class)
     ConstraintModel constraintModel(ConstraintPrompt prompt) {
-        return ConstraintModel.openAi(apiKey(), provider.getBaseUrl(), provider.getModel(), prompt);
+        return ConstraintModel.openAi(apiKey(), provider.getBaseUrl(), provider, prompt);
     }
 
     private String apiKey() {

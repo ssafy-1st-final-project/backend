@@ -12,21 +12,34 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatModel;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatOptions;
 
 /** 정리와 조건 해석 요청에 같은 저장 금지·재시도 금지 정책을 적용한다. */
 public final class StructuredChatClient {
     @Getter private final String model;
     private final ChatClient client;
 
-    public StructuredChatClient(String key, String baseUrl, String model, String schema, int maxOutput,
+    public StructuredChatClient(String key, String baseUrl, AiProvider provider, String schema, int maxOutput,
                                 Duration timeout) {
-        this.model = model;
+        this.model = provider.getModel();
         var format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA)
                 .jsonSchema(schema).strict(true).build();
-        var options = OpenAiChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
-                .model(model).store(false).maxCompletionTokens(maxOutput)
-                .responseFormat(format).timeout(timeout).maxRetries(0).build();
-        client = ChatClient.create(OpenAiChatModel.builder().options(options).build());
+        client = switch (provider) {
+            case GMS -> {
+                // Spring AI의 Responses 요청은 store=false로 고정된다.
+                var options = OpenAiResponsesChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
+                        .model(model).maxOutputTokens(maxOutput)
+                        .responseFormat(format).timeout(timeout).maxRetries(0).build();
+                yield ChatClient.create(OpenAiResponsesChatModel.builder().options(options).build());
+            }
+            case OPENAI -> {
+                var options = OpenAiChatOptions.builder().apiKey(key).baseUrl(baseUrl + "/v1")
+                        .model(model).store(false).maxCompletionTokens(maxOutput)
+                        .responseFormat(format).timeout(timeout).maxRetries(0).build();
+                yield ChatClient.create(OpenAiChatModel.builder().options(options).build());
+            }
+        };
     }
 
     public Answer call(String system, String input) {
