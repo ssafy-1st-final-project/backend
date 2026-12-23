@@ -162,10 +162,12 @@ class PromptComparisonIntegrationTest {
         var catalog = service.catalog();
         assertThat(catalog.models()).extracting(option -> option.model()).containsExactly(LUNA, SOL);
         assertThat(catalog.models()).allSatisfy(option -> assertThat(option.estimatedCost())
-                .isEqualByComparingTo(SOL.equals(option.model()) ? "340" : "17"));
+                .isEqualByComparingTo(SOL.equals(option.model()) ? "60.64" : "17"));
+        assertThat(BenchmarkService.quote(catalog, "LIVE", List.of("dev20"), 1, SOL))
+                .isEqualByComparingTo("60.64");
         assertThat(mock.requests).isEmpty();
 
-        var request = request(2).toBuilder().model(SOL).estimatedCost(new BigDecimal("1360")).build();
+        var request = request(2).toBuilder().model(SOL).estimatedCost(new BigDecimal("242.56")).build();
         var sol = service.start(request, null, false);
         assertRun(sol, 2, 0, SOL);
         assertThat(service.start(request, null, false).model()).isEqualTo(SOL);
@@ -190,7 +192,8 @@ class PromptComparisonIntegrationTest {
         for (var invalid : List.of(request(2).toBuilder().model("gpt-6.2-sol").build(),
                 request(2).toBuilder().model("gpt-4o-mini").estimatedCost(new BigDecimal("90")).build(),
                 request(2).toBuilder().model(SOL).build(),
-                request(2).toBuilder().model(LUNA).estimatedCost(new BigDecimal("1360")).build(),
+                request(2).toBuilder().model(SOL).estimatedCost(new BigDecimal("1360")).build(),
+                request(2).toBuilder().model(LUNA).estimatedCost(new BigDecimal("242.56")).build(),
                 request(2).toBuilder().mode("FIXED").promptVersion(null).model(SOL)
                         .estimatedCost(BigDecimal.ZERO).build())) {
             assertThatThrownBy(() -> service.start(invalid, null, false))
@@ -204,7 +207,7 @@ class PromptComparisonIntegrationTest {
     private void assertRun(Run run, int version, int offset, String model) throws Exception {
         assertThat(run.status()).as("중단 사유 %s", run.reason()).isEqualTo("COMPLETED");
         assertThat(run.model()).isEqualTo(model);
-        assertThat(run.estimatedCost()).isEqualByComparingTo(SOL.equals(model) ? "1360" : "68");
+        assertThat(run.estimatedCost()).isEqualByComparingTo(SOL.equals(model) ? "242.56" : "68");
         assertThat(run.promptName()).isEqualTo(NAME);
         assertThat(run.promptSource()).isEqualTo("LANGFUSE");
         assertThat(run.promptVersion()).isEqualTo(version);
