@@ -76,7 +76,7 @@ public class BenchmarkService {
     private Catalog catalog(Integer production, Integer candidate, List<Integer> versions) {
         var provider = budget.provider();
         var models = provider.models().stream().map(name -> ModelOption.builder().model(name)
-                .estimatedCost(provider.cost(name, 7000, 2000)).build()).toList();
+                .estimatedCost(estimatePerExample(provider, name)).build()).toList();
         return Catalog.builder().promptName(prompts.builtin().name())
                 .productionVersion(production).candidateVersion(candidate).promptVersions(versions)
                 .provider(provider.name()).model(provider.getModel()).models(models)
@@ -84,6 +84,14 @@ public class BenchmarkService {
                 .estimates(Map.of("INTERPRET", models.getFirst().estimatedCost()))
                 .liveEnabled(live.isPresent()).remaining(budget.remaining()).scenarios(dataset.scenarios().stream()
                         .map(s -> Scenario.builder().id(s.id()).title(s.title()).build()).toList()).build();
+    }
+
+    /** Sol은 프롬프트 v2로 dev20을 한 번 실행한 사용량을 견적에만 적용한다. */
+    private static BigDecimal estimatePerExample(AiProvider provider, String model) {
+        if (provider == AiProvider.GMS && "gpt-6.1-sol".equals(model)) {
+            return provider.cost(model, 1_092, 388);
+        }
+        return provider.cost(model, 7_000, 2_000);
     }
 
     public static BigDecimal quote(Catalog catalog, String mode, List<String> ids, int repeats) {
