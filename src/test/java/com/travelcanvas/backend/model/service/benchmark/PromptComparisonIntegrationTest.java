@@ -312,17 +312,49 @@ class PromptComparisonIntegrationTest {
     }
 
     @Test
-    void unknownUsageOrEvidenceFailureStopsBeforeNextPaidCall() throws IOException {
-        for (String reason : List.of("UNKNOWN_USAGE", "EVIDENCE_LIMIT")) {
-            mock.failure = reason;
-            var request = request(1);
-            var run = service.start(request, null, false);
-            assertThat(run.reason()).isEqualTo(reason);
-            assertThat(run.items().getFirst().cost()).isPositive();
-            assertThat(run.items().subList(1, 4)).allMatch(item -> "STOPPED".equals(item.status()));
-            assertThat(service.start(request, null, false).cost()).isEqualByComparingTo(run.cost());
-        }
-        assertThat(mock.requests).hasSize(2);
+    void unknownUsageStopsAllScenariosBeforeNextPaidCall() throws IOException {
+        mock.failure = "UNKNOWN_USAGE";
+        var request = request(1);
+        var run = service.start(request, null, false);
+        assertThat(run.status()).isEqualTo("STOPPED");
+        assertThat(run.reason()).isEqualTo("UNKNOWN_USAGE");
+        assertThat(run.items().getFirst().cost()).isPositive();
+        assertThat(run.items().subList(1, 4)).allMatch(item -> "STOPPED".equals(item.status()));
+        assertThat(service.start(request, null, false).cost()).isEqualByComparingTo(run.cost());
+        assertThat(mock.requests).hasSize(1);
+    }
+
+    @Test
+    void evidenceFailureSkipsOnlyTheRemainingRepeatsOfThatScenario() throws IOException {
+        mock.failure = "EVIDENCE_LIMIT";
+        var request = request(1).toBuilder().repeats(3).estimatedCost(new BigDecimal("102")).build();
+        var run = service.start(request, null, false);
+        assertThat(run.status()).isEqualTo("FAILED");
+        assertThat(run.reason()).isNull();
+        assertThat(run.items()).extracting(item -> item.status())
+                .containsExactly("FAILED", "STOPPED", "STOPPED", "COMPLETED", "COMPLETED", "COMPLETED");
+        var failed = run.items().getFirst();
+        assertThat(failed.reason()).isEqualTo("EVIDENCE_LIMIT");
+        assertThat(failed.cost()).isPositive();
+        assertThat(failed.metrics()).containsEntry("unsupported_evidence_rate", 0.5);
+        assertThat(run.items().subList(1, 3)).allSatisfy(item -> {
+            assertThat(item.scenarioId()).isEqualTo("dev01");
+            assertThat(item.reason()).isEqualTo("SCENARIO_EVIDENCE_LIMIT");
+            assertThat(item.cost()).isZero();
+            assertThat(item.traceId()).isNull();
+            assertThat(item.scores()).isEmpty();
+        });
+        assertThat(run.items().subList(3, 6)).allMatch(item -> "dev02".equals(item.scenarioId()));
+        assertThat(run.cost()).isEqualByComparingTo("0.308");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_call_log WHERE eval_run_id=?",
+                Integer.class, run.runId().toString())).isEqualTo(4);
+        var archived = store.archived(run.runId());
+        assertThat(archived.status()).isEqualTo(run.status());
+        assertThat(archived.items().get(1).reason()).isEqualTo("SCENARIO_EVIDENCE_LIMIT");
+        var reopened = service.start(request, null, false);
+        assertThat(reopened.items().get(1).reason()).isEqualTo("SCENARIO_EVIDENCE_LIMIT");
+        assertThat(reopened.cost()).isEqualByComparingTo(run.cost());
+        assertThat(mock.requests).hasSize(4);
     }
 
     private Request request(int version) {

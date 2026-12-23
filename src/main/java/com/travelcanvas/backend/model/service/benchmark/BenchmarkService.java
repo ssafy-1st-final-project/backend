@@ -36,6 +36,8 @@ import static com.travelcanvas.backend.model.service.benchmark.BenchmarkWorker.r
 @Service
 @RequiredArgsConstructor
 public class BenchmarkService {
+    static final String SCENARIO_EVIDENCE_LIMIT = "SCENARIO_EVIDENCE_LIMIT";
+
     private final BenchmarkStore store;
     private final BenchmarkWorker worker;
     private final DevDataset dataset;
@@ -285,14 +287,22 @@ public class BenchmarkService {
 
     /** 평가 결과를 먼저 보존한다. 점수 전송이 실패해도 다음 결과를 계속 계산한다. */
     private Run execute(Run run, Snapshot prompt) throws IOException {
-        for (var item : run.items()) {
+        for (int index = 0; index < run.items().size(); index++) {
+            var item = run.items().get(index);
+            if (!"PENDING".equals(item.status())) {
+                continue;
+            }
             var result = worker.evaluate(run, item, prompt);
             run = replace(run, result);
+            // 실패 회차와 같은 예시의 미실행 회차를 한 번에 기록해, 중간 복구 시에도 사유를 보존한다.
+            if ("FAILED".equals(result.status()) && "EVIDENCE_LIMIT".equals(result.reason())) {
+                run = stopPending(run, result.scenarioId(), SCENARIO_EVIDENCE_LIMIT);
+            }
             store.save(run);
             run = replace(run, worker.publish(run, result));
             store.save(run);
             if ("UNCERTAIN".equals(result.status()) || "SCORING_FAILED".equals(result.reason())
-                    || "BUDGET_BLOCKED".equals(result.reason()) || "EVIDENCE_LIMIT".equals(result.reason())
+                    || "BUDGET_BLOCKED".equals(result.reason())
                     || "MODEL_FAILED".equals(result.reason()) || "AI_DISABLED".equals(result.reason())) {
                 return finish(run, result.reason());
             }
@@ -300,12 +310,21 @@ public class BenchmarkService {
         return finish(run, null);
     }
 
-    private Run finish(Run run, String reason) throws IOException {
+    /** 지정한 예시의 대기 회차만 건너뛴다. 예시를 지정하지 않으면 전체 실행을 중단한다. */
+    private static Run stopPending(Run run, String scenarioId, String reason) {
         var rows = run.items().stream().map(item -> "PENDING".equals(item.status())
+                && (scenarioId == null || scenarioId.equals(item.scenarioId()))
                 ? item.toBuilder().status("STOPPED").reason(reason).build()
                 : item).toList();
-        boolean failed = rows.stream().anyMatch(item -> !"COMPLETED".equals(item.status()));
-        var done = run.toBuilder().items(rows).reason(reason)
+        return run.toBuilder().items(rows).build();
+    }
+
+    private Run finish(Run run, String reason) throws IOException {
+        if (reason != null) {
+            run = stopPending(run, null, reason);
+        }
+        boolean failed = run.items().stream().anyMatch(item -> !"COMPLETED".equals(item.status()));
+        var done = run.toBuilder().reason(reason)
                 .status(reason != null ? "STOPPED" : failed ? "FAILED" : "COMPLETED").build();
         store.save(done);
         return done;
