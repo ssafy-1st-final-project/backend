@@ -5,7 +5,7 @@
     {"type":"DURATION","cardId":2,"params":{"minutes":90},"sourceSpan":"1시간 반"},
     {"type":"MUST_VISIT","cardId":3,"params":{},"sourceSpan":"무조건"},
     {"type":"WEATHER","cardId":4,"params":{"weather":"RAIN"},"sourceSpan":"비 오면"},
-    {"type":"MEAL_SLOT","cardId":5,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침 식사"}
+    {"type":"TIME_WINDOW","cardId":5,"params":{"start":"07:00","end":"10:00"},"sourceSpan":"아침 식사"}
   ],
   "exclusions": {"5":"NO_TIME","6":"NO_LOCATION"},
   "labels": {

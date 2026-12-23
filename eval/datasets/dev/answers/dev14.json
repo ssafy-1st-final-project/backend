@@ -5,7 +5,7 @@
     {"type":"DAY_PIN","cardId":2,"params":{"day":3},"sourceSpan":"셋째 날"},
     {"type":"TIME_WINDOW","cardId":3,"params":{"start":"19:00","end":"23:59"},"sourceSpan":"밤"},
     {"type":"AVOID","cardId":4,"params":{},"sourceSpan":"들르지 말자"},
-    {"type":"MEAL_SLOT","cardId":5,"params":{"slot":"LUNCH"},"sourceSpan":"점심은 횟집에서"}
+    {"type":"TIME_WINDOW","cardId":5,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심은 횟집에서"}
   ],
   "exclusions": {"4":"USER_AVOID","7":"NO_LOCATION"},
   "labels": {

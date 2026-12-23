@@ -53,7 +53,7 @@
   "weather": {"2027-04-05":"CLEAR","2027-04-06":"RAIN","2027-04-07":"RAIN"},
   "fixedResponse": {
     "constraints": [
-      {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침에 여기서 먹으면"},
+      {"type":"TIME_WINDOW","cardId":1,"params":{"start":"07:00","end":"10:00"},"sourceSpan":"아침에 여기서 먹으면"},
       {"type":"DURATION","cardId":3,"params":{"minutes":30},"sourceSpan":"30분"}
     ]
   },

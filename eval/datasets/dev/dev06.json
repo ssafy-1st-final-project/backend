@@ -46,7 +46,7 @@
   "fixedResponse": {
     "constraints": [
       {"type":"WEATHER","cardId":1,"params":{"weather":"CLEAR"},"sourceSpan":"맑아야"},
-      {"type":"MEAL_SLOT","cardId":2,"params":{"slot":"LUNCH"},"sourceSpan":"점심 먹으러"},
+      {"type":"TIME_WINDOW","cardId":2,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심 먹으러"},
       {"type":"TIME_WINDOW","cardId":3,"params":{"start":"15:00","end":"17:00"},"sourceSpan":"15:00~17:00"}
     ]
   },

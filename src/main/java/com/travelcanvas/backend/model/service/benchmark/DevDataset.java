@@ -7,25 +7,34 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-@RequiredArgsConstructor
 public class DevDataset {
     private static final String DIRECTORY = "eval/datasets/dev/";
     private static final List<String> IDS = IntStream.rangeClosed(1, 20)
             .mapToObj(i -> String.format(Locale.ROOT, "dev%02d", i)).toList();
 
     private final JsonMapper json;
+    private final Map<String, WindowMigration> windowMigrations;
     // DEV 입력·정답 최대 40개를 처음 읽은 내용으로 고정해 해시와 각 반복의 원문을 일치시킨다.
     private final ConcurrentHashMap<String, String> documents = new ConcurrentHashMap<>();
+
+    public DevDataset(JsonMapper json) {
+        this.json = json;
+        windowMigrations = json.readValue(load(DIRECTORY + "history/visit-windows.json"), new TypeReference<>() {});
+    }
+
+    private record WindowMigration(String previousInputHash, String previousAnswerHash, String convertedDatasetHash) {
+    }
 
     /** 사용자 경로나 디렉터리 탐색 없이 명시한 DEV 자료만 연다. */
     public List<DevScenario> scenarios() {
@@ -62,6 +71,17 @@ public class DevDataset {
     /** 채점 결과의 재현용 해시에는 그때 사용한 정답도 포함한다. */
     public String hash(String id) {
         return digest(read(id, "") + read(id, "answers/"));
+    }
+
+    /** 식사 시간 표기만 바뀐 시점의 두 파일이 그대로일 때만 변환 전 해시 쌍도 인정한다. */
+    public boolean matchesSavedHashes(String id, String inputHash, String answerHash) {
+        if (inputHash(id).equals(inputHash) && answerHash(id).equals(answerHash)) {
+            return true;
+        }
+        var migration = windowMigrations.get(id);
+        return migration != null && migration.previousInputHash().equals(inputHash)
+                && migration.previousAnswerHash().equals(answerHash)
+                && migration.convertedDatasetHash().equals(hash(id));
     }
 
     private String read(String id, String folder) {

@@ -48,7 +48,7 @@
     "constraints": [
       {"type":"DURATION","cardId":1,"params":{"minutes":120},"sourceSpan":"120분"},
       {"type":"UNSUPPORTED","cardId":2,"params":{},"sourceSpan":"오전 또는 오후"},
-      {"type":"MEAL_SLOT","cardId":4,"params":{"slot":"DINNER"},"sourceSpan":"저녁에 먹자"}
+      {"type":"TIME_WINDOW","cardId":4,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁에 먹자"}
     ]
   },
   "fixedPlan": {

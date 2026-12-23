@@ -7,7 +7,7 @@
     {"type":"WEATHER","cardId":3,"params":{"weather":"CLEAR"},"sourceSpan":"맑을 때"},
     {"type":"DURATION","cardId":4,"params":{"minutes":90},"sourceSpan":"1시간 반"},
     {"type":"TIME_WINDOW","cardId":5,"params":{"start":"12:00","end":"13:30"},"sourceSpan":"12:00~13:30"},
-    {"type":"MEAL_SLOT","cardId":6,"params":{"slot":"DINNER"},"sourceSpan":"저녁은 여기서 먹자"},
+    {"type":"TIME_WINDOW","cardId":6,"params":{"start":"17:00","end":"21:00"},"sourceSpan":"저녁은 여기서 먹자"},
     {"type":"MUST_VISIT","cardId":7,"params":{},"sourceSpan":"꼭"},
     {"type":"ORDER","cardId":8,"params":{"afterCardId":1},"sourceSpan":"들렀다가 협재해수욕장"}
   ],

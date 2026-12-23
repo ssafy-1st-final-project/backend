@@ -5,7 +5,7 @@
     {"type":"DAY_PIN","cardId":1,"params":{"day":2},"sourceSpan":"둘째 날"},
     {"type":"DURATION","cardId":2,"params":{"minutes":30},"sourceSpan":"30분"},
     {"type":"MUST_VISIT","cardId":3,"params":{},"sourceSpan":"꼭"},
-    {"type":"MEAL_SLOT","cardId":3,"params":{"slot":"LUNCH"},"sourceSpan":"점심 먹자"}
+    {"type":"TIME_WINDOW","cardId":3,"params":{"start":"11:00","end":"14:00"},"sourceSpan":"점심 먹자"}
   ],
   "exclusions": {"5":"NO_LOCATION"},
   "labels": {

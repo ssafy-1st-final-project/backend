@@ -1,7 +1,7 @@
 {
   "status": "DRAFT",
   "constraints": [
-    {"type":"MEAL_SLOT","cardId":1,"params":{"slot":"BREAKFAST"},"sourceSpan":"아침에 여기서 먹으면"},
+    {"type":"TIME_WINDOW","cardId":1,"params":{"start":"07:00","end":"10:00"},"sourceSpan":"아침에 여기서 먹으면"},
     {"type":"DAY_PIN","cardId":2,"params":{"day":1},"sourceSpan":"첫날"},
     {"type":"DURATION","cardId":3,"params":{"minutes":30},"sourceSpan":"30분"},
     {"type":"MUST_VISIT","cardId":4,"params":{},"sourceSpan":"꼭"},

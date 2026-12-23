@@ -508,6 +508,8 @@ UPDATE user_account SET developer = FALSE WHERE user_id = ? AND deleted_at IS NU
 
 ### 식사 시간과 일정 반영률
 
+[DEV 고정 응답과 정답](eval/datasets/dev/README.md#결과-읽기)은 모두 식사 시간을 `TIME_WINDOW`로 기록합니다. 표기를 통일하기 전의 실행은 당시 입력·정답과 현재 자료가 [변환 이력](eval/datasets/dev/history/visit-windows.json)에 맞을 때만 같은 자료로 인정해 다시 채점합니다. 실행별 원본 해시는 유지합니다.
+
 - 새 내장 지시문과 응답 형식에서 식사 시각은 `TIME_WINDOW`만 사용합니다. Langfuse 지시문에 `MEAL_SLOT`이 들어 있으면 [기존 응답 형식](src/main/resources/prompts/interpret-schema-v1.json)과 기존 시간대 표를 사용합니다. 새 지시문을 작성할 때는 이 이름을 생략합니다. 두 형식은 실제 요청의 설정 해시가 달라서 버전만 바꾼 비교로 합산하지 않습니다.
 - 식사 시간은 방문 시간대(`TIME_WINDOW`)로 저장·수정·계산합니다. 기존 프롬프트와 저장본의 `MEAL_SLOT`은 아침 07:00~10:00, 점심 11:00~14:00, 저녁 17:00~21:00으로 변환합니다. V20 마이그레이션은 회원이 처음 수정하거나 끄는 시점의 원래 구간을 보관할 열을 추가합니다. 재분석해도 같은 제안으로 수정값을 덮어쓰지 않습니다.
 - 전체 정답 기준 반영률 옆에 한 일정에서 함께 지킬 수 있는 최대 정답 수(`achievable_conditions`)와 실제로 함께 지킨 수(`achievable_reflected`), 그 비율(`achievable_satisfaction`)을 표시합니다. 정답의 날짜·시간대·날씨·체류와 이동·영업시간을 함께 확인합니다. 날짜 충돌 등으로 계산할 수 없거나 위치가 있는 후보가 12장을 넘으면 측정하지 않습니다. 분모가 0이면 비율을 생략합니다.
